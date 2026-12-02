@@ -133,7 +133,7 @@
         <div class="tab-pane fade show active" id="narrative">
             <div class="activity-report-ai-panel mb-4">
                 <div class="d-flex flex-column flex-lg-row align-items-lg-center justify-content-between gap-3">
-                    <div class="d-flex align-items-start gap-3"><span class="activity-report-ai-icon"><i class="bx bx-bot"></i></span><div><h5 class="fw-bold mb-1">Susun Draf Laporan dengan AI</h5><p class="small text-muted mb-0">AI menggunakan data agregat pelatihan, jadwal tanpa identitas, serta kesimpulan evaluasi anonim. Hasil tetap harus ditelaah admin.</p></div></div>
+                    <div class="d-flex align-items-start gap-3"><span class="activity-report-ai-icon"><i class="bx bx-bot"></i></span><div><h5 class="fw-bold mb-1">Susun Draf Laporan dengan AI</h5><p class="small text-muted mb-0">AI menyusun narasi lebih panjang dalam beberapa paragraf per bagian, dengan menggabungkan evaluasi Level 1?4, rangkuman dan tindak lanjut penyelenggara, kehadiran, jadwal, serta data pengajar tanpa identitas. Hasil tetap harus ditelaah admin.</p></div></div>
                     <form method="POST" action="{{ route('training-activity-report.ai-draft', $training) }}" onsubmit="this.querySelector('button').disabled=true;this.querySelector('button').innerHTML='Menyusun draf...';">@csrf<button class="btn btn-primary text-nowrap"><i class="bx bx-sparkles me-1"></i>Buat Draf Semua Narasi</button></form>
                 </div>
                 @if(session('activity_report_ai_error'))<div class="alert alert-danger small mb-0 mt-3"><i class="bx bx-error-circle me-1"></i>{{ session('activity_report_ai_error') }}</div>@endif
@@ -164,7 +164,7 @@
         <div class="tab-pane fade" id="evaluationSummary">
             <div class="card border-0 shadow-sm">
                 <div class="card-header bg-transparent border-bottom p-4">
-                    <div class="d-flex flex-column flex-lg-row justify-content-between align-items-lg-center gap-3"><div><h5 class="fw-bold mb-1">Ringkasan Evaluasi Level 3 dan 4</h5><p class="text-muted small mb-0">Bagian otomatis mengikuti Program Evaluasi {{ $training->program_evaluasi ?: 'PKTI/PKTU' }}.</p></div><a href="{{ route('evall34.dashboard', $training) }}" class="btn btn-outline-primary"><i class="bx bx-line-chart me-1"></i>Buka Dashboard Lengkap</a></div>
+                    <div class="d-flex flex-column flex-lg-row justify-content-between align-items-lg-center gap-3"><div><h5 class="fw-bold mb-1">Ringkasan Evaluasi Level 3 dan 4</h5><p class="text-muted small mb-0">Bagian otomatis mengikuti Program Evaluasi {{ $training->program_evaluasi ?: 'Teknis' }}.</p></div><a href="{{ route('evall34.dashboard', $training) }}" class="btn btn-outline-primary"><i class="bx bx-line-chart me-1"></i>Buka Dashboard Lengkap</a></div>
                 </div>
                 <div class="card-body p-4">
                     <div class="evaluation-headline mb-4"><div><small>Level 3 · {{ $data['values']['bagian_evaluasi_l3'] }}</small><strong>{{ $data['values']['nilai_evaluasi_l3'] }}</strong></div><div><small>Level 4 · {{ $data['values']['bagian_evaluasi_l4'] }}</small><strong>{{ $data['values']['nilai_evaluasi_l4'] }}</strong></div></div>

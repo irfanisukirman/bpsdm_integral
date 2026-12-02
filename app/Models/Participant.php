@@ -88,6 +88,11 @@ class Participant extends Model
         return $this->hasOne(EvaluationResultL2::class, 'participant_id');
     }
 
+    public function evaluationResultsL1()
+    {
+        return $this->hasMany(EvaluationResultL1::class, 'participant_id');
+    }
+
     public function evaluationResultsL34()
     {
         return $this->hasMany(EvaluationResultL34::class, 'participant_id');
@@ -144,6 +149,8 @@ class Participant extends Model
             : $this->evaluationResultsL34()->with('question')
                 ->where('training_id', $this->training_id)
                 ->get();
+
+        $results = $results->whereIn('evaluator_role', $this->training->evaluationRoles());
 
         $labelScores = [
             'sangat kurang' => 20,
@@ -228,8 +235,7 @@ class Participant extends Model
     {
         $training = $this->relationLoaded('training') ? $this->training : $this->training()->first();
 
-        return $training
-            && now()->startOfDay()->greaterThanOrEqualTo($training->tgl_sebar_l34->copy()->startOfDay());
+        return $training?->isL34Open() ?? false;
     }
 
     public function getIsAllFinishedAttribute()

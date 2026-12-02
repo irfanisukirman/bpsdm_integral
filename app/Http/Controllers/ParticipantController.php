@@ -16,6 +16,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Throwable;
+use App\Support\ProfileInstitution;
 
 class ParticipantController extends Controller
 {
@@ -149,8 +150,10 @@ class ParticipantController extends Controller
     {
         $user = Auth::user();
         abort_unless($user->role === 'participant', 403, 'Form registrasi ini hanya untuk akun pengguna publik.');
-
-        return view('participant.complete_profile', compact('user'));
+        $employmentStatuses = \App\Models\EmploymentStatus::where('is_active', true)->orderBy('sort_order')->get();
+        $institutions = \App\Models\Institution::where('is_active', true)->orderBy('sort_order')->orderBy('name')->get();
+        $municipalities = ProfileInstitution::municipalities($user);
+        return view('participant.complete_profile', compact('user', 'employmentStatuses', 'institutions', 'municipalities'));
     }
 
     /**
@@ -158,25 +161,86 @@ class ParticipantController extends Controller
      */
     public function storeProfile(CompleteProfileRequest $request, ProfileDataService $profileData)
     {
-        $user = User::findOrFail(auth()->id());
+        $user = Auth::user();
         abort_unless($user->role === 'participant', 403, 'Form registrasi ini hanya untuk akun pengguna publik.');
 
-        // Alur pendaftaran publik dan pelengkapan profil memakai service yang sama
-        // supaya mapping kolom (instansi, status_kepegawaian, wilayah) konsisten.
-        $profileData->apply($user, $request->validated());
+        $validated = $request->validate([
+            ...ProfileInstitution::rules($request, $user),
+            'nip' => ['required', 'digits:18', \Illuminate\Validation\Rule::unique('users', 'nip')->ignore($user->id), \Illuminate\Validation\Rule::unique('users', 'nip_nik')->ignore($user->id)],
+            'nik' => ['required', 'digits:16', \Illuminate\Validation\Rule::unique('users', 'nik')->ignore($user->id), \Illuminate\Validation\Rule::unique('users', 'nip_nik')->ignore($user->id)],
+            'whatsapp' => 'required',
+            'gender' => 'required',
+            'birth_place' => 'required|string|max:255',
+            'birth_date' => 'required|date|before_or_equal:today',
+            'jabatan' => 'required',
+            'golongan' => 'nullable|in:I/a,II/a,II/b,II/c,II/d,III/a,III/b,III/c,III/d,IV/a,IV/b,IV/c,V,VI,VII,VIII,IX,X,XI,XII,XIII,XIV',
+            'provinsi' => 'required',
+            'kota' => 'required', // <--- Gunakan 'kota'
+            'kecamatan' => 'required',
+            'kelurahan' => 'required',
+            'address' => 'required|string|max:1000',
+            'employment_status_id' => 'required|exists:employment_statuses,id',
+            'latitude' => 'required|numeric|between:-90,90',
+            'longitude' => 'required|numeric|between:-180,180',
+            'password' => [\Illuminate\Validation\Rule::requiredIf(fn () => (bool) $user->must_change_password), 'nullable', 'string', 'min:8', 'confirmed'],
+        ]);
 
-        if ($user->user_type === 'narasumber') {
-            return redirect()->route('pengajar.setup')
-                ->with('success', 'Akun Narasumber berhasil diaktifkan. Lengkapi data pengajar untuk melanjutkan.');
-        }
+        $employmentStatus = \App\Models\EmploymentStatus::where('is_active', true)->findOrFail($request->employment_status_id);
+        $previousIdentity = $user->nip_nik;
+        $publicPrimary = $user->primaryRole() === 'participant';
+        $requestedType = !$publicPrimary && filled($user->user_type) ? $user->user_type : 'peserta';
+        $role = $publicPrimary ? 'participant' : $user->primaryRole();
+        $typeStatus = in_array($requestedType, ['peserta', 'narasumber'], true) ? 'approved' : 'pending';
+        $user->update([
+            'user_type' => $requestedType,
+            'user_type_status' => $typeStatus,
+            // Peran tambahan hanya diberikan oleh admin, bukan melalui formulir publik.
+            'role' => $role,
+            'bidang' => $user->primaryRole() === 'participant' ? null : $user->getRawOriginal('bidang'),
+            'nip' => $request->nip,
+            'nik' => $request->nik,
+            'nip_nik' => $request->nip,
+            'whatsapp' => $request->whatsapp,
+            'gender' => $request->gender,
+            'birth_place' => $request->birth_place,
+            'birth_date' => $request->birth_date,
+            'jabatan' => $request->jabatan,
+            'golongan' => $request->golongan,
+            ...ProfileInstitution::attributes($validated),
+            'employment_status_id' => $employmentStatus->id,
+            'status_kepegawaian' => $employmentStatus->name,
+            'provinsi' => $request->provinsi,
+            'kota' => $request->kota, // <--- Simpan ke kolom 'kota'
+            'kecamatan' => $request->kecamatan,
+            'kelurahan' => $request->kelurahan,
+            'address' => $request->address,
+            'latitude' => $request->latitude,
+            'longitude' => $request->longitude,
+            'must_complete_profile' => false,
+            'must_change_password' => false,
+            ...($request->filled('password') ? ['password' => Hash::make($request->password)] : []),
+        ]);
 
-        if ($user->user_type === 'mitra') {
-            return redirect()->route('participant.dashboard')
-                ->with('success', 'Profil berhasil disimpan. Pengajuan sebagai Mitra menunggu persetujuan admin.');
-        }
+        // Sinkronisasi ke tabel participants
+        \App\Models\Participant::where(function ($query) use ($user, $previousIdentity) {
+            $query->where('user_id', $user->id);
+            if (filled($previousIdentity)) $query->orWhere('nip_nik', $previousIdentity);
+        })->update([
+            'nip_nik' => $user->nip,
+            'user_id' => $user->id,
+            'name' => $user->name,
+            'phone' => $user->whatsapp,
+            'gender' => $user->gender,
+            'jabatan' => $user->jabatan,
+            'instansi' => $user->instansi,
+            'provinsi' => $user->provinsi,
+            'kota' => $user->kota,
+            'kecamatan' => $user->kecamatan,
+            'kelurahan' => $user->kelurahan,
+            'status_kepegawaian' => $user->status_kepegawaian,
+        ]);
 
-        return redirect()->route('participant.dashboard')
-            ->with('success', 'Profil peserta berhasil disimpan.');
+        return redirect()->route('participant.dashboard')->with('success', 'Profil berhasil disimpan.');
     }
 
     // Proses Daftar dengan Kode
@@ -313,7 +377,16 @@ class ParticipantController extends Controller
         }
 
         // Ambil form evaluasi
-        $formsL1 = \App\Models\EvaluationFormL1::with(['training', 'schedule.pengajar'])->where('training_id', $id)->get();
+        $formsL1 = \App\Models\EvaluationFormL1::with(['training','schedule.pengajar'])->where('training_id', $id)->get();
+        $finalQuiz = $training->finalQuiz;
+        $finalQuizAttempt = $finalQuiz?->attempts()->where('participant_id', $participant->id)->first();
+        $finalQuizScheduleMessage = $finalQuiz?->scheduleMessage();
+        $pretestQuiz = $training->pretestQuiz;
+        $pretestAttempt = $pretestQuiz?->attempts()->where('participant_id', $participant->id)->first();
+        $pretestScheduleMessage = $pretestQuiz?->scheduleMessage();
+        $finalQuizScore = $finalQuizAttempt && $finalQuizScheduleMessage === null
+            ? (float) ($participant->evaluationL2?->postest ?? $finalQuizAttempt->score)
+            : null;
         $participantAttendances = Attendance::with('schedule')
             ->where('participant_id', $participant->id)
             ->whereHas('schedule', fn($query) => $query->where('training_id', $training->id))
@@ -338,7 +411,7 @@ class ParticipantController extends Controller
         $identityCardSetting = \App\Models\TrainingIdentityCardSetting::where('training_id', $training->id)->first();
         $identityCard = \App\Models\ParticipantIdentityCard::where('participant_id', $participant->id)->first();
 
-        return view('participant.training_detail', compact('training', 'participant', 'formsL1', 'user', 'attendanceDays', 'participantCertificate', 'identityCardSetting', 'identityCard'));
+        return view('participant.training_detail', compact('training', 'participant', 'formsL1', 'user', 'attendanceDays', 'participantCertificate', 'identityCardSetting', 'identityCard', 'finalQuiz', 'finalQuizAttempt', 'finalQuizScore', 'finalQuizScheduleMessage', 'pretestQuiz', 'pretestAttempt', 'pretestScheduleMessage'));
     }
 
     public function myHistory(Request $request)

@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Attendance;
+use App\Models\ComplaintTicket;
 use App\Models\EvaluationFormL1;
 use App\Models\ElectronicSignatureAction;
 use App\Models\EvaluationResultL1;
@@ -23,6 +24,7 @@ use App\Models\AssetPublicReservation;
 use App\Models\AgendaSchedule;
 use App\Models\Ticket;
 use Carbon\Carbon;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Storage;
 
@@ -69,6 +71,7 @@ class NotificationCenter
         $items = $items->merge($this->electronicSignatureItems($user));
         $items = $items->merge($this->forumItems($user));
         $items = $items->merge($this->folderShareItems($user));
+        $items = $items->merge($this->complaintItems($user));
 
         $weight = ['danger' => 1, 'warning' => 2, 'info' => 3, 'success' => 4];
 
@@ -80,35 +83,111 @@ class NotificationCenter
         ))->values();
     }
 
-    private function ticketingItems(User $user): Collection
+    public function unreadComplaintReplies(User $user): Collection
     {
-        $query = Ticket::whereIn('status', ['BARU', 'DIPROSES', 'MENUNGGU_PENGGUNA'])
-            ->whereNotIn('status', ['RESOLVED', 'CLOSED']);
-        if ($user->role !== 'superadmin') {
-            $query->where('bidang', $user->bidang);
+        $read = NotificationRead::where('user_id', $user->id)
+            ->where('notification_key', 'like', 'complaint-reply-%')->pluck('notification_key')->flip();
+
+        return ComplaintTicket::where('user_id', $user->id)->whereHas('latestStaffMessage')
+            ->with('latestStaffMessage')->get()->toBase()
+            ->reject(fn ($ticket) => $read->has('complaint-reply-'.$ticket->latestStaffMessage->id))
+            ->sortByDesc(fn ($ticket) => $ticket->latestStaffMessage->id)->values();
+    }
+
+    private function complaintItems(User $user): Collection
+    {
+        $items = collect();
+
+        if (in_array($user->role, ComplaintTicket::STAFF_ROLES, true)) {
+            $waiting = $this->waitingComplaints($user);
+            if ($waiting > 0) {
+                $items->push($this->item(
+                    'complaint-waiting',
+                    'Pengaduan menunggu',
+                    $waiting.' tiket pengaduan atau chat baru.',
+                    'warning', 'bx-message-rounded-dots', route('complaints.inbox', ['read' => 1]),
+                    'Buka kotak masuk'
+                ) + ['waiting' => $waiting]);
+            }
+            $assigned = ComplaintTicket::where('assigned_to', $user->id)->where('status', '!=', 'resolved')
+                ->whereIntegerNotInRaw('id', $this->readComplaintIds($user, 'complaint-assigned-'))
+                ->get()->toBase()->map(fn ($ticket) => $this->item(
+                    'complaint-assigned-'.$ticket->id,
+                    'Pengaduan diteruskan kepada Anda',
+                    $ticket->reference().' · '.ComplaintTicket::CATEGORIES[$ticket->category],
+                    'info', 'bx-message-rounded-dots', route('complaints.show', $ticket),
+                    'Buka pengaduan', $ticket->updated_at->format('Y-m-d H:i:s')
+                ));
+            $items = $items->merge($assigned);
         }
-        $tickets = $query->latest()->get();
-        if ($tickets->isEmpty()) {
-            return collect();
+
+        return $items;
+    }
+
+    public function waitingComplaints(User $user): int
+    {
+        return $this->unreadWaitingComplaints($user)->count();
+    }
+
+    public function unreadStaffChatIds(User $user): array
+    {
+        return $this->unreadStaffChats($user)->pluck('id')->all();
+    }
+
+    public function markWaitingComplaintsRead(User $user): void
+    {
+        $this->unreadWaitingComplaints($user)->select('id')->chunkById(150, function ($tickets) use ($user) {
+            $now = now();
+            NotificationRead::insertOrIgnore($tickets->map(fn ($ticket) => [
+                'user_id' => $user->id,
+                'notification_key' => 'complaint-waiting-'.$ticket->id,
+                'read_at' => $now,
+                'created_at' => $now,
+                'updated_at' => $now,
+            ])->all());
+        });
+    }
+
+    public function markStaffComplaintRead(User $user, ComplaintTicket $ticket): void
+    {
+        $keys = ['complaint-waiting-'.$ticket->id];
+        if ((int) $ticket->assigned_to === (int) $user->id) {
+            $keys[] = 'complaint-assigned-'.$ticket->id;
         }
-        $baru = $tickets->where('status', 'BARU')->count();
-        $waiting = $tickets->where('status', 'MENUNGGU_PENGGUNA')->count();
-        $overdue = $tickets->filter(fn ($t) => $t->sla_indicator === 'terlewati')->count();
-        $level = $overdue > 0 ? 'danger' : ($baru > 0 ? 'warning' : 'info');
-        $parts = [];
-        if ($baru) $parts[] = $baru.' tiket baru';
-        if ($waiting) $parts[] = $waiting.' menunggu pengguna';
-        if ($overdue) $parts[] = $overdue.' melewati SLA';
-        $key = 'ticketing-'.$user->id.'-'.now()->format('YmdHi').'-'.$tickets->max('updated_at')->timestamp;
-        return collect([$this->item(
-            $key,
-            'Tiket Hotline menunggu penanganan',
-            implode(' · ', $parts ?: ['Beberapa tiket aktif.']),
-            $level,
-            'bx-support',
-            route('ticketing.dashboard'),
-            'Kelola tiket'
-        )]);
+
+        foreach ($keys as $key) {
+            NotificationRead::firstOrCreate(['user_id' => $user->id, 'notification_key' => $key], ['read_at' => now()]);
+        }
+    }
+
+    public function markStaffChatRead(User $user, int $messageId): void
+    {
+        NotificationRead::firstOrCreate([
+            'user_id' => $user->id,
+            'notification_key' => 'complaint-chat-message-'.$messageId,
+        ], ['read_at' => now()]);
+    }
+
+    private function unreadStaffChats(User $user): Collection
+    {
+        $read = array_fill_keys($this->readComplaintIds($user, 'complaint-chat-message-'), true);
+
+        return ComplaintTicket::staffInbox($user)->whereNotNull('chat_name')->where('status', '!=', 'resolved')
+            ->whereHas('messages', fn ($query) => $query->where('from_staff', false), '>=', 2)
+            ->with('latestCustomerMessage')->get()->toBase()
+            ->reject(fn ($ticket) => isset($read[$ticket->latestCustomerMessage->id]));
+    }
+
+    private function unreadWaitingComplaints(User $user): Builder
+    {
+        return ComplaintTicket::staffInbox($user)->where('status', 'received')
+            ->whereIntegerNotInRaw('id', $this->readComplaintIds($user, 'complaint-waiting-'));
+    }
+
+    private function readComplaintIds(User $user, string $prefix): array
+    {
+        return NotificationRead::where('user_id', $user->id)->where('notification_key', 'like', $prefix.'%')
+            ->pluck('notification_key')->map(fn ($key) => (int) substr($key, strlen($prefix)))->all();
     }
 
     private function electronicSignatureItems(User $user): Collection
@@ -265,8 +344,7 @@ class NotificationCenter
                 ->where('evaluator_role', 'mandiri')
                 ->exists();
             $postEvaluationAt = $training->tgl_sebar_l34?->copy()->startOfDay();
-            $postEvaluationIsDue = $postEvaluationAt
-                && now('Asia/Jakarta')->startOfDay()->greaterThanOrEqualTo($postEvaluationAt);
+            $postEvaluationIsDue = $training->isL34Open();
             if ($postEvaluationIsDue && !$hasL34) {
                 $items->push($this->item(
                     'evaluation-l34-'.$participant->id,

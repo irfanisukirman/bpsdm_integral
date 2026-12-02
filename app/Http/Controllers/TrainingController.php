@@ -7,6 +7,7 @@ use App\Exports\ParticipantTemplateExport;
 use App\Exports\ScheduleTemplateExport;
 use App\Exports\TeacherMonitoringExport;
 use App\Exports\TeacherScheduleExport;
+use App\Exports\TrainingAnnualSummaryExport;
 use App\Exports\TrainingEvaluationExport;
 use App\Helpers\LogHelper;
 use App\Imports\ParticipantImport;
@@ -17,13 +18,13 @@ use App\Models\AssetLoanRequest;
 use App\Models\EvaluationFormL1;
 use App\Models\File;
 use App\Models\Folder;
-use App\Models\MonitoringResult;
 use App\Models\Participant;
 use App\Models\Schedule;
 use App\Models\Training;
 use App\Models\User;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\Carbon;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -37,12 +38,7 @@ class TrainingController extends Controller
 {
     public function index(Request $request)
     {
-        $baseQuery = Training::query();
-
-        // Jika bukan superadmin, filter berdasarkan bidang user
-        if (Auth::user()->role !== 'superadmin') {
-            $baseQuery->where('bidang', Auth::user()->bidang);
-        }
+        $baseQuery = $this->visibleTrainings($request->user());
 
         $today = now('Asia/Jakarta')->toDateString();
         $dashboardStats = [
@@ -52,7 +48,7 @@ class TrainingController extends Controller
             'completed' => (clone $baseQuery)->whereDate('tgl_selesai', '<', $today)->count(),
             'participants' => (clone $baseQuery)->withCount(['participants as approved_participants_count' => fn ($query) => $query->where('registration_status', 'approved')])->get()->sum('approved_participants_count'),
         ];
-        $years = (clone $baseQuery)->selectRaw('YEAR(tgl_mulai) as year')->distinct()->orderByDesc('year')->pluck('year');
+        $years = (clone $baseQuery)->selectRaw('SUBSTR(tgl_mulai, 1, 4) as year')->distinct()->orderByDesc('year')->pluck('year');
 
         $query = (clone $baseQuery)->with(['schedules' => fn ($query) => $query->orderBy('date')->orderBy('start_time')])
             ->withCount([
@@ -95,6 +91,27 @@ class TrainingController extends Controller
         return view('trainings.index', compact('trainings', 'dashboardStats', 'years'));
     }
 
+    public function exportAnnualSummary(Request $request)
+    {
+        $user = $request->user();
+        abort_unless(in_array($user->role, ['superadmin', 'admin_bidang'], true), 403);
+
+        $year = (int) $request->validate(['year' => ['required', 'integer', 'digits:4', 'between:1000,9999']])['year'];
+        $trainings = $this->visibleTrainings($user)->whereYear('tgl_mulai', $year)
+            ->withCount(['participants as approved_participants_count' => fn ($query) => $query->where('registration_status', 'approved')])
+            ->orderBy('tgl_mulai')->orderBy('id');
+
+        return Excel::download(
+            new TrainingAnnualSummaryExport($trainings, now('Asia/Jakarta')->toDateString()),
+            "ringkasan-pelatihan-{$year}.xlsx",
+        );
+    }
+
+    private function visibleTrainings(User $user): Builder
+    {
+        return Training::query()->when($user->role !== 'superadmin', fn ($query) => $query->where('bidang', $user->bidang));
+    }
+
     public function create(Request $request)
     {
         $model = $request->query('model', 'standar'); // standar atau blended
@@ -108,10 +125,12 @@ class TrainingController extends Controller
         $rules = [
             'nama_pelatihan' => 'required',
             'bidang' => 'required',
-            'program_evaluasi' => 'required|in:CPNS,PKP,PKA,PKN,PKTI/PKTU',
+            'program_evaluasi' => 'required|in:LATSAR,PKP,PKA,PKN,Teknis',
             'model' => 'required',
             'lokasi' => 'required',
             'angkatan' => 'required',
+            'kerjasama' => ['nullable', Rule::in(Training::COOPERATION_OPTIONS)],
+            'sumber_anggaran' => ['nullable', Rule::in(Training::FUNDING_SOURCE_OPTIONS)],
             'jumlah_peserta' => 'required|numeric',
             'jp' => 'required|numeric',
             'tgl_mulai' => 'required|date',
@@ -166,7 +185,7 @@ class TrainingController extends Controller
     public function storeParticipant(Request $request, $id)
     {
         $data = $request->validate(['user_id' => 'required|exists:users,id']);
-        $user = User::where('role', 'participant')->findOrFail($data['user_id']);
+        $user = User::withRoles(['participant'])->findOrFail($data['user_id']);
 
         $alreadyRegistered = Participant::where('training_id', $id)
             ->where(function ($query) use ($user) {
@@ -216,7 +235,7 @@ class TrainingController extends Controller
 
         $registeredUserIds = Participant::where('training_id', $id)->whereNotNull('user_id')->pluck('user_id');
         $registeredNips = Participant::where('training_id', $id)->whereNotNull('nip_nik')->pluck('nip_nik');
-        $availableUsers = User::where('role', 'participant')
+        $availableUsers = User::withRoles(['participant'])
             ->whereNotNull('nip_nik')->where('nip_nik', '!=', '')
             ->whereNotIn('id', $registeredUserIds)
             ->whereNotIn('nip_nik', $registeredNips)
@@ -328,9 +347,7 @@ class TrainingController extends Controller
             ->get();
 
         // Hanya akun Narasumber yang telah disetujui dan memiliki akses Pengajar.
-        $pengajars = User::where('role', 'pengajar')
-            ->where('user_type', 'narasumber')
-            ->where('user_type_status', 'approved')
+        $pengajars = User::eligibleTeachers()
             ->orderBy('name', 'asc')
             ->get();
         $assets = Asset::where('is_active', true)->orderBy('name')->get();
@@ -436,10 +453,7 @@ class TrainingController extends Controller
             'pic' => 'nullable|required_if:schedule_type,learning|string|max:255',
             'pengajar_id' => [
                 'nullable',
-                Rule::exists('users', 'id')->where(fn ($query) => $query
-                    ->where('role', 'pengajar')
-                    ->where('user_type', 'narasumber')
-                    ->where('user_type_status', 'approved')),
+                \App\Support\UserRoles::existsRule('pengajar'),
             ],
             'venue_type' => 'nullable|required_if:schedule_type,learning|in:internal,external',
             'external_place' => 'nullable|string|max:255',
@@ -548,10 +562,7 @@ class TrainingController extends Controller
             'pic' => 'nullable|required_if:schedule_type,learning|string|max:255',
             'pengajar_id' => [
                 'nullable',
-                Rule::exists('users', 'id')->where(fn ($query) => $query
-                    ->where('role', 'pengajar')
-                    ->where('user_type', 'narasumber')
-                    ->where('user_type_status', 'approved')),
+                \App\Support\UserRoles::existsRule('pengajar'),
             ],
             'venue_type' => 'nullable|required_if:schedule_type,learning|in:internal,external',
             'external_place' => 'nullable|string|max:255',
@@ -743,6 +754,7 @@ class TrainingController extends Controller
     public function edit($id)
     {
         $training = Training::with('stages')->findOrFail($id);
+        $this->authorizeTrainingEdit($training);
         $model = $training->model;
 
         return view('trainings.edit', compact('training', 'model'));
@@ -751,13 +763,16 @@ class TrainingController extends Controller
     public function update(Request $request, $id)
     {
         $training = Training::findOrFail($id);
+        $this->authorizeTrainingEdit($training);
 
         $rules = [
             'nama_pelatihan' => 'required',
             'bidang' => 'required',
-            'program_evaluasi' => 'required|in:CPNS,PKP,PKA,PKN,PKTI/PKTU',
+            'program_evaluasi' => 'required|in:LATSAR,PKP,PKA,PKN,Teknis',
             'lokasi' => 'required',
             'angkatan' => 'required',
+            'kerjasama' => ['nullable', Rule::in(Training::COOPERATION_OPTIONS)],
+            'sumber_anggaran' => ['nullable', Rule::in(Training::FUNDING_SOURCE_OPTIONS)],
             'jumlah_peserta' => 'required|numeric',
             'jp' => 'required|numeric',
             'tgl_mulai' => 'required|date',
@@ -777,7 +792,7 @@ class TrainingController extends Controller
 
         $training->update($data);
 
-        Folder::where('training_id', $training->id)->update([
+        Folder::where('training_id', $training->id)->whereNull('parent_id')->update([
             'name' => $training->nama_pelatihan.' - Angkatan '.$training->angkatan,
         ]);
 
@@ -794,6 +809,29 @@ class TrainingController extends Controller
         }
 
         return redirect()->route('trainings.index')->with('success', 'Data pelatihan berhasil diperbarui.');
+    }
+
+    public function updateEvaluationOpeningDate(Request $request, Training $training, string $level)
+    {
+        $this->authorizeTrainingEdit($training);
+        [$field, $page] = match ($level) {
+            '1' => ['evaluation_l1_opens_on', 'evall1.index'],
+            '34' => ['evaluation_l34_opens_on', 'evall34.index'],
+            default => abort(404),
+        };
+        $date = $request->validate(['opens_on' => ['required', 'date_format:Y-m-d']], [], [
+            'opens_on' => 'tanggal mulai pengisian',
+        ])['opens_on'];
+
+        $training->update([$field => $date]);
+
+        return to_route($page, $training)->with('evaluation_schedule_saved', 'Jadwal pengisian berhasil disimpan.');
+    }
+
+    private function authorizeTrainingEdit(Training $training): void
+    {
+        $user = Auth::user();
+        abort_unless($user->role === 'superadmin' || ($user->role === 'admin_bidang' && $user->bidang === $training->bidang), 403);
     }
 
     public function destroy($id)
@@ -954,17 +992,6 @@ class TrainingController extends Controller
         );
         // Ambil data evaluasi L1 untuk pengecekan status di Hub jika diperlukan
         $formsL1 = EvaluationFormL1::where('training_id', $id)->get();
-        $monitoringFindings = MonitoringResult::where('training_id', $id)
-            ->where('answer', 'tidak')
-            ->get();
-        $monitoringStats = [
-            'total' => $monitoringFindings->count(),
-            'open' => $monitoringFindings->whereIn('workflow_status', ['open', 'in_progress', 'rejected'])->count(),
-            'submitted' => $monitoringFindings->where('workflow_status', 'submitted')->count(),
-            'verified' => $monitoringFindings->where('workflow_status', 'verified')->count(),
-            'overdue' => $monitoringFindings->filter(fn ($item) => $item->workflow_status !== 'verified' && $item->due_date && $item->due_date->isPast()
-            )->count(),
-        ];
         $organizerFolder = Folder::where('training_id', $training->id)
             ->where('name', 'KELENGKAPAN PENYELENGGARA')
             ->whereNotNull('parent_id')
@@ -975,11 +1002,11 @@ class TrainingController extends Controller
         $organizerDocumentsCount = $organizerDocuments->count();
 
         return view('trainings.manage', compact(
-            'training', 'formsL1', 'monitoringStats', 'organizerFolder', 'organizerDocuments', 'organizerDocumentsCount'
+            'training', 'formsL1', 'organizerFolder', 'organizerDocuments', 'organizerDocumentsCount'
         ));
     }
 
-    public function executionNotes($id)
+    public function executionNotes(Request $request, $id)
     {
         $training = Training::findOrFail($id);
         $user = Auth::user();
@@ -991,7 +1018,9 @@ class TrainingController extends Controller
 
         $notes = $training->executionNotes()->with('author')->latest()->paginate(10);
 
-        return view('trainings.execution-notes.index', compact('training', 'notes'));
+        $editingNote = $request->filled('edit') ? $training->executionNotes()->findOrFail($request->query('edit')) : null;
+
+        return view('trainings.execution-notes.index', compact('training', 'notes', 'editingNote'));
     }
 
     public function storeExecutionNote(Request $request, $id)
@@ -1021,6 +1050,36 @@ class TrainingController extends Controller
         return redirect()->route('trainings.execution-notes.index', $training)
             ->with('success', 'Catatan pelaksanaan berhasil disimpan.');
     }
+    public function updateExecutionNote(Request $request, $id, $noteId)
+    {
+        $training = Training::findOrFail($id);
+        $user = Auth::user();
+        abort_unless($user->role === 'superadmin' || ($user->role === 'admin_bidang' && $user->bidang === $training->bidang), 403);
+        $executionNote = $training->executionNotes()->findOrFail($noteId);
+        $data = $request->validate([
+            'note_title' => ['required', 'string', 'max:200'],
+            'note_content' => ['required', 'string', 'max:10000'],
+        ], [
+            'note_title.required' => 'Judul catatan wajib diisi.',
+            'note_content.required' => 'Isi catatan pelaksanaan wajib diisi.',
+        ]);
+        $executionNote->update(['title' => $data['note_title'], 'note' => $data['note_content']]);
+
+        return redirect()->route('trainings.execution-notes.index', $training)
+            ->with('success', 'Catatan pelaksanaan berhasil diperbarui.');
+    }
+
+    public function deleteExecutionNote($id, $noteId)
+    {
+        $training = Training::findOrFail($id);
+        $user = Auth::user();
+        abort_unless($user->role === 'superadmin' || ($user->role === 'admin_bidang' && $user->bidang === $training->bidang), 403);
+        $training->executionNotes()->findOrFail($noteId)->delete();
+
+        return redirect()->route('trainings.execution-notes.index', $training)
+            ->with('success', 'Catatan pelaksanaan berhasil dihapus.');
+    }
+
     public function uploadOrganizerDocument(Request $request, $id)
     {
         $training = Training::findOrFail($id);

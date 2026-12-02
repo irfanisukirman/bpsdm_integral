@@ -7,13 +7,23 @@
 
     <title>@yield('title') | INTEGRAL - Pengelolaan Pelatihan Terintegrasi</title>
 
+    <script src="{{ asset('assets/js/integral-theme.js') }}?v=20261117-fonts"></script>
+    <script>
+        try {
+            if (localStorage.getItem('integral:sidebar-compact') === 'true') {
+                document.documentElement.classList.add('integral-sidebar-compact');
+            }
+        } catch {
+            // Keep the full sidebar if browser storage is unavailable.
+        }
+    </script>
+
     <!-- Favicon -->
     <link rel="icon" type="image/x-icon" href="{{ asset('assets/img/favicon/inte.png') }}" />
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/animate.css/4.1.1/animate.min.css"/>
     <!-- Fonts -->
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Public+Sans:ital,wght@0,300;0,400;0,500;0,600;0,700;1,300;1,400;1,500;1,600;1,700&display=swap" rel="stylesheet" />
+    <link rel="preload" href="{{ asset('assets/fonts/sapawarga/lato-14cbedebef.woff2') }}" as="font" type="font/woff2" crossorigin>
+    <link rel="stylesheet" href="{{ asset('assets/css/integral-fonts.css') }}?v=20261117">
 
     <!-- Icons -->
     <link rel="stylesheet" href="{{ asset('assets/vendor/fonts/boxicons.css') }}" />
@@ -43,16 +53,30 @@
     </style>
 
     @stack('css')
+    @stack('styles')
+    <link rel="stylesheet" href="{{ asset('assets/css/integral-theme.css') }}?v=20261117-green3">
+
+    <link rel="stylesheet" href="{{ asset('assets/css/integral-sidebar.css') }}?v=20261120-sidebar-labels">
+
+    <link rel="stylesheet" href="{{ asset('assets/css/integral-brand.css') }}?v=20261119-white-canvas">
+
+    <link rel="stylesheet" href="{{ asset('assets/css/integral-design.css') }}?v=20261120-sidebar-labels">
+    <link rel="stylesheet" href="{{ asset('assets/css/integral-complaints.css') }}?v=20">
 
     <!-- Helpers -->
     <script src="{{ asset('assets/vendor/js/helpers.js') }}"></script>
 
     <!--! Template customizer & Theme config files MUST be included after core stylesheets and helpers.js in the <head> section -->
     <!--? Config:  Mandatory theme config file contain global vars & default theme options, Set your preferred theme option in this file.  -->
-    <script src="{{ asset('assets/js/config.js') }}"></script>
+    <script src="{{ asset('assets/js/config.js') }}?v=20261117-sapawarga-green"></script>
+    <link rel="stylesheet" href="{{ asset('assets/css/integral-page-loader.css') }}?v=20261118-logo-spin-large">
 </head>
 
 <body>
+    @include('layouts.partials.page-loader')
+    @auth
+        @include('complaints.widget')
+    @endauth
     <!-- Layout wrapper -->
     <div class="layout-wrapper layout-content-navbar">
         <div class="layout-container">
@@ -78,7 +102,7 @@
                     <footer class="content-footer footer bg-footer-theme">
                         <div class="container-xxl d-flex flex-wrap justify-content-between py-2 flex-md-row flex-column">
                             <div class="mb-2 mb-md-0">
-                                © {{ date('Y') }} <strong>Integral</strong> - BPSDM Provinsi Jawa Barat
+                                &copy; {{ date('Y') }} <strong>Integral</strong> - BPSDM Provinsi Jawa Barat
                             </div>
                         </div>
                     </footer>
@@ -113,14 +137,16 @@
     <!-- endbuild -->
 
     <!-- Main JS -->
-    <script src="{{ asset('assets/js/main.js') }}"></script>
+    <script src="{{ asset('assets/js/main.js') }}?v=20261119-sidebar-motion"></script>
+    <script src="{{ asset('assets/js/integral-complaints.js') }}?v=20" defer></script>
 
     @stack('js')
+    @stack('scripts')
 
     
     <script>
 
-        window.IntegralConfirm=(()=>{let modal,resolver;function ask(message,options={}){const text=String(message||'Apakah Anda yakin ingin melanjutkan?'),danger=options.danger??/hapus|tolak|batalkan|cabut|permanen/i.test(text),el=document.getElementById('integralConfirmModal');modal=modal||bootstrap.Modal.getOrCreateInstance(el);el.classList.toggle('is-danger',danger);el.querySelector('.integral-confirm-icon i').className=danger?'bx bx-trash':'bx bx-help-circle';document.getElementById('integralConfirmTitle').textContent=options.title||'Konfirmasi Tindakan';document.getElementById('integralConfirmMessage').textContent=text;const action=document.getElementById('integralConfirmAction');action.textContent=options.confirmText||'Ya, Lanjutkan';action.className='btn flex-fill '+(danger?'btn-danger':'btn-primary');return new Promise(resolve=>{if(resolver)resolver(false);resolver=resolve;modal.show()})}document.getElementById('integralConfirmAction').addEventListener('click',()=>{const done=resolver;resolver=null;modal.hide();if(done)done(true)});document.getElementById('integralConfirmModal').addEventListener('hidden.bs.modal',()=>{const done=resolver;resolver=null;if(done)done(false)});return{ask}})();
+        window.IntegralConfirm=(()=>{let modal,resolver;function ask(message,options={}){const text=String(message||'Apakah Anda yakin ingin melanjutkan?'),danger=options.danger??/hapus|tolak|batalkan|cabut|permanen/i.test(text),el=document.getElementById('integralConfirmModal');modal=modal||bootstrap.Modal.getOrCreateInstance(el);el.classList.toggle('is-danger',danger);el.querySelector('.integral-confirm-icon i').className=danger?'bx bx-trash':'bx bx-help-circle';document.getElementById('integralConfirmTitle').textContent=options.title||'Konfirmasi Tindakan';document.getElementById('integralConfirmMessage').textContent=text;const action=document.getElementById('integralConfirmAction');action.textContent=options.confirmText||'Ya, Lanjutkan';action.className='btn flex-fill '+(danger?'btn-danger':'btn-primary');action.classList.toggle('btn-delete',danger&&/hapus/i.test(text+' '+action.textContent));return new Promise(resolve=>{if(resolver)resolver(false);resolver=resolve;modal.show()})}document.getElementById('integralConfirmAction').addEventListener('click',()=>{const done=resolver;resolver=null;modal.hide();if(done)done(true)});document.getElementById('integralConfirmModal').addEventListener('hidden.bs.modal',()=>{const done=resolver;resolver=null;if(done)done(false)});return{ask}})();
         (()=>{const bypass=new WeakSet();function message(code){if(!code||!code.includes('confirm('))return null;const match=code.match(/confirm\(\s*(['"`])([\s\S]*?)\1\s*\)/);return match?match[2].replace(/\\n/g,'\n'):null}document.addEventListener('click',async event=>{const el=event.target.closest('[onclick*="confirm("]');if(!el||bypass.has(el)){if(el)bypass.delete(el);return}const text=message(el.getAttribute('onclick'));if(!text)return;event.preventDefault();event.stopImmediatePropagation();if(await IntegralConfirm.ask(text)){const handler=el.getAttribute('onclick');el.removeAttribute('onclick');el.click();setTimeout(()=>el.setAttribute('onclick',handler),0)}},true);document.addEventListener('submit',async event=>{const form=event.target;if(bypass.has(form)){bypass.delete(form);return}const text=message(form.getAttribute('onsubmit'));if(!text)return;event.preventDefault();event.stopImmediatePropagation();if(await IntegralConfirm.ask(text)){const handler=form.getAttribute('onsubmit');form.removeAttribute('onsubmit');form.requestSubmit?form.requestSubmit(event.submitter||undefined):form.submit();setTimeout(()=>form.setAttribute('onsubmit',handler),0)}},true)})();
 
         function copyText(id) {

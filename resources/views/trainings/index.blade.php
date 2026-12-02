@@ -11,7 +11,12 @@
 <div class="training-portfolio">
     <div class="portfolio-header mb-4">
         <div class="min-w-0"><span class="portfolio-kicker">PENGELOLAAN PROGRAM</span><h3 class="fw-bold mb-1">Daftar Pelatihan</h3><p class="text-muted mb-0">Pantau seluruh program pelatihan dan buka pusat kendali dari satu halaman.</p></div>
-        <div class="dropdown flex-shrink-0"><button class="btn btn-primary dropdown-toggle px-4" data-bs-toggle="dropdown"><i class="bx bx-plus me-1"></i>Buat Pelatihan</button><ul class="dropdown-menu dropdown-menu-end shadow border-0"><li><h6 class="dropdown-header">Pilih model pelatihan</h6></li><li><a class="dropdown-item py-2" href="{{ route('trainings.create',['model'=>'standar']) }}"><span class="create-option-icon bg-label-primary"><i class="bx bx-chalkboard"></i></span><span><strong class="d-block">Model Standar</strong><small class="text-muted">Satu metode pelaksanaan</small></span></a></li><li><a class="dropdown-item py-2" href="{{ route('trainings.create',['model'=>'blended']) }}"><span class="create-option-icon bg-label-warning"><i class="bx bx-sync"></i></span><span><strong class="d-block">Blended Learning</strong><small class="text-muted">Beberapa tahapan pembelajaran</small></span></a></li></ul></div>
+        <div class="d-flex flex-wrap gap-2">
+            @if(in_array(auth()->user()->role, ['superadmin', 'admin_bidang'], true))
+                <button type="button" class="btn btn-outline-primary" data-bs-toggle="modal" data-bs-target="#annualTrainingSummary"><i class="bx bx-download me-1" aria-hidden="true"></i>Ekspor Ringkasan Tahunan</button>
+            @endif
+            <div class="dropdown flex-shrink-0"><button class="btn btn-primary dropdown-toggle px-4" data-bs-toggle="dropdown"><i class="bx bx-plus me-1"></i>Buat Pelatihan</button><ul class="dropdown-menu dropdown-menu-end shadow border-0"><li><h6 class="dropdown-header">Pilih model pelatihan</h6></li><li><a class="dropdown-item py-2" href="{{ route('trainings.create',['model'=>'standar']) }}"><span class="create-option-icon bg-label-primary"><i class="bx bx-chalkboard"></i></span><span><strong class="d-block">Model Standar</strong><small class="text-muted">Satu metode pelaksanaan</small></span></a></li><li><a class="dropdown-item py-2" href="{{ route('trainings.create',['model'=>'blended']) }}"><span class="create-option-icon bg-label-warning"><i class="bx bx-sync"></i></span><span><strong class="d-block">Blended Learning</strong><small class="text-muted">Beberapa tahapan pembelajaran</small></span></a></li></ul></div>
+        </div>
     </div>
 
     @if(session('success'))<div class="alert alert-success alert-dismissible border-0 shadow-sm"><i class="bx bx-check-circle me-2"></i>{{ session('success') }}<button class="btn-close" data-bs-dismiss="alert"></button></div>@endif
@@ -75,6 +80,36 @@
     @if($trainings->hasPages())<div class="card border-0 shadow-sm"><div class="card-body d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3"><small class="text-muted">Halaman {{ $trainings->currentPage() }} dari {{ $trainings->lastPage() }}</small><div>{{ $trainings->onEachSide(1)->links() }}</div></div></div>@endif
 </div>
 
+    @if(in_array(auth()->user()->role, ['superadmin', 'admin_bidang'], true))
+    <div class="modal fade" id="annualTrainingSummary" tabindex="-1" aria-labelledby="annualTrainingSummaryTitle" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <form method="GET" action="{{ route('trainings.export-summary') }}" class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="annualTrainingSummaryTitle">Ekspor Ringkasan Tahunan</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button>
+                </div>
+                <div class="modal-body">
+                    <label class="form-label" for="annualTrainingYear">Tahun Mulai Pelatihan</label>
+                    @php
+                        $exportYears = $years->isEmpty() ? collect([$today->year]) : $years;
+                        $exportYear = request()->integer('year') ?: ($exportYears->contains($today->year) ? $today->year : $exportYears->first());
+                    @endphp
+                    <select id="annualTrainingYear" name="year" class="form-select" required>
+                        @foreach($exportYears as $year)
+                            <option value="{{ $year }}" @selected((int) $exportYear === (int) $year)>{{ $year }}</option>
+                        @endforeach
+                    </select>
+                    <p class="form-text mb-0">Jumlah peserta dihitung dari pendaftaran yang disetujui.</p>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Batal</button>
+                    <button class="btn btn-primary" type="submit"><i class="bx bx-download me-1" aria-hidden="true"></i>Unduh Excel</button>
+                </div>
+            </form>
+        </div>
+    </div>
+    @endif
+
 <div class="modal fade" id="deleteTrainingModal" tabindex="-1"><div class="modal-dialog modal-dialog-centered"><div class="modal-content border-0 shadow-lg"><div class="modal-header bg-label-danger border-0 p-4"><div class="d-flex align-items-center gap-3"><span class="delete-icon"><i class="bx bx-trash"></i></span><div><small class="text-danger fw-bold">TINDAKAN PERMANEN</small><h5 class="modal-title fw-bold mb-0">Hapus Pelatihan?</h5></div></div><button class="btn-close" data-bs-dismiss="modal"></button></div><div class="modal-body p-4"><p class="text-muted mb-2">Anda akan menghapus pelatihan:</p><div class="delete-target" id="deleteTrainingName">-</div><div class="alert alert-warning border-0 mt-3 mb-0"><i class="bx bx-error-circle me-1"></i>Seluruh data pelatihan terkait akan ikut dihapus. Akun pengguna tetap aman.</div></div><div class="modal-footer"><button class="btn btn-outline-secondary" data-bs-dismiss="modal">Batal</button><button class="btn btn-danger" id="confirmDeleteTraining"><i class="bx bx-trash me-1"></i>Ya, Hapus Seluruh Data</button></div></div></div></div>
 
 @push('js')
@@ -86,6 +121,26 @@ document.addEventListener('DOMContentLoaded',function(){const element=document.g
 @push('css')
 <style>
 .training-portfolio{width:100%;min-width:0}.min-w-0{min-width:0}.portfolio-header{display:flex;align-items:center;justify-content:space-between;gap:2rem}.portfolio-kicker{display:block;margin-bottom:.35rem;color:#696cff;font-size:.7rem;font-weight:700;letter-spacing:.12em}.create-option-icon{display:grid;place-items:center;flex:0 0 38px;width:38px;height:38px;border-radius:10px;font-size:1.15rem}.dropdown-item{display:flex;align-items:center;gap:.7rem}.portfolio-stat{display:flex;align-items:center;gap:.7rem;height:100%;min-width:0;padding:.9rem;border:1px solid #ececf2;border-radius:.8rem;background:#fff;color:inherit;box-shadow:0 .15rem .55rem rgba(67,89,113,.06);transition:.2s}.portfolio-stat:hover{color:inherit;transform:translateY(-1px);box-shadow:0 .35rem .85rem rgba(67,89,113,.1)}.portfolio-stat__icon{display:grid;place-items:center;flex:0 0 38px;width:38px;height:38px;border-radius:10px;font-size:1.15rem}.portfolio-stat strong,.portfolio-stat small{display:block}.portfolio-stat strong{font-size:1.2rem;line-height:1.2}.portfolio-stat small{color:#8592a3;white-space:nowrap}.filter-card .form-label{margin-bottom:.3rem}.training-list{display:grid;gap:.8rem}.training-row{position:relative;overflow:visible;border:1px solid #e7e7ed;border-radius:.85rem;background:#fff;box-shadow:0 .15rem .55rem rgba(67,89,113,.05);transition:.2s}.training-row:hover{border-color:#c9cbff;box-shadow:0 .4rem 1rem rgba(67,89,113,.1)}.training-row:focus-within{z-index:5}.training-row__line{position:absolute;top:0;bottom:0;left:0;width:4px;border-radius:.85rem 0 0 .85rem;background:#a1acb8}.status-ongoing .training-row__line{background:#28a66a}.status-upcoming .training-row__line{background:#03c3ec}.training-row__content{display:grid;grid-template-columns:minmax(260px,1.45fr) minmax(235px,1fr) minmax(220px,.9fr) auto;align-items:center;gap:1.25rem;min-width:0;padding:1rem 1.1rem 1rem 1.35rem}.training-row__identity,.training-row__details,.training-row__monitor{min-width:0}.training-row__program{display:block;color:#696cff;font-size:.64rem;font-weight:700;letter-spacing:.06em}.training-row__title{margin:.25rem 0 .3rem;font-size:1rem;font-weight:700;line-height:1.35;overflow-wrap:anywhere}.training-row__location{display:flex;align-items:flex-start;gap:.35rem;color:#697a8d;font-size:.75rem}.training-row__location i{color:#ff5b3d}.training-row__details{display:grid;gap:.5rem}.detail-item span,.detail-item strong{display:block}.detail-item span{color:#8592a3;font-size:.65rem}.detail-item span i{margin-right:.3rem;color:#696cff}.detail-item strong{font-size:.73rem;line-height:1.3}.compact-metrics{display:flex;gap:.45rem}.compact-metrics>div{min-width:58px;padding:.35rem .5rem;border-radius:.5rem;background:#f7f7fa;text-align:center}.compact-metrics strong,.compact-metrics span{display:block}.compact-metrics strong{font-size:.75rem}.compact-metrics span{color:#8592a3;font-size:.6rem}.training-row__monitor .progress{height:5px}.training-row__monitor>div:first-child small{color:#8592a3;font-size:.68rem}.training-row__monitor>div:first-child strong{font-size:.72rem}.compact-live,.compact-alert,.compact-ready{display:flex;align-items:center;gap:.55rem;min-width:0;padding:.55rem .65rem;border-radius:.55rem}.compact-live{background:#f0faf5;color:#24794d}.compact-alert{background:#fff8e8;color:#946b10}.compact-ready{background:#f6f7f8;color:#697a8d}.compact-live small,.compact-live strong,.compact-live span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.compact-live small{font-size:.55rem;font-weight:700}.compact-live strong{font-size:.7rem}.compact-live span{font-size:.62rem}.compact-alert span,.compact-ready span{font-size:.68rem}.live-dot{flex:0 0 8px;width:8px;height:8px;border-radius:50%;background:#28a66a;animation:pulse 1.8s infinite}.training-row__actions{display:flex;align-items:center;justify-content:flex-end;gap:.45rem}.portfolio-empty{padding:4rem 1rem;border:1px dashed #d9dbe0;border-radius:.85rem;background:#fff;text-align:center}.portfolio-empty>span{display:grid;place-items:center;width:70px;height:70px;margin:0 auto 1rem;border-radius:50%;background:#eef0ff;color:#696cff;font-size:2rem}.portfolio-empty p{max-width:520px;margin:0 auto 1.25rem;color:#8592a3}.delete-icon{display:grid;place-items:center;flex:0 0 50px;width:50px;height:50px;border-radius:50%;background:rgba(255,62,29,.14);color:#ff3e1d;font-size:1.5rem}.delete-target{padding:1rem;border:1px solid #ffb8aa;border-radius:.7rem;background:#fff5f3;font-weight:700;overflow-wrap:anywhere}.pagination{margin-bottom:0}@keyframes pulse{0%{box-shadow:0 0 0 0 rgba(40,166,106,.45)}70%{box-shadow:0 0 0 8px rgba(40,166,106,0)}100%{box-shadow:0 0 0 0 rgba(40,166,106,0)}}
+[data-integral-theme="dark"] .training-portfolio :is(.training-row,.portfolio-stat,.portfolio-empty) {
+    background: var(--integral-surface);
+    border-color: var(--integral-border);
+    color: var(--integral-text);
+}
+[data-integral-theme="dark"] .training-row:hover { border-color: var(--integral-brand-accent); }
+[data-integral-theme="dark"] .training-portfolio :is(.training-row__program,.portfolio-kicker,.detail-item i) {
+    color: var(--integral-brand-ink);
+}
+[data-integral-theme="dark"] .training-portfolio :is(.training-row__location,.detail-item span,.compact-metrics span,.training-row__monitor small,.portfolio-stat small,.portfolio-empty p) {
+    color: var(--integral-muted);
+}
+[data-integral-theme="dark"] .training-row__location i { color: #ffb184; }
+[data-integral-theme="dark"] .training-portfolio :is(.compact-metrics > div,.compact-ready) {
+    background: var(--integral-raised);
+    color: var(--integral-text);
+}
+[data-integral-theme="dark"] .compact-live { background: #193c32; color: #a0e4c1; }
+[data-integral-theme="dark"] .compact-alert { background: #453920; color: #f5dfa2; }
+[data-integral-theme="dark"] .training-row__details { border-color: var(--integral-border); }
 @media(max-width:1199.98px){.training-row__content{grid-template-columns:minmax(250px,1.3fr) minmax(220px,1fr) auto}.training-row__monitor{display:none}.portfolio-stat small{white-space:normal}}
 @media(max-width:991.98px){.training-row__content{grid-template-columns:1fr auto}.training-row__details{grid-column:1/-1;grid-template-columns:1fr 1fr auto;padding-top:.75rem;border-top:1px solid #eee}.compact-metrics{justify-content:flex-end}}
 @media(max-width:767.98px){.portfolio-header{align-items:flex-start;flex-direction:column;gap:1rem}.portfolio-header .dropdown,.portfolio-header .dropdown-toggle{width:100%}.training-row__content{grid-template-columns:1fr}.training-row__actions{justify-content:stretch}.training-row__actions .btn-primary{flex:1}.training-row__details{grid-template-columns:1fr}.compact-metrics{justify-content:flex-start}.filter-card .btn{min-height:38px}}

@@ -4,6 +4,7 @@ use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\UserController;
 use App\Http\Controllers\TrainingController;
 use App\Http\Controllers\AttendanceController;
+use App\Http\Controllers\ComplaintController;
 use App\Http\Controllers\EvaluationLevel1Controller;
 use App\Http\Controllers\EvaluationLevel2Controller;
 use App\Http\Controllers\EvaluationLevel12ReportController;
@@ -82,6 +83,25 @@ Route::post('hotline/tracking/{token}', [HotlineController::class, 'replyTrackin
 
 // LANDING PAGE (Satu-satunya rute untuk '/')
 Route::get('/', [App\Http\Controllers\LandingController::class, 'index'])->name('landing');
+Route::get('kuis-akhir/{quiz:public_token}', [EvaluationLevel2Controller::class, 'publicQuiz'])
+    ->whereUuid('quiz')->name('public.final-quiz.show');
+Route::post('kuis-akhir/{quiz:public_token}/verifikasi', [EvaluationLevel2Controller::class, 'verifyPublicQuiz'])
+    ->whereUuid('quiz')->middleware('throttle:20,1,final-quiz-verify')->name('public.final-quiz.verify');
+Route::post('kuis-akhir/{quiz:public_token}/konfirmasi', [EvaluationLevel2Controller::class, 'confirmPublicParticipant'])
+    ->whereUuid('quiz')->name('public.final-quiz.confirm');
+Route::post('kuis-akhir/{quiz:public_token}/jawaban', [EvaluationLevel2Controller::class, 'submitPublicQuiz'])
+    ->whereUuid('quiz')->middleware('throttle:60,1,final-quiz-submit')->name('public.final-quiz.submit');
+Route::prefix('bantuan-pengaduan')->name('complaints.guest.')->controller(ComplaintController::class)->group(function () {
+    Route::get('/', 'guestCreate')->name('create');
+    Route::post('/', 'guestStore')->middleware('throttle:5,1,complaint-guest-send')->name('store');
+    Route::get('lacak', 'track')->name('track');
+    Route::get('ketersediaan', 'availability')->middleware('throttle:30,1,complaint-guest-presence')->name('availability');
+    Route::post('lacak', 'lookup')->middleware('throttle:10,1,complaint-guest-lookup')->name('lookup');
+    Route::get('tiket/{token}', 'guestShow')->where('token', '[a-f0-9]{48}')->middleware('throttle:30,1,complaint-guest-view')->name('show');
+    Route::get('tiket/{token}/pembaruan', 'guestUpdates')->where('token', '[a-f0-9]{48}')->middleware('throttle:30,1,complaint-guest-poll')->name('updates');
+    Route::post('tiket/{token}', 'guestReply')->where('token', '[a-f0-9]{48}')->middleware('throttle:10,1,complaint-guest-reply')->name('reply');
+    Route::get('tiket/{token}/lampiran/{message}', 'guestDownload')->where('token', '[a-f0-9]{48}')->whereNumber('message')->middleware('throttle:60,1,complaint-guest-file')->name('attachment');
+});
 Route::get('jadwalharian/{token?}', [PublicDailyScheduleController::class, 'index'])->where('token', '[a-f0-9]{64}')->name('public.daily-schedule');
 Route::get('reservasi-fasilitas', [AssetRentalController::class, 'catalog'])->name('public.asset-rentals.index');
 Route::post('reservasi-fasilitas/lacak', [AssetRentalController::class, 'lookup'])->middleware('throttle:10,1')->name('public.asset-rentals.lookup');
@@ -161,6 +181,24 @@ Route::get('verifikasi-tte/{token}', [ElectronicSignatureController::class, 'ver
     ->middleware('throttle:30,1')->name('electronic-signatures.verify');
 
 Route::middleware(['auth'])->group(function () {
+    Route::prefix('pengaduan')->name('complaints.')->controller(ComplaintController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::get('buat', 'create')->name('create');
+        Route::post('/', 'store')->middleware('throttle:10,1,complaint-send')->name('store');
+        Route::get('ketersediaan', 'availability')->middleware('throttle:30,1,complaint-presence')->name('availability');
+        Route::get('balasan-baru', 'unreadReplies')->middleware('throttle:30,1,complaint-unread')->name('unread-replies');
+        Route::post('kehadiran-admin', 'heartbeat')->middleware('throttle:30,1,complaint-heartbeat')->name('heartbeat');
+        Route::get('masuk', 'index')->name('inbox');
+        Route::get('masuk/ekspor', 'export')->name('export');
+        Route::get('{ticket}', 'show')->whereNumber('ticket')->name('show');
+        Route::get('{ticket}/pembaruan', 'updates')->whereNumber('ticket')->middleware('throttle:30,1,complaint-poll')->name('updates');
+        Route::post('{ticket}/balas', 'reply')->whereNumber('ticket')->middleware('throttle:30,1,complaint-reply')->name('reply');
+        Route::patch('{ticket}/teruskan', 'forward')->whereNumber('ticket')->name('forward');
+        Route::patch('{ticket}/selesai', 'resolve')->whereNumber('ticket')->name('resolve');
+        Route::delete('{ticket}', 'destroy')->whereNumber('ticket')->name('destroy');
+        Route::get('{ticket}/lampiran/{message}', 'download')->whereNumber(['ticket', 'message'])->name('attachment');
+    });
+    Route::post('akses-peran', [\App\Http\Controllers\UserRoleController::class, 'switch'])->name('roles.switch');
     Route::get('laporan-harian', [DailyReportController::class, 'index'])->name('daily-reports.index');
     Route::get('laporan-harian/buat', [DailyReportController::class, 'edit'])->name('daily-reports.create');
     Route::get('laporan-harian/pdf-bulanan', [DailyReportController::class, 'monthlyPdf'])->name('daily-reports.monthly-pdf');
@@ -175,6 +213,8 @@ Route::middleware(['auth'])->group(function () {
     Route::get('kelola-pppk-pw/template', [DailyReportManagementController::class, 'template'])->name('daily-report-management.template');
     Route::post('kelola-pppk-pw/import', [DailyReportManagementController::class, 'import'])->name('daily-report-management.import');
     Route::get('pengaturan/master-kepegawaian', [WorkforceMasterController::class, 'index'])->name('workforce-masters.index');
+    Route::post('pengaturan/kabupaten-kota', [WorkforceMasterController::class, 'storeMunicipality'])->name('workforce-masters.municipalities.store');
+    Route::put('pengaturan/kabupaten-kota/{municipality}', [WorkforceMasterController::class, 'updateMunicipality'])->name('workforce-masters.municipalities.update');
     Route::post('pengaturan/instansi', [WorkforceMasterController::class, 'storeInstitution'])->name('workforce-masters.institutions.store');
     Route::get('pengaturan/instansi-template', [WorkforceMasterController::class, 'institutionTemplate'])->name('workforce-masters.institutions.template');
     Route::post('pengaturan/instansi-import', [WorkforceMasterController::class, 'importInstitutions'])->name('workforce-masters.institutions.import');
@@ -354,9 +394,14 @@ Route::middleware(['auth'])->group(function () {
      
     // --- 02. KELOLA USER (Khusus Superadmin) ---
     Route::middleware(['can:superadmin-only'])->group(function () {
+        Route::put('users/{user}/roles', [\App\Http\Controllers\UserRoleController::class, 'update'])->name('users.roles.update');
+        Route::post('users/rekap-peserta/export', [UserController::class, 'exportParticipantRecap'])->name('users.recap.export');
         Route::resource('users', UserController::class);
         Route::put('users/{user}/reset-password', [UserController::class, 'resetPassword'])->name('users.reset-password');
         Route::put('users/{user}/approve-type', [UserController::class, 'approveUserType'])->name('users.approve-type');
+        Route::get('pengaturan/bidang', [\App\Http\Controllers\BidangSettingController::class, 'index'])->name('settings.bidang.index');
+        Route::put('pengaturan/bidang/{bidang}', [\App\Http\Controllers\BidangSettingController::class, 'update'])->name('settings.bidang.update');
+        Route::delete('pengaturan/bidang/{bidang}', [\App\Http\Controllers\BidangSettingController::class, 'destroy'])->name('settings.bidang.destroy');
         Route::get('pengaturan/bantuan-login', [LoginHelpSettingController::class, 'edit'])->name('settings.login-help.edit');
         Route::put('pengaturan/bantuan-login', [LoginHelpSettingController::class, 'update'])->name('settings.login-help.update');
     });
@@ -386,6 +431,7 @@ Route::middleware(['auth'])->group(function () {
     Route::post('/pengajar/sesi/{schedule}/dokumen', [PengajarController::class, 'uploadSession'])->name('pengajar.session.upload');
 
     // --- 03 & 04. KELOLA PELATIHAN ---
+    Route::get('trainings/export-summary', [TrainingController::class, 'exportAnnualSummary'])->name('trainings.export-summary');
     Route::resource('trainings', TrainingController::class);
     Route::get('monitoring-pengajar', [TrainingController::class, 'teacherMonitoring'])->name('teacher-monitoring.index');
     Route::get('monitoring-pengajar/export', [TrainingController::class, 'exportTeacherMonitoring'])->name('teacher-monitoring.export');
@@ -413,6 +459,7 @@ Route::middleware(['auth'])->group(function () {
 
     // Kelola Dokumen & Folder
     Route::get('documents', [DocumentController::class, 'index'])->name('documents.index');
+    Route::get('trainings/{training}/documents', [DocumentController::class, 'trainingFolder'])->name('documents.training');
     Route::post('documents/folder', [DocumentController::class, 'createFolder'])->name('documents.folder.create');
     Route::get('documents/archives', [DocumentController::class, 'archives'])->name('documents.archives');
     Route::put('documents/folder/{folder}/archive', [DocumentController::class, 'archiveFolder'])->name('documents.folder.archive');
@@ -429,6 +476,7 @@ Route::middleware(['auth'])->group(function () {
     Route::delete('documents/file/{id}', [DocumentController::class, 'destroyFile'])->name('documents.file.destroy');
     Route::delete('documents/folder/{id}', [DocumentController::class, 'destroyFolder'])->name('documents.folder.destroy');
 
+    Route::middleware(\App\Http\Middleware\EnsureSuperadmin::class)->group(function () {
     // Kelola Pertanyaan
     Route::get('questions/export', [QuestionController::class, 'exportAll'])->name('questions.export');
     Route::get('questions/download-template', [QuestionController::class, 'downloadTemplate'])->name('questions.template');
@@ -443,6 +491,8 @@ Route::middleware(['auth'])->group(function () {
     Route::delete('questions/{question}', [QuestionController::class, 'destroy'])->name('questions.destroy');
     Route::put('questions/{question}', [QuestionController::class, 'update'])->name('questions.update');
     
+    });
+
     // Sub-Modul: Import Peserta & Kelola Jadwal
     Route::get('trainings/{id}/export-participants-data', [TrainingController::class, 'exportParticipants'])->name('participants.export_data');
     Route::get('trainings/{id}/export-invitation-l34', [EvaluationLevel34Controller::class, 'exportInvitation'])->name('evall34.export_invitation');
@@ -457,6 +507,8 @@ Route::middleware(['auth'])->group(function () {
     Route::put('trainings/{training}/identity-card', [TrainingIdentityCardController::class, 'updateSettings'])->name('training-id-cards.settings.update');
     Route::get('trainings/{id}/execution-notes', [TrainingController::class, 'executionNotes'])->name('trainings.execution-notes.index');
     Route::post('trainings/{id}/execution-notes', [TrainingController::class, 'storeExecutionNote'])->name('trainings.execution-notes.store');
+    Route::put('trainings/{id}/execution-notes/{noteId}', [TrainingController::class, 'updateExecutionNote'])->name('trainings.execution-notes.update');
+    Route::delete('trainings/{id}/execution-notes/{noteId}', [TrainingController::class, 'deleteExecutionNote'])->name('trainings.execution-notes.destroy');
     Route::post('trainings/{id}/organizer-documents', [TrainingController::class, 'uploadOrganizerDocument'])->name('trainings.organizer-documents.store');
     Route::post('trainings/{id}/participants/import', [TrainingController::class, 'importParticipants'])->name('participants.import');
     Route::get('trainings/{id}/participants/import-result', [TrainingController::class, 'downloadParticipantImportResult'])->name('participants.import-result');
@@ -476,15 +528,24 @@ Route::middleware(['auth'])->group(function () {
     Route::get('trainings/{id}/new-code', [TrainingController::class, 'generateNewCode'])->name('trainings.new_code');
     
     Route::get('trainings/{id}/export-word-l34', [EvaluationLevel34Controller::class, 'exportWord'])->name('evall34.export_word');
+    Route::post('trainings/{id}/evaluasi-l34/report-signatories', [EvaluationLevel34Controller::class, 'saveReportSignatories'])->name('evall34.report-signatories');
     Route::get('trainings/{id}/schedules/pdf', [TrainingController::class, 'downloadSchedulePdf'])->name('schedules.pdf');
     Route::get('trainings/{id}/evaluasi-l1/progres', [EvaluationLevel1Controller::class, 'showProgres'])->name('evall1.progres');
+    Route::controller(\App\Http\Controllers\LevelOneRecapImportController::class)
+        ->prefix('trainings/{training}/evaluasi-l1/rekap-lama')->name('evall1.recap-import.')->group(function () {
+            Route::get('/', 'index')->name('index');
+            Route::post('/pratinjau', 'preview')->name('preview');
+            Route::post('/{token}', 'store')->whereUuid('token')->name('store');
+            Route::get('/{import}/download', 'download')->whereNumber('import')->name('download');
+        });
+    Route::put('trainings/{training}/jadwal-evaluasi/{level}', [TrainingController::class, 'updateEvaluationOpeningDate'])
+        ->whereIn('level', ['1', '34'])->name('trainings.evaluation-opening-date');
     Route::get('trainings/{id}/evaluasi-l1/rangkuman-penyelenggara', [EvaluationLevel1Controller::class, 'organizerTextSummary'])->name('evall1.organizer-summary');
     Route::put('trainings/{id}/evaluasi-l1/rangkuman-penyelenggara', [EvaluationLevel1Controller::class, 'storeOrganizerTextSummary'])->name('evall1.organizer-summary.store');
     Route::post('trainings/{id}/evaluasi-l1/rangkuman-penyelenggara/ai', [EvaluationLevel1Controller::class, 'generateOrganizerTextSummary'])->name('evall1.organizer-summary.ai');
     Route::delete('trainings/{id}/evaluasi-l1/destroy', [EvaluationLevel1Controller::class, 'destroyForm'])->name('evall1.destroy');
     Route::post('trainings/{id}/evaluasi-l1/create-form', [EvaluationLevel1Controller::class, 'storeForm'])->name('evall1.storeForm');
     Route::delete('evaluasi-l1/form/{id}', [EvaluationLevel1Controller::class, 'destroyForm'])->name('evall1.destroyForm');
-    Route::get('trainings/{id}/evaluasi-l2/download-template', [EvaluationLevel2Controller::class, 'downloadTemplate'])->name('evall2.template');
     
     Route::get('evaluasi-l1/export/{form_id}', [EvaluationLevel1Controller::class, 'exportExcel'])->name('evall1.export');
     
@@ -501,6 +562,7 @@ Route::middleware(['auth'])->group(function () {
     Route::get('attendance/pdf/{schedule_id}', [AttendanceController::class, 'downloadPdf'])->name('attendance.pdf');
     Route::put('attendance/set-time/{schedule_id}', [AttendanceController::class, 'setTime'])->name('attendance.set-time');
     Route::put('attendance/set-time-date/{training_id}', [AttendanceController::class, 'setTimeByDate'])->name('attendance.set-time-date');
+    Route::middleware(\App\Http\Middleware\EnsureSuperadmin::class)->group(function () {
     Route::get('monitoring-indicators', [MonitoringIndicatorController::class, 'index'])->name('indicators.index');
     Route::get('monitoring-indicators/export', [MonitoringIndicatorController::class, 'export'])->name('indicators.export');
     Route::post('monitoring-indicators', [MonitoringIndicatorController::class, 'store'])->name('indicators.store');
@@ -508,14 +570,20 @@ Route::middleware(['auth'])->group(function () {
     Route::delete('monitoring-indicators/{id}', [MonitoringIndicatorController::class, 'destroy'])->name('indicators.destroy');
     Route::post('monitoring-indicators/import', [MonitoringIndicatorController::class, 'import'])->name('indicators.import');
     Route::get('monitoring-indicators/template', [MonitoringIndicatorController::class, 'downloadTemplate'])->name('indicators.template');
+    });
     Route::post('monitoring/{id}/store-final', [MonitoringController::class, 'storeFinalSummary'])->name('monitoring.store_final');
     
     // --- 10. MONITORING PENYELENGGARAAN ---
     Route::get('monitoring', [MonitoringController::class, 'index'])->name('monitoring.index');
+    Route::get('monitoring/dashboard', [MonitoringController::class, 'dashboard'])->name('monitoring.dashboard');
+    Route::get('monitoring/laporan', [MonitoringController::class, 'index'])->name('monitoring.downloads');
+    Route::get('monitoring/laporan/{id}', [MonitoringController::class, 'downloadOptions'])->whereNumber('id')->name('monitoring.download-options');
     Route::get('monitoring/{id}/fill', [MonitoringController::class, 'create'])->name('monitoring.fill');
     Route::post('monitoring/{id}/store', [MonitoringController::class, 'store'])->name('monitoring.store');
     
     // Export Monitoring
+    Route::get('monitoring/{id}/laporan/pengaturan', [MonitoringController::class, 'reportSettings'])->name('monitoring.report-settings');
+    Route::post('monitoring/{id}/laporan/pengaturan', [MonitoringController::class, 'saveReportSettings'])->name('monitoring.report-settings.save');
     Route::get('monitoring/{id}/export-laporan', [MonitoringController::class, 'exportLaporan'])->name('monitoring.export.laporan');
     Route::get('monitoring/{id}/export-tindak-lanjut', [MonitoringController::class, 'exportTindakLanjut'])->name('monitoring.export.tindaklanjut');
     Route::get('monitoring/{id}/export-rekap', [MonitoringController::class, 'exportCeklis'])->name('monitoring.export.rekap');
@@ -539,14 +607,29 @@ Route::middleware(['auth'])->group(function () {
     Route::get('control-l34', [PostEvalControlController::class, 'index'])->name('control_l34.index');
     Route::get('evaluasi/l1', [EvaluationLevel1Controller::class, 'indexAll'])->name('evaluasi.l1'); // List Pelatihan L1
     Route::get('trainings/{id}/evaluasi-l1', [EvaluationLevel1Controller::class, 'index'])->name('evall1.index'); // Detail L1
-    Route::get('evaluasi-l2/download-template', [EvaluationLevel2Controller::class, 'downloadTemplate'])->name('evall2.template');
     Route::get('evaluasi-l34/download-template', [EvaluationLevel34Controller::class, 'downloadTemplate'])->name('evall34.template');
     
     // Level 2: Learning
     Route::get('evaluasi/l2', [EvaluationLevel2Controller::class, 'indexAll'])->name('evaluasi.l2'); // List Pelatihan L2
-    Route::get('trainings/{id}/evaluasi-l2', [EvaluationLevel2Controller::class, 'index'])->name('evall2.index'); // Detail L2
-    Route::post('evaluasi-l2/update-single', [EvaluationLevel2Controller::class, 'updateSingle'])->name('evall2.update-single');
-    Route::post('trainings/{id}/evaluasi-l2/import', [EvaluationLevel2Controller::class, 'importExcel'])->name('evall2.import');
+    Route::controller(EvaluationLevel2Controller::class)->prefix('trainings/{training}/evaluasi-l2')->name('evall2.')->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::put('/nilai/{participant}', 'correctScore')->name('quiz.score');
+        foreach (['quiz' => '', 'pretest' => 'pretest'] as $name => $prefix) {
+            Route::prefix($prefix)->name($name.'.')->group(function () {
+                Route::put('/kuis', 'settings')->name('settings');
+                Route::get('/pengaturan-soal', 'questionSettings')->name('manage');
+                Route::post('/token/{participant}/lihat', 'showParticipantToken')->name('token.show');
+                Route::post('/token/unduh-semua', 'downloadAllParticipantTokens')->name('tokens.download');
+                Route::put('/token/{participant}', 'rotateParticipantToken')->name('token.rotate');
+                Route::delete('/pengisian/{participant}/{attempt}', 'resetAttempt')->whereNumber('attempt')->name('attempt.reset');
+                Route::get('/soal/template', 'questionTemplate')->name('questions.template');
+                Route::post('/soal/impor', 'importQuestions')->name('questions.import');
+                Route::post('/soal', 'saveQuestion')->name('questions.store');
+                Route::put('/soal/{question}', 'saveQuestion')->whereUuid('question')->name('questions.update');
+                Route::delete('/soal/{question}', 'deleteQuestion')->whereUuid('question')->name('questions.destroy');
+            });
+        }
+    });
 
     // Level 3 & 4: Impact (360)
     Route::get('evaluasi/l34', [EvaluationLevel34Controller::class, 'indexAll'])->name('evaluasi.l34'); // List Pelatihan L34
@@ -601,6 +684,10 @@ Route::middleware(['auth'])->group(function () {
     
         // Detail pelatihan dan kelengkapan peserta
         Route::get('/training/{id}/detail', [ParticipantController::class, 'showTrainingDetail'])->name('participant.training.show');
+        Route::get('/training/{training}/kuis-akhir', [EvaluationLevel2Controller::class, 'quiz'])->name('participant.final-quiz.show');
+        Route::post('/training/{training}/kuis-akhir', [EvaluationLevel2Controller::class, 'submit'])->name('participant.final-quiz.submit');
+        Route::get('/training/{training}/pretest', [EvaluationLevel2Controller::class, 'quiz'])->name('participant.pretest.show');
+        Route::post('/training/{training}/pretest', [EvaluationLevel2Controller::class, 'submit'])->name('participant.pretest.submit');
         Route::get('/training/{training}/identity-card', [TrainingIdentityCardController::class, 'editor'])->name('participant.identity-card.edit');
         Route::put('/training/{training}/identity-card/photo', [TrainingIdentityCardController::class, 'updatePhoto'])->name('participant.identity-card.photo');
         Route::get('/training/{training}/identity-card/image/{format}', [TrainingIdentityCardController::class, 'image'])->where('format', 'png|jpg')->name('participant.identity-card.image');
@@ -616,4 +703,36 @@ Route::middleware(['auth'])->group(function () {
     // --- ADUAN SAYA (Daftar tiket milik pengguna yang login) ---
     Route::get('aduan-saya', [HotlineController::class, 'myTickets'])->name('hotline.my');
 
+});
+
+// Hasil pasca: survei langsung dari Integral, wawancara dan publikasi agregat.
+Route::controller(\App\Http\Controllers\PostEvaluationController::class)->group(function () {
+    Route::get('isi-proper/{training:proper_uid}', 'properForm')->whereUuid('training')->name('post-evaluation.proper.public');
+    Route::post('isi-proper/{training:proper_uid}/verifikasi', 'verifyProper')->whereUuid('training')->middleware('throttle:30,1')->name('post-evaluation.proper.verify');
+    Route::post('isi-proper/{training:proper_uid}', 'submitProper')->whereUuid('training')->middleware('throttle:10,1')->name('post-evaluation.proper.store');
+    Route::get('hasil-pasca/{token}', 'publicResult')->name('post-evaluation.public');
+    Route::get('hasil-pasca/{token}/ekspose', 'publicResult')->name('post-evaluation.public.expose');
+    Route::get('hasil-pasca/{token}/pdf', 'publicResult')->name('post-evaluation.public.pdf');
+    Route::middleware('auth')->prefix('hasil-evaluasi-pasca')->name('post-evaluation.')->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::get('{training}', 'show')->name('show');
+        Route::post('{training}/import/pratinjau', [\App\Http\Controllers\PostEvaluationImportController::class, 'preview'])->middleware('throttle:10,1')->name('import.preview');
+        Route::post('{training}/import/{import}', [\App\Http\Controllers\PostEvaluationImportController::class, 'store'])->whereUuid('import')->name('import.store');
+        Route::post('{training}/tim', 'team')->name('team');
+        Route::post('{training}/evaluator', 'createEvaluator')->name('evaluator.store');
+        Route::post('{training}/tim-evaluator', 'addEvaluators')->name('evaluator.add');
+        Route::post('{training}/pindah-evaluator', 'moveEvaluator')->name('evaluator.move');
+        Route::delete('{training}/tim/{team}', 'deleteTeam')->name('teams.delete');
+        Route::post('{training}/pembagian', 'assign')->name('assign');
+        Route::post('{training}/pembagian-otomatis', 'autoAssign')->name('assign.auto');
+        Route::get('{training}/wawancara/{participant}', 'edit')->name('interview');
+        Route::put('{training}/wawancara/{participant}', 'save')->name('interview.save');
+        Route::get('{training}/bukti/{evidence}', 'evidence')->name('evidence');
+        Route::post('{training}/publikasi', 'publish')->name('publish');
+        Route::get('{training}/ekspose/narasi', 'editNarrative')->name('narrative.edit');
+        Route::put('{training}/ekspose/narasi', 'saveNarrative')->name('narrative.update');
+        Route::post('{training}/ekspose/ai', 'generateExposeAi')->middleware('throttle:3,1')->name('ai.generate');
+        Route::get('{training}/ekspose', 'expose')->name('expose');
+        Route::get('{training}/laporan', 'expose')->name('pdf');
+    });
 });

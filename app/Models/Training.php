@@ -7,6 +7,29 @@ use Carbon\Carbon;
 
 class Training extends Model
 {
+    public const COOPERATION_OPTIONS = ['APBD Provinsi/Mandiri', 'Kerjasama/Fasilitasi', 'Kerjasama/Pengiriman'];
+    public const FUNDING_SOURCE_OPTIONS = ['APBN', 'APBD', 'APBD Kab/Kota'];
+
+    public function getProgramEvaluasiAttribute($value): string
+    {
+        return \App\Support\EvaluationProgram::normalize($value);
+    }
+
+    public function setProgramEvaluasiAttribute($value): void
+    {
+        $this->attributes['program_evaluasi'] = \App\Support\EvaluationProgram::normalize($value);
+    }
+
+    public function evaluationRoles(): array
+    {
+        return \App\Support\EvaluationProgram::roles($this->program_evaluasi);
+    }
+
+    public function evaluationRoleLabels(): array
+    {
+        return array_intersect_key(['mandiri' => 'Mandiri', 'atasan' => 'Atasan Langsung', 'rekan' => 'Rekan Kerja'], array_flip($this->evaluationRoles()));
+    }
+
     protected $guarded = [];
 
     protected $fillable = [
@@ -19,12 +42,43 @@ class Training extends Model
         'metode',
         'lokasi',
         'angkatan',
+        'kerjasama',
+        'sumber_anggaran',
         'jumlah_peserta',
         'jp',
         'tgl_mulai',
         'tgl_selesai',
+        'evaluation_l1_opens_on',
+        'evaluation_l34_opens_on',
         'created_by',
     ];
+
+    protected $casts = [
+        'l34_report_signatories' => 'array', 'monitoring_report_signatories' => 'array',
+        'evaluation_l1_opens_on' => 'date', 'evaluation_l34_opens_on' => 'date',
+    ];
+
+    public function monitoringReportSignatories(): array
+    {
+        return array_replace([
+            'head_title' => 'Kepala Bidang Sertifikasi Kompetensi dan Pengelolaan Kelembagaan',
+            'head_name' => 'RISGIYANTO S.Si., M.Kom.', 'head_nip' => '197011012007011010',
+            'monitor_title' => 'Tim Monitoring', 'monitor_name' => 'Tantan Gunawan, M.I.Kom',
+            'monitor_nip' => '197307012014111001',
+        ], $this->monitoring_report_signatories ?? []);
+    }
+
+    public function l34ReportSignatories(): array
+    {
+        return array_replace([
+            'head_title' => 'Kepala Bidang Sertifikasi Kompetensi dan Pengelolaan Kelembagaan',
+            'head_name' => 'Angga Muchlis Al-Rachmat,S.I.P., M.Si.',
+            'head_nip' => '197905012009021001',
+            'monitor_title' => 'Tim Monitoring',
+            'monitor_name' => 'Lucky Rizki Rachmadi, S.Pi.',
+            'monitor_nip' => '198904112014031002',
+        ], $this->l34_report_signatories ?? []);
+    }
 
     public function getSisaHariAttribute()
     {
@@ -58,6 +112,31 @@ class Training extends Model
         return $this->hasMany(Participant::class);
     }
 
+    public function finalQuiz()
+    {
+        return $this->quizFor('posttest');
+    }
+
+    public function pretestQuiz()
+    {
+        return $this->quizFor('pretest');
+    }
+
+    public function quizFor(string $kind)
+    {
+        return $this->hasOne(TrainingFinalQuiz::class)->withAttributes(['kind' => $kind]);
+    }
+
+    public function level2Questions(): array
+    {
+        return $this->finalQuiz?->questions ?? $this->pretestQuiz?->questions ?? [];
+    }
+
+    public function level2PublicToken(): ?string
+    {
+        return collect([$this->finalQuiz, $this->pretestQuiz])->filter()->sortBy('id')->first()?->public_token;
+    }
+
     public function evaluationL1TextSummary()
     {
         return $this->hasOne(EvaluationL1TextSummary::class);
@@ -89,35 +168,36 @@ class Training extends Model
             ->first(); // Mengambil sesi pertama yang cocok
     }
 
-    public function getTglSebarL34Attribute()
+    public function getTglSebarL34Attribute(): ?Carbon
     {
-        $selesai = Carbon::parse($this->tgl_selesai);
+        return $this->evaluation_l34_opens_on
+            ? Carbon::parse($this->evaluation_l34_opens_on->toDateString(), 'Asia/Jakarta')
+            : null;
+    }
 
-        // Program manajerial dievaluasi satu tahun setelah pelatihan,
-        // terlepas dari bidang yang menjadi penyelenggara.
-        $program = strtoupper(trim((string) ($this->program_evaluasi ?: 'PKTI/PKTU')));
-        if (in_array($program, ['CPNS', 'PKP', 'PKA', 'PKN'], true)) {
-            return $selesai->addYear();
-        }
+    public function isL34Open(): bool
+    {
+        $opensAt = $this->tgl_sebar_l34;
 
-        return $selesai->addMonths(4);
+        return $opensAt !== null && now('Asia/Jakarta')->greaterThanOrEqualTo($opensAt);
     }
 
     /**
      * Menghitung Sisa Hari Menuju Sebar Kuisioner
      */
-    public function getSisaHariSebarAttribute()
+    public function getSisaHariSebarAttribute(): ?int
     {
         $today = \Carbon\Carbon::now('Asia/Jakarta')->startOfDay();
-        $target = $this->tgl_sebar_l34->startOfDay();
+        $target = $this->tgl_sebar_l34;
 
         // Menghasilkan angka positif jika masa depan, negatif jika sudah lewat
-        return (int) $today->diffInDays($target, false);
+        return $target ? (int) $today->diffInDays($target, false) : null;
     }
     
     protected static function boot() {
         parent::boot();
         static::creating(function ($model) {
+            $model->proper_uid = (string) \Illuminate\Support\Str::uuid();
             $model->invitation_code = strtoupper(\Illuminate\Support\Str::random(6));
         });
     }
