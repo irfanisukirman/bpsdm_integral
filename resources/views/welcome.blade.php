@@ -1,4 +1,7 @@
 <!DOCTYPE html>
+@php
+    $showComplaintWidget = auth()->guest() || !in_array(auth()->user()->role, ['superadmin', 'admin_bidang'], true);
+@endphp
 <html lang="id" class="light-style">
 <head>
     <meta charset="utf-8" />
@@ -171,6 +174,12 @@
             font-weight: 600;
             transition: all 0.3s;
             letter-spacing: 0.5px;
+            white-space: nowrap;
+        }
+        .navbar-custom .btn-integral {
+            padding: 10px 16px;
+            display: inline-flex;
+            align-items: center;
         }
 
         .btn-primary-gradient {
@@ -261,6 +270,7 @@
         position: relative;
         color: #fff !important;
         transition: all 0.3s ease;
+        white-space: nowrap;
     }
 
     /* Efek Hover Warna Teks */
@@ -291,6 +301,7 @@
     /* Interaksi Tombol Utama (Button) */
     .btn-integral-primary {
         transition: all 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        white-space: nowrap;
     }
 
     .btn-integral-primary:hover {
@@ -473,14 +484,14 @@
     <link rel="stylesheet" href="{{ asset('assets/css/integral-welcome.css') }}?v=20261118-green-actions">
     <link rel="stylesheet" href="{{ asset('assets/css/integral-public-motion.css') }}?v=20261118-page-logo">
     <link rel="stylesheet" href="{{ asset('assets/css/integral-page-loader.css') }}?v=20261118-logo-spin-large">
-    @guest
+    @if($showComplaintWidget)
         @include('complaints.widget-assets')
-    @endguest
+    @endif
 </head>
 <body>
-    @guest
+    @if($showComplaintWidget)
         @include('complaints.widget')
-    @endguest
+    @endif
     @include('layouts.partials.page-loader')
 
     <!-- NAVBAR -->
@@ -512,6 +523,9 @@
                     <li class="nav-item"><a class="nav-link fw-semibold px-3" href="#kalender-kegiatan">Kalender</a></li>
                     <li class="nav-item"><a class="nav-link fw-semibold px-3" href="#aset-publik">Aset</a></li>
                     <li class="nav-item"><a class="nav-link fw-semibold px-3" href="{{ route('public.asset-rentals.index') }}">Reservasi Fasilitas</a></li>
+                    @if($showComplaintWidget)
+                        <li class="nav-item"><a class="nav-link fw-semibold px-3" href="{{ route(auth()->guest() ? 'complaints.guest.create' : 'complaints.create') }}" title="Bantuan Integral"><i class="bx bx-support me-1"></i>Buat Aduan</a></li>
+                    @endif
                 </ul>
                 
                 <div class="ms-auto">
@@ -585,7 +599,6 @@
                                 <div class="integration-card__logo">
                                     @if(isset($application['logo']))<img src="{{ $application['logo'] }}" alt="Logo {{ $application['name'] }}">@else<i class="bx {{ $application['icon'] }}"></i>@endif
                                 </div>
-                                <span class="integration-card__status">Terhubung</span>
                             </div>
                             <h3>{{ $application['name'] }}</h3>
                             <p>{{ $application['description'] }}</p>

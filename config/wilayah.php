@@ -105,6 +105,63 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Daftar Perangkat Daerah (untuk dropdown form Hotline)
+    |--------------------------------------------------------------------------
+    | Perangkat daerah Provinsi Jawa Barat + kabupaten/kota se-Jawa Barat.
+    */
+
+    'perangkat_daerah' => [
+        'Pemerintah Daerah Provinsi Jawa Barat',
+        'Biro Organisasi',
+        'Biro Umum',
+        'Biro Administrasi Pimpinan',
+        'Biro Pemerintahan dan Otonomi Daerah',
+        'Biro Hukum dan Hak Asasi Manusia',
+        'Biro Kesejahteraan Rakyat',
+        'Biro Perekonomian',
+        'Biro BUMD, Investasi dan Administrasi Pembangunan',
+        'Biro Pengadaan Barang dan Jasa',
+        'Inspektorat Daerah',
+        'Sekretariat Dewan Perwakilan Rakyat Daerah',
+        'Badan Perencanaan dan Pembangunan Daerah',
+        'Badan Pendapatan Daerah',
+        'Badan Pengelolaan Keuangan dan Aset Daerah',
+        'Badan Kesatuan Bangsa dan Politik',
+        'Badan Kepegawaian Daerah',
+        'Badan Pengembangan Sumber Daya Manusia',
+        'Badan Penanggulangan Bencana Daerah',
+        'Badan Penelitian dan Pengembangan Daerah',
+        'Badan Penghubung',
+        'Dinas Bina Marga dan Penataan Ruang',
+        'Dinas Energi dan Sumber Daya Mineral',
+        'Dinas Lingkungan Hidup',
+        'Dinas Kesehatan',
+        'Dinas Koperasi dan Usaha Kecil',
+        'Dinas Kehutanan',
+        'Dinas Kependudukan dan Pencatatan Sipil',
+        'Dinas Kelautan dan Perikanan',
+        'Dinas Ketahanan Pangan dan Peternakan',
+        'Dinas Komunikasi dan Informatika',
+        'Dinas Perhubungan',
+        'Dinas Pemberdayaan Masyarakat dan Desa',
+        'Dinas Pemberdayaan Perempuan, Perlindungan Anak dan Keluarga Berencana',
+        'Dinas Pariwisata dan Kebudayaan',
+        'Dinas Pemuda dan Olahraga',
+        'Dinas Pendidikan',
+        'Dinas Perumahan dan Permukiman',
+        'Dinas Perpustakaan dan Kearsipan Daerah',
+        'Dinas Penanaman Modal dan Pelayanan Terpadu Satu Pintu',
+        'Dinas Perindustrian dan Perdagangan',
+        'Dinas Perkebunan',
+        'Dinas Sumber Daya Air',
+        'Dinas Sosial',
+        'Dinas Tanaman Pangan dan Hortikultura',
+        'Dinas Tenaga Kerja dan Transmigrasi',
+        'Satuan Polisi Pamong Praja',
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Koordinat Kabupaten/Kota (untuk marker peta)
     |--------------------------------------------------------------------------
     | Format: 'NAMA' => [latitude, longitude]. Ditambah bertahap sesuai data.

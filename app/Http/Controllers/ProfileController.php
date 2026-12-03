@@ -56,8 +56,8 @@ class ProfileController extends Controller
             'kecamatan'          => 'required|string',
             'kelurahan'          => 'required|string',
             'address'            => 'required|string|max:1000',
-            'latitude'           => 'required|numeric|between:-90,90',
-            'longitude'          => 'required|numeric|between:-180,180',
+            'latitude'           => 'nullable|required_with:longitude|numeric|between:-90,90',
+            'longitude'          => 'nullable|required_with:latitude|numeric|between:-180,180',
         ];
 
         if ($user->primaryRole() === 'participant') {
@@ -121,9 +121,11 @@ class ProfileController extends Controller
         $user->kota               = $request->kota;
         $user->kecamatan          = $request->kecamatan;
         $user->kelurahan          = $request->kelurahan;
-        $user->address            = $request->address;
-        $user->latitude           = $request->latitude;
-        $user->longitude          = $request->longitude;
+        $user->address            = $validated['address'];
+        if (isset($validated['latitude'], $validated['longitude'])) {
+            $user->latitude = $validated['latitude'];
+            $user->longitude = $validated['longitude'];
+        }
 
         // 4. Update Data Khusus Pengajar & Berkas Dokumen (Jika ada)
         if ($user->role === 'pengajar' && $request->has('pangkat_golongan')) {
@@ -181,7 +183,7 @@ class ProfileController extends Controller
             'jabatan'            => $user->jabatan,
             'instansi'           => $user->instansi,
             'provinsi'           => $user->provinsi,
-            'kota'               => $user->kota,
+            'kabupaten_kota'     => $user->kota,
             'kecamatan'          => $user->kecamatan,
             'kelurahan'          => $user->kelurahan,
             'status_kepegawaian' => $user->status_kepegawaian,

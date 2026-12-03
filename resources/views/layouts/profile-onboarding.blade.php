@@ -70,7 +70,7 @@
                     <p>Isi data Anda selangkah demi selangkah untuk mulai mengikuti pelatihan.</p>
                 </header>
                 <ol class="profile-progress" aria-label="Tahapan pengisian profil">
-                    @foreach(['Identitas', 'Kepegawaian', 'Wilayah Tinggal', 'Alamat & Peta'] as $stepLabel)
+                    @foreach(['Identitas', 'Kepegawaian', 'Wilayah Tinggal', 'Alamat'] as $stepLabel)
                     <li><button type="button" class="profile-step-link" data-go-step="{{ $loop->index }}" @if($loop->first) aria-current="step" @endif><span>{{ $loop->iteration }}</span><strong>{{ $stepLabel }}</strong></button></li>
                     @endforeach
                 </ol>
@@ -110,7 +110,11 @@
                         <div class="profile-buttons">
                             <button type="button" class="btn btn-outline-secondary" id="profilePrevious" hidden><i class="bx bx-arrow-back me-1"></i>Sebelumnya</button>
                             <button type="button" class="btn btn-primary" id="profileNext">Lanjut <i class="bx bx-right-arrow-alt ms-1"></i></button>
-                            <button type="submit" class="btn btn-primary" id="btnSubmitForm" hidden><i class="bx bx-check me-1"></i>Simpan Profil & Lanjutkan</button>
+                            <button type="submit" class="btn btn-primary" id="btnSubmitForm" hidden>
+                                <i class="bx bx-check me-1" data-submit-icon aria-hidden="true"></i>
+                                <span class="spinner-border spinner-border-sm me-1" data-submit-spinner aria-hidden="true" hidden></span>
+                                Simpan Profil &amp; Lanjutkan
+                            </button>
                         </div>
                     </footer>
                     <p class="profile-note"><i class="bx bx-shield-quarter me-1"></i>Pendaftaran otomatis sebagai peserta. Peran tambahan dikelola oleh admin.</p>

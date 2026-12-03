@@ -64,26 +64,50 @@ class ParticipantAccountImportTest extends TestCase
             'role' => 'participant', 'username' => 'legacy-email', 'nip_nik' => '19880001',
             'password' => Hash::make('password123'), 'must_complete_profile' => true, 'must_change_password' => true,
         ]);
+        $training = $this->training(User::factory()->create(['role' => 'admin_bidang']));
+        $participant = Participant::create([
+            'training_id' => $training->id,
+            'nip_nik' => $user->nip_nik,
+            'name' => $user->name,
+            'registration_status' => 'approved',
+        ]);
 
         $this->post(route('login'), ['username' => '19880001', 'password' => 'password123'])
             ->assertRedirect(route('participant.profile.complete'));
         $this->assertAuthenticatedAs($user);
         $this->get(route('dashboard'))->assertRedirect(route('participant.profile.complete'));
+        $response = $this->get(route('participant.profile.complete'))->assertOk();
+        $this->assertSame(1, substr_count($response->getContent(), 'name="password"'));
+        $this->assertSame(1, substr_count($response->getContent(), 'name="password_confirmation"'));
         $institution=\App\Models\Institution::firstOrCreate(['name'=>'BPSDM'],['is_active'=>true]);
         $status=\App\Models\EmploymentStatus::where('code','PNS')->firstOrFail();
-        $this->post(route('participant.profile.store'), [
+        $payload = [
             'institution_id'=>$institution->id,'employment_status_id'=>$status->id,
             'user_type' => 'peserta', 'nip' => '198801012020011001', 'nik' => '3201010101880001', 'whatsapp' => '08123456789',
             'gender' => 'Laki-Laki', 'birth_place' => 'Bandung', 'birth_date' => '1990-01-01',
             'jabatan' => 'Analis', 'instansi' => 'BPSDM', 'status_kepegawaian' => 'PNS',
             'provinsi' => 'JAWA BARAT', 'kota' => 'KOTA BANDUNG', 'kecamatan' => 'COBLONG',
-            'kelurahan' => 'DAGO', 'address' => 'Jalan Contoh', 'latitude' => -6.9, 'longitude' => 107.6,
+            'kelurahan' => 'DAGO', 'address' => 'Jalan Contoh',
+        ];
+        $this->from(route('participant.profile.complete'))->post(route('participant.profile.store'), $payload)
+            ->assertRedirect(route('participant.profile.complete'))->assertSessionHasErrors('password');
+        $this->post(route('participant.profile.store'), $payload + [
             'password' => 'PasswordBaru123!', 'password_confirmation' => 'PasswordBaru123!',
-        ])->assertRedirect(route('participant.dashboard'));
+        ])->assertSessionHasNoErrors()->assertRedirect(route('participant.dashboard'));
         $user->refresh();
         $this->assertFalse($user->must_complete_profile);
         $this->assertFalse($user->must_change_password);
         $this->assertTrue(Hash::check('PasswordBaru123!', $user->password));
+        $this->assertSame('Jalan Contoh', $user->address);
+        $this->assertNull($user->latitude);
+        $this->assertNull($user->longitude);
+        $this->assertDatabaseHas('participants', [
+            'id' => $participant->id,
+            'user_id' => $user->id,
+            'nip_nik' => $user->nip,
+            'kabupaten_kota' => 'KOTA BANDUNG',
+            'registration_status' => 'approved',
+        ]);
     }
 
     public function test_admin_can_download_template_and_import_file(): void

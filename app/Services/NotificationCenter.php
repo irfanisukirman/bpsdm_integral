@@ -22,6 +22,7 @@ use App\Models\AssetBooking;
 use App\Models\AssetLoanRequest;
 use App\Models\AssetPublicReservation;
 use App\Models\AgendaSchedule;
+use App\Models\Ticket;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
@@ -59,6 +60,7 @@ class NotificationCenter
         if (in_array($user->role, ['superadmin', 'admin_bidang'], true)) {
             $items = $items->merge($this->adminItems($user));
             $items = $items->merge($this->adminPartnerItems($user));
+            $items = $items->merge($this->ticketingItems($user));
         }
         if (in_array($user->role, ['superadmin', 'admin_aset', 'admin_bidang'], true)) {
             $items = $items->merge($this->assetLoanItems($user));
@@ -79,6 +81,37 @@ class NotificationCenter
             $item['due_at'] ?? '9999-12-31 23:59:59',
             $item['title']
         ))->values();
+    }
+
+    private function ticketingItems(User $user): Collection
+    {
+        $query = Ticket::whereIn('status', ['BARU', 'DIPROSES', 'MENUNGGU_PENGGUNA'])
+            ->whereNotIn('status', ['RESOLVED', 'CLOSED']);
+        if ($user->role !== 'superadmin') {
+            $query->where('bidang', $user->bidang);
+        }
+        $tickets = $query->latest()->get();
+        if ($tickets->isEmpty()) {
+            return collect();
+        }
+        $baru = $tickets->where('status', 'BARU')->count();
+        $waiting = $tickets->where('status', 'MENUNGGU_PENGGUNA')->count();
+        $overdue = $tickets->filter(fn ($t) => $t->sla_indicator === 'terlewati')->count();
+        $level = $overdue > 0 ? 'danger' : ($baru > 0 ? 'warning' : 'info');
+        $parts = [];
+        if ($baru) $parts[] = $baru.' tiket baru';
+        if ($waiting) $parts[] = $waiting.' menunggu pengguna';
+        if ($overdue) $parts[] = $overdue.' melewati SLA';
+        $key = 'ticketing-'.$user->id.'-'.now()->format('YmdHi').'-'.$tickets->max('updated_at')->timestamp;
+        return collect([$this->item(
+            $key,
+            'Tiket Hotline menunggu penanganan',
+            implode(' · ', $parts ?: ['Beberapa tiket aktif.']),
+            $level,
+            'bx-support',
+            route('ticketing.dashboard'),
+            'Kelola tiket'
+        )]);
     }
 
     public function unreadComplaintReplies(User $user): Collection
@@ -224,7 +257,7 @@ class NotificationCenter
                     'final' => 'Pengajuan Mitra telah final',
                     default => 'Pengajuan menunggu persetujuan final',
                 };
-                return $this->item('partner-submission-'.$submission->id.'-'.$submission->status, $title, $submission->title.' · '.$submission->status_label.'.', $level, 'bx-handshake', route('mitra.submissions.show', $submission), 'Buka pengajuan', $submission->updated_at?->format('Y-m-d H:i:s'));
+                return $this->item('partner-submission-'.$submission->id.'-'.$submission->status, $title, $submission->title.' · '.$submission->status_label.'.', $level, 'bx-link', route('mitra.submissions.show', $submission), 'Buka pengajuan', $submission->updated_at?->format('Y-m-d H:i:s'));
             })->values();
     }
 
@@ -234,7 +267,7 @@ class NotificationCenter
             ->when($user->role !== 'superadmin', fn ($query) => $query->where('target_bidang', $user->bidang))
             ->latest('updated_at')->get();
         if ($items->isEmpty()) return collect();
-        return collect([$this->item('partner-admin-'.$user->id, 'Pengajuan Mitra menunggu tindakan', $items->count().' pengajuan perlu diperiksa atau disetujui.', 'warning', 'bx-handshake', route('mitra.admin.index'), 'Periksa pengajuan', $items->first()->updated_at?->format('Y-m-d H:i:s'))]);
+        return collect([$this->item('partner-admin-'.$user->id, 'Pengajuan Mitra menunggu tindakan', $items->count().' pengajuan perlu diperiksa atau disetujui.', 'warning', 'bx-link', route('mitra.admin.index'), 'Periksa pengajuan', $items->first()->updated_at?->format('Y-m-d H:i:s'))]);
     }
     private function folderShareItems(User $user): Collection
     {
@@ -537,6 +570,7 @@ class NotificationCenter
             str_starts_with($id, 'pending-participants-'), str_starts_with($id, 'admin-attendance-'), str_starts_with($id, 'forum-') => 'trainings',
             str_starts_with($id, 'participant-docs-'), str_starts_with($id, 'attendance-'), str_starts_with($id, 'evaluation-'), str_starts_with($id, 'certificate-issued-') => 'participant_trainings',
             str_starts_with($id, 'teacher-') => 'teacher_portal',
+            str_starts_with($id, 'ticketing-') => 'ticketing',
             default => null,
         };
     }
