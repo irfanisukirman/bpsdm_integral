@@ -1,6 +1,7 @@
 @extends('layouts.master')
 
-@section('title', 'Catatan Pelaksanaan')
+@php($pageTitle = $isTechnical || $isPkp ? 'Catatan dan Penilaian' : 'Catatan Pelaksanaan')
+@section('title', $pageTitle)
 
 @section('content')
 <div class="execution-notes-page">
@@ -8,7 +9,7 @@
         <ol class="breadcrumb mb-0">
             <li class="breadcrumb-item"><a href="{{ route('trainings.index') }}">Pelatihan</a></li>
             <li class="breadcrumb-item"><a href="{{ route('trainings.manage', $training) }}">Kelola</a></li>
-            <li class="breadcrumb-item active">Catatan Pelaksanaan</li>
+            <li class="breadcrumb-item active">{{ $pageTitle }}</li>
         </ol>
     </nav>
 
@@ -19,31 +20,34 @@
     <section class="notes-hero mb-4">
         <div class="d-flex align-items-start gap-3 min-w-0">
             <span class="notes-hero__icon"><i class="bx bx-note"></i></span>
-            <div class="min-w-0"><span class="notes-eyebrow">PENGAMATAN KELAS</span><h3 class="fw-bold text-white mt-1 mb-2">Catatan Pelaksanaan</h3><p class="mb-0">{{ $training->nama_pelatihan }}</p></div>
+            <div class="min-w-0"><span class="notes-eyebrow">PENGAMATAN KELAS</span><h3 class="fw-bold text-white mt-1 mb-2">{{ $pageTitle }}</h3><p class="mb-0">{{ $training->nama_pelatihan }}</p></div>
         </div>
         <div class="notes-total">
-            <strong>{{ $showParticipation ? $scoredCount.' / '.$participants->total() : $notes->total() }}</strong>
-            <span>{{ $showParticipation ? 'Peserta dinilai' : 'Total catatan' }}</span>
+            <strong>{{ $showParticipation ? $scoredCount.' / '.$participants->total() : ($showPkpAssessment ? $participants->total() : $notes->total()) }}</strong>
+            <span>{{ $showParticipation ? 'Peserta dinilai' : ($showPkpAssessment ? 'Total peserta' : 'Total catatan') }}</span>
         </div>
     </section>
 
-    @if($isTechnical)
-        <nav class="execution-tabs mb-4" aria-label="Catatan dan keaktifan">
-            <a class="nav-link execution-tab {{ $showParticipation ? '' : 'active' }}"
+    @if($isTechnical || $isPkp)
+        @php($isAssessment = $showParticipation || $showPkpAssessment)
+        <nav class="execution-tabs mb-4" aria-label="Catatan dan penilaian">
+            <a class="nav-link execution-tab {{ $isAssessment ? '' : 'active' }}"
                href="{{ route('trainings.execution-notes.index', $training) }}"
-               @unless($showParticipation) aria-current="page" @endunless>
+               @unless($isAssessment) aria-current="page" @endunless>
                 <i class="bx bx-note" aria-hidden="true"></i><span>Catatan Pelaksanaan</span>
             </a>
-            <a class="nav-link execution-tab {{ $showParticipation ? 'active' : '' }}"
-               href="{{ route('trainings.execution-notes.index', [$training, 'tab' => 'keaktifan']) }}"
-               @if($showParticipation) aria-current="page" @endif>
-                <i class="bx bx-bar-chart-alt-2" aria-hidden="true"></i><span>Penilaian Keaktifan</span>
+            <a class="nav-link execution-tab {{ $isAssessment ? 'active' : '' }}"
+               href="{{ route('trainings.execution-notes.index', [$training, 'tab' => $isPkp ? 'penilaian-pkp' : 'keaktifan']) }}"
+               @if($isAssessment) aria-current="page" @endif>
+                <i class="bx bx-bar-chart-alt-2" aria-hidden="true"></i><span>{{ $isPkp ? 'Penilaian Peserta PKP' : 'Penilaian Keaktifan' }}</span>
             </a>
         </nav>
     @endif
 
     @if($showParticipation)
         @include('trainings.execution-notes.participation')
+    @elseif($showPkpAssessment)
+        @include('trainings.execution-notes.pkp-assessment')
     @else
     <div class="row g-4 align-items-start">
         <div class="col-xl-8 order-2 order-xl-1">

@@ -236,7 +236,8 @@ class LearningRoomTest extends TestCase
 
         $training->update(['program_evaluasi' => 'PKP']);
         $this->get(route('evall2.technical-recap', $training))->assertNotFound();
-        $this->get($recapUrl)->assertOk()->assertSee('Pengaturan Soal')->assertDontSee('Rekap Nilai Level 2 Teknis');
+        $this->get($recapUrl)->assertRedirect(route('evall2.pkp.index', $training));
+        $this->get(route('evall2.pkp.index', $training))->assertOk()->assertSee('Rekapitulasi Nilai');
         $training->update(['program_evaluasi' => 'Teknis']);
 
 

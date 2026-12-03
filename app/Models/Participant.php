@@ -74,6 +74,11 @@ class Participant extends Model
         return $this->belongsTo(Training::class);
     }
 
+    public function pkpLevel2Assessment()
+    {
+        return $this->hasOne(PkpLevel2Assessment::class);
+    }
+
     public function evaluationL2()
     {
         return $this->hasOne(EvaluationResultL2::class, 'participant_id');

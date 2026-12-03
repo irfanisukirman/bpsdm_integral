@@ -56,7 +56,7 @@ class Training extends Model
     protected $casts = [
         'l34_report_signatories' => 'array', 'monitoring_report_signatories' => 'array',
         'evaluation_l1_opens_on' => 'date', 'evaluation_l34_opens_on' => 'date',
-        'technical_l2_recap' => 'array',
+        'technical_l2_recap' => 'array', 'pkp_level2' => 'array',
     ];
 
     public function monitoringReportSignatories(): array

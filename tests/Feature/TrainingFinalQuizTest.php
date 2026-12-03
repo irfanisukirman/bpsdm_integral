@@ -20,7 +20,7 @@ class TrainingFinalQuizTest extends TestCase
         $admin = User::factory()->create(['role' => 'superadmin']);
         $user = User::factory()->create(['role' => 'participant']);
         $training = Training::create([
-            'program_evaluasi' => 'PKP',
+            'program_evaluasi' => 'PKA',
             'nama_pelatihan' => 'Kuis Awal dan Akhir', 'bidang' => 'Bidang A', 'model' => 'standar',
             'metode' => 'klasikal', 'lokasi' => 'BPSDM', 'angkatan' => 'I', 'jumlah_peserta' => 10,
             'jp' => 10, 'tgl_mulai' => '2026-11-20', 'tgl_selesai' => '2026-11-25', 'created_by' => $admin->id,
@@ -137,7 +137,7 @@ class TrainingFinalQuizTest extends TestCase
     {
         $admin = User::factory()->create(['role' => 'superadmin']);
         $training = Training::create([
-            'program_evaluasi' => 'PKP',
+            'program_evaluasi' => 'PKA',
             'nama_pelatihan' => 'Kuis Publik', 'bidang' => 'Bidang A', 'model' => 'standar',
             'metode' => 'klasikal', 'lokasi' => 'BPSDM', 'angkatan' => 'I', 'jumlah_peserta' => 10,
             'jp' => 10, 'tgl_mulai' => '2026-11-20', 'tgl_selesai' => '2026-11-25', 'created_by' => $admin->id,
@@ -272,7 +272,7 @@ class TrainingFinalQuizTest extends TestCase
     {
         $admin = User::factory()->create(['role' => 'superadmin']);
         $training = Training::create([
-            'program_evaluasi' => 'PKP',
+            'program_evaluasi' => 'PKA',
             'nama_pelatihan' => 'Pelatihan Kuis', 'bidang' => 'Bidang A', 'model' => 'standar',
             'metode' => 'klasikal', 'lokasi' => 'BPSDM', 'angkatan' => 'I', 'jumlah_peserta' => 10,
             'jp' => 10, 'tgl_mulai' => '2026-11-20', 'tgl_selesai' => '2026-11-25', 'created_by' => $admin->id,

@@ -56,7 +56,7 @@
     @stack('styles')
     <link rel="stylesheet" href="{{ asset('assets/css/integral-theme.css') }}?v=20261117-green3">
 
-    <link rel="stylesheet" href="{{ asset('assets/css/integral-sidebar.css') }}?v=20261120-sidebar-labels">
+    <link rel="stylesheet" href="{{ asset('assets/css/integral-sidebar.css') }}?v=20261203-sidebar-role-size">
 
     <link rel="stylesheet" href="{{ asset('assets/css/integral-brand.css') }}?v=20261119-white-canvas">
 

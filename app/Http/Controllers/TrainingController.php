@@ -1017,7 +1017,9 @@ class TrainingController extends Controller
         );
 
         $isTechnical = \App\Support\EvaluationProgram::normalize($training->program_evaluasi) === 'Teknis';
+        $isPkp = $training->program_evaluasi === 'PKP';
         $showParticipation = $isTechnical && $request->query('tab') === 'keaktifan';
+        $showPkpAssessment = $isPkp && $request->query('tab') === 'penilaian-pkp';
         $notes = null;
         $editingNote = null;
         $participants = null;
@@ -1027,13 +1029,16 @@ class TrainingController extends Controller
             $approved = $training->participants()->where('registration_status', 'approved');
             $scoredCount = (clone $approved)->whereNotNull('participation_score')->count();
             $participants = $approved->orderBy('name')->orderBy('id')->paginate(20)->withQueryString();
+        } elseif ($showPkpAssessment) {
+            $participants = $training->participants()->where('registration_status', 'approved')
+                ->with('pkpLevel2Assessment.coach')->orderBy('name')->orderBy('id')->paginate(20)->withQueryString();
         } else {
             $notes = $training->executionNotes()->with('author')->latest()->paginate(10);
             $editingNote = $request->filled('edit') ? $training->executionNotes()->findOrFail($request->query('edit')) : null;
         }
 
         return view('trainings.execution-notes.index', compact(
-            'training', 'notes', 'editingNote', 'isTechnical', 'showParticipation', 'participants', 'scoredCount'
+            'training', 'notes', 'editingNote', 'isTechnical', 'isPkp', 'showParticipation', 'showPkpAssessment', 'participants', 'scoredCount'
         ));
     }
 

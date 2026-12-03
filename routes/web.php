@@ -421,6 +421,11 @@ Route::middleware(['auth'])->group(function () {
             Route::get('/{training}/{activity}/{submission}/berkas', 'previewSubmission')->whereNumber('submission')->name('preview');
             Route::put('/{training}/{activity}/{submission}/nilai', 'gradeAssignment')->whereNumber('submission')->name('grade');
         });
+    Route::controller(\App\Http\Controllers\PkpLevel2Controller::class)->prefix('pengajar/penilaian-pkp')->name('pengajar.pkp.')->group(function () {
+        Route::get('/', 'coachIndex')->name('index');
+        Route::get('/{training}/{participant}/{section}', 'scores')->name('scores');
+        Route::put('/{training}/{participant}/{section}', 'saveScores')->name('scores.save');
+    });
     Route::get('/pengajar/biodata', [PengajarController::class, 'biodata'])->name('pengajar.biodata');
     Route::put('/pengajar/biodata', [PengajarController::class, 'saveBiodata'])->name('pengajar.biodata.save');
     Route::get('/pengajar/pelatihan/{training}', [PengajarController::class, 'manage'])->name('pengajar.manage');
@@ -640,6 +645,20 @@ Route::middleware(['auth'])->group(function () {
     
     // Level 2: Learning
     Route::get('evaluasi/l2', [EvaluationLevel2Controller::class, 'indexAll'])->name('evaluasi.l2'); // List Pelatihan L2
+    Route::controller(\App\Http\Controllers\PkpLevel2Controller::class)->prefix('trainings/{training}/evaluasi-l2/pkp')->name('evall2.pkp.')->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::get('/akademik', 'academic')->name('academic');
+        Route::put('/akademik', 'saveAcademic')->name('academic.save');
+        Route::get('/peserta/{participant}/koreksi-akademik', 'academicCorrection')->name('academic.correction');
+        Route::put('/peserta/{participant}/koreksi-akademik', 'saveAcademicCorrection')->name('academic.correction.save');
+        Route::get('/peserta/{participant}/coach', 'assignment')->name('assignment');
+        Route::put('/peserta/{participant}/coach', 'saveAssignment')->name('assignment.save');
+        Route::get('/peserta/{participant}/nilai/{section}', 'scores')->name('scores');
+        Route::put('/peserta/{participant}/nilai/{section}', 'saveScores')->name('scores.save');
+        Route::post('/hasil-rapat', 'finalize')->name('finalize');
+        Route::post('/hasil-rapat/buka-kembali', 'reopen')->name('reopen');
+    });
+
     Route::controller(EvaluationLevel2Controller::class)->prefix('trainings/{training}/evaluasi-l2')->name('evall2.')->group(function () {
         Route::get('/rekap-teknis', 'redirectTechnicalRecap')->name('technical-recap');
         Route::get('/rekap-teknis/pengaturan', 'technicalRecapSettings')->name('technical-recap.settings');

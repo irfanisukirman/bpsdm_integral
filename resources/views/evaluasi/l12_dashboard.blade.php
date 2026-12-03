@@ -57,8 +57,16 @@
         @foreach([
             ['icon'=>'bx-check-circle','color'=>$responseClass,'label'=>$usesImportedScores ? 'Respons L1 Teridentifikasi' : 'Tingkat Respons L1','value'=>$usesImportedScores && !$l1Respondents ? '—' : number_format($l1ResponseRate,1,',','.').' %','detail'=>$usesImportedScores && !$l1Respondents ? 'Jumlah responden belum tersedia.' : $l1Respondents.' dari '.$participantsTotal.' peserta'],
             ['icon'=>'bx-smile','color'=>'primary','label'=>'Skor Kepuasan L1','value'=>$l1Average === null ? '–' : number_format($l1Average,1,',','.'),'detail'=>$scoreCategory($l1Average)],
-            ['icon'=>'bx-trending-up','color'=>$gainClass,'label'=>$l2PairedCount ? 'Peningkatan Rerata L2' : ($postAverage === null && $preAverage !== null ? 'Rerata Pretest L2' : 'Rerata Posttest L2'),'value'=>$l2PairedCount ? (($gainAverage > 0 ? '+' : '').number_format($gainAverage,1,',','.')) : (($postAverage ?? $preAverage) === null ? '—' : number_format($postAverage ?? $preAverage,1,',','.')),'detail'=>$l2Count.' peserta memiliki nilai'],
-            ['icon'=>'bx-user-check','color'=>'success','label'=>'Peserta Meningkat','value'=>$increaseRate === null ? '—' : number_format($increaseRate,1,',','.').' %','detail'=>$l2PairedCount ? $l2Status['increased'].' dari '.$l2PairedCount.' peserta dengan pretest' : 'Belum ada pasangan nilai Pretest dan Posttest'],
+            ...($pkpLevel2 !== null ? [
+                ['icon' => 'bx-award', 'color' => 'primary', 'label' => 'Rerata Nilai Akhir PKP',
+                    'value' => $pkpLevel2['average'] === null ? '-' : number_format($pkpLevel2['average'], 2, ',', '.'),
+                    'detail' => $pkpLevel2['finalized'] ? 'Hasil rapat' : 'Rekap penilaian berjalan'],
+                ['icon' => 'bx-user-check', 'color' => 'success', 'label' => 'Peserta dengan Nilai Akhir',
+                    'value' => $pkpLevel2['complete'].' / '.$pkpLevel2['total'], 'detail' => 'Peserta yang disetujui'],
+            ] : [
+                ['icon'=>'bx-trending-up','color'=>$gainClass,'label'=>$l2PairedCount ? 'Peningkatan Rerata L2' : ($postAverage === null && $preAverage !== null ? 'Rerata Pretest L2' : 'Rerata Posttest L2'),'value'=>$l2PairedCount ? (($gainAverage > 0 ? '+' : '').number_format($gainAverage,1,',','.')) : (($postAverage ?? $preAverage) === null ? '—' : number_format($postAverage ?? $preAverage,1,',','.')),'detail'=>$l2Count.' peserta memiliki nilai'],
+                ['icon'=>'bx-user-check','color'=>'success','label'=>'Peserta Meningkat','value'=>$increaseRate === null ? '—' : number_format($increaseRate,1,',','.').' %','detail'=>$l2PairedCount ? $l2Status['increased'].' dari '.$l2PairedCount.' peserta dengan pretest' : 'Belum ada pasangan nilai Pretest dan Posttest'],
+            ]),
         ] as $stat)
             <div class="col-6 col-xl-3">
                 <div class="card border-0 shadow-sm h-100 executive-stat"><div class="card-body p-3 p-md-4">
@@ -71,7 +79,7 @@
         @endforeach
     </div>
 
-    @if((!$usesImportedScores && $l1ResponseRate < 75) || $l2Count < ($technicalLevel2['total'] ?? $participantsTotal))
+    @if((!$usesImportedScores && $l1ResponseRate < 75) || $l2Count < ($pkpLevel2['total'] ?? $technicalLevel2['total'] ?? $participantsTotal))
         <div class="alert alert-warning border-0 shadow-sm mb-4"><i class="bx bx-error-circle me-2"></i><strong>Perhatikan kelengkapan data.</strong> Interpretasi hasil perlu mempertimbangkan bahwa respons L1 atau data L2 belum mencakup seluruh peserta.</div>
     @endif
 
@@ -99,10 +107,16 @@
         </div>
     </div>
 
+    @if($pkpLevel2 !== null)
+        @include('evaluasi.partials.pkp-l2-dashboard')
+    @else
     <div class="row g-4 mb-4">
         <div class="col-xl-5">
             <div class="card border-0 shadow-sm h-100">
-                <div class="card-header border-bottom"><h5 class="mb-1 fw-bold">Rerata Hasil Belajar</h5><small class="text-muted">Perbandingan nilai pretest dan posttest Level 2.</small></div>
+                <div class="card-header border-bottom"><h5 class="mb-1 fw-bold">Rerata Hasil Belajar &middot; {{ $training->program_evaluasi }}</h5><small class="text-muted">Perbandingan nilai Pretest dan Posttest Level 2.</small>
+                    @if($technicalLevel2 === null)
+                        <a class="small d-block mt-1 no-print" href="{{ route('evall2.index', $training) }}">Buka Nilai Level 2 {{ $training->program_evaluasi }}</a>
+                    @endif</div>
                 <div class="card-body"><div class="chart-wrap"><canvas id="learningChart"></canvas></div></div>
             </div>
         </div>
@@ -125,6 +139,8 @@
             </div>
         </div>
     </div>
+
+    @endif
 
     @if($technicalLevel2 !== null)
         @include('evaluasi.partials.technical-l2-dashboard')
@@ -182,8 +198,10 @@ document.addEventListener('DOMContentLoaded', function () {
     Chart.register(targetPlugin);
     new Chart(document.getElementById('l1ComparisonChart'), { type: 'bar', data: { labels: ['Keseluruhan', 'Penyelenggara', 'Narasumber'], datasets: [{ label: 'Skor rata-rata', data: @json([$l1Average, $organizerAverage, $speakerAverage]), backgroundColor: ['#696cff','#ffab00','#71dd37'], borderRadius: 8 }] }, options: { ...common, scales: { y: { beginAtZero: true, max: 100 } } } });
     new Chart(document.getElementById('indicatorChart'), { type: 'bar', data: { labels: @json($indicatorData->pluck('label')->map(fn($label) => \Illuminate\Support\Str::limit($label, 42))), datasets: [{ label: 'Skor indikator', data: @json($indicatorData->pluck('average')), backgroundColor: @json($indicatorData->map(fn($item) => $item['average'] < 80 ? '#ff3e1d' : ($item['average'] < 90 ? '#ffab00' : '#71dd37'))), borderRadius: 6 }] }, options: { ...common, indexAxis: 'y', scales: { x: { beginAtZero: true, max: 100 } } } });
-    new Chart(document.getElementById('learningChart'), { type: 'bar', data: { labels: ['Pretest', 'Posttest'], datasets: [{ label: 'Nilai rata-rata', data: @json([$preAverage, $postAverage]), backgroundColor: ['#8592a3','#03c3ec'], borderRadius: 10 }] }, options: { ...common, scales: { y: { beginAtZero: true, max: 100 } } } });
-    new Chart(document.getElementById('learningStatusChart'), { type: 'doughnut', data: { labels: ['Meningkat', 'Tetap', 'Menurun'], datasets: [{ data: @json(array_values($l2Status)), backgroundColor: ['#71dd37','#ffab00','#ff3e1d'], borderWidth: 0 }] }, options: { ...common, cutout: '65%' } });
+    const learningChart = document.getElementById('learningChart');
+    const learningStatusChart = document.getElementById('learningStatusChart');
+    if (learningChart) new Chart(learningChart, { type: 'bar', data: { labels: ['Pretest', 'Posttest'], datasets: [{ label: 'Nilai rata-rata', data: @json([$preAverage, $postAverage]), backgroundColor: ['#8592a3','#03c3ec'], borderRadius: 10 }] }, options: { ...common, scales: { y: { beginAtZero: true, max: 100 } } } });
+    if (learningStatusChart) new Chart(learningStatusChart, { type: 'doughnut', data: { labels: ['Meningkat', 'Tetap', 'Menurun'], datasets: [{ data: @json(array_values($l2Status)), backgroundColor: ['#71dd37','#ffab00','#ff3e1d'], borderWidth: 0 }] }, options: { ...common, cutout: '65%' } });
     const responseChart = document.getElementById('responseChart');
     if (responseChart) new Chart(responseChart, { type: 'doughnut', data: { labels: @json($usesImportedScores ? ['Teridentifikasi', 'Belum teridentifikasi'] : ['Sudah mengisi', 'Belum mengisi']), datasets: [{ data: @json([$l1Respondents, max(0, $participantsTotal-$l1Respondents)]), backgroundColor: ['#696cff','#e7e7ff'], borderWidth: 0 }] }, options: { ...common, cutout: '68%' } });
 });

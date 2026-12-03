@@ -29,6 +29,8 @@ class EvaluationLevel2Controller extends Controller
             return $this->technicalRecap($training, $recap);
         }
 
+        if ($training->program_evaluasi === 'PKP') return to_route('evall2.pkp.index', $training);
+
         $quiz = $training->finalQuiz;
         $pretest = $training->pretestQuiz;
         $attempts = $quiz?->attempts()->get(['id', 'participant_id', 'pass_score'])->keyBy('participant_id') ?? collect();

@@ -15,13 +15,14 @@ use App\Models\LevelOneRecapImport;
 use App\Services\AiEvaluationDashboardService;
 use App\Services\LevelOneEvaluationScores;
 use App\Services\TechnicalLevel2Recap;
+use App\Services\PkpLevel2Recap;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
 use PhpOffice\PhpWord\TemplateProcessor;
 
 class EvaluationLevel12ReportController extends Controller
 {
-    public function dashboard(int $id, LevelOneEvaluationScores $scores, TechnicalLevel2Recap $recap)
+    public function dashboard(int $id, LevelOneEvaluationScores $scores, TechnicalLevel2Recap $recap, PkpLevel2Recap $pkp)
     {
         $training = Training::withCount('participants')->findOrFail($id);
         $user = Auth::user();
@@ -46,9 +47,9 @@ class EvaluationLevel12ReportController extends Controller
         $usesImportedScores = $l1['usesImport'];
         $lowestIndicator = $indicatorData->first();
 
-        $level2 = $this->level2Summary($training, $recap);
+        $level2 = $this->level2Summary($training, $recap, $pkp);
         ['count' => $l2Count, 'paired' => $l2PairedCount, 'pre' => $preAverage, 'post' => $postAverage,
-            'gain' => $gainAverage, 'status' => $l2Status, 'technical' => $technicalLevel2] = $level2;
+            'gain' => $gainAverage, 'status' => $l2Status, 'technical' => $technicalLevel2, 'pkp' => $pkpLevel2] = $level2;
         $increaseRate = $l2PairedCount ? round(($l2Status['increased'] / $l2PairedCount) * 100, 1) : null;
 
         $textQuestions = Question::forTraining($training, 'l1_penyelenggara', includeHistorical: true)->where('type', 'text')->pluck('id');
@@ -101,10 +102,16 @@ class EvaluationLevel12ReportController extends Controller
         $executiveNarrative = $l1Average === null
             ? 'Nilai Level 1 belum tersedia. '
             : 'Reaksi peserta memperoleh skor '.$l1Average.'/100 dengan kategori '.$scoreCategory($l1Average).'. ';
-        $executiveNarrative .= $gainAverage === null
-            ? ($postAverage === null ? 'Nilai Level 2 belum tersedia.' : 'Rerata Posttest Level 2 adalah '.$postAverage.'/100.')
-            : 'Rerata hasil belajar berubah '.($gainAverage >= 0 ? '+' : '').$gainAverage.' poin, dengan '.$increaseRate.'% peserta mengalami peningkatan.';
-
+        if ($pkpLevel2 !== null) {
+            $executiveNarrative .= $pkpLevel2['average'] === null
+                ? 'Nilai akhir PKP belum tersedia.'
+                : 'Rerata nilai akhir PKP adalah '.$pkpLevel2['average'].'/100 dari '.$pkpLevel2['complete'].' peserta. '
+                    .($pkpLevel2['finalized'] ? 'Hasil rapat sudah ditetapkan.' : 'Hasil masih dalam tahap penilaian.');
+        } else {
+            $executiveNarrative .= $gainAverage === null
+                ? ($postAverage === null ? 'Nilai Level 2 belum tersedia.' : 'Rerata Posttest Level 2 adalah '.$postAverage.'/100.')
+                : 'Rerata hasil belajar berubah '.($gainAverage >= 0 ? '+' : '').$gainAverage.' poin, dengan '.$increaseRate.'% peserta mengalami peningkatan.';
+        }
         if ($technicalLevel2 !== null) {
             $executiveNarrative .= $technicalLevel2['final_average'] === null
                 ? ' Rerata nilai akhir berbobot belum tersedia.'
@@ -117,11 +124,11 @@ class EvaluationLevel12ReportController extends Controller
             'training', 'participantsTotal', 'l1Respondents', 'l1ResponseRate', 'l1Average',
             'organizerAverage', 'speakerAverage', 'indicatorData', 'lowestIndicator', 'l2Count',
             'preAverage', 'postAverage', 'gainAverage', 'l2Status', 'l2PairedCount', 'increaseRate', 'textFeedback',
-            'adminSummary', 'recommendations', 'scoreCategory', 'executiveNarrative', 'aiAnalysis', 'importedRecaps', 'usesImportedScores', 'technicalLevel2'
+            'adminSummary', 'recommendations', 'scoreCategory', 'executiveNarrative', 'aiAnalysis', 'importedRecaps', 'usesImportedScores', 'technicalLevel2', 'pkpLevel2'
         ));
     }
 
-    public function generateAiAnalysis(int $id, AiEvaluationDashboardService $ai, LevelOneEvaluationScores $scores, TechnicalLevel2Recap $recap)
+    public function generateAiAnalysis(int $id, AiEvaluationDashboardService $ai, LevelOneEvaluationScores $scores, TechnicalLevel2Recap $recap, PkpLevel2Recap $pkp)
     {
         $training = Training::withCount('participants')->findOrFail($id); $user = Auth::user();
         abort_unless($user->role === 'superadmin' || ($user->role === 'admin_bidang' && $user->bidang === $training->bidang), 403);
@@ -129,7 +136,7 @@ class EvaluationLevel12ReportController extends Controller
             EvaluationResultL1::with('question')->where('training_id', $id)->get(),
             LevelOneRecapImport::where('training_id', $id)->get(),
         );
-        $level2 = $this->level2Summary($training, $recap);
+        $level2 = $this->level2Summary($training, $recap, $pkp);
         $summary = EvaluationL1TextSummary::where('training_id', $id)->first();
         $payload = [
             'pelatihan' => ['nama' => $training->nama_pelatihan, 'angkatan' => $training->angkatan, 'bidang' => $training->bidang],
@@ -148,14 +155,47 @@ class EvaluationLevel12ReportController extends Controller
                 'peserta_dengan_nilai_akhir' => $level2['technical']['final_count'],
                 'jumlah_lulus' => $level2['technical']['passed'],
                 'jumlah_belum_lulus' => $level2['technical']['failed'],
+            ]) + ($level2['pkp'] === null ? [] : [
+                'program' => 'PKP', 'hasil_rapat_ditetapkan' => $level2['pkp']['finalized'],
+                'komponen_pkp' => $level2['pkp']['components'],
+                'rerata_nilai_akhir' => $level2['pkp']['average'],
+                'peserta_dengan_nilai_akhir' => $level2['pkp']['complete'],
+                'distribusi_kualifikasi' => $level2['pkp']['predicates'],
             ]),
             'kesimpulan_masukan_anonim' => $summary?->conclusion,
         ];
         return $this->runAiDashboard($training, $user, $ai, $payload, 'evaluation_dashboard_l12', 'Level 1 dan 2', 'l12_ai_analysis');
     }
 
-    private function level2Summary(Training $training, TechnicalLevel2Recap $recap): array
+    private function level2Summary(Training $training, TechnicalLevel2Recap $recap, PkpLevel2Recap $pkp): array
     {
+        if ($training->program_evaluasi === 'PKP') {
+            $rows = $pkp->reportRows($training);
+            $scored = $rows->whereNotNull('final');
+            $finalized = !empty($training->pkp_level2['meeting']);
+            $components = collect($pkp->sections())->map(function (array $definition, string $key) use ($rows) {
+                $scores = $rows->pluck('totals.'.$key)->filter(fn ($score) => $score !== null);
+
+                return [
+                    'label' => $definition['label'],
+                    'weight' => array_sum(array_column($definition['fields'], 1)),
+                    'count' => $scores->count(),
+                    'average' => $scores->isEmpty() ? null : round($scores->avg(), 2),
+                ];
+            })->values();
+
+            return [
+                'count' => $scored->count(), 'paired' => 0, 'pre' => null, 'post' => null, 'gain' => null,
+                'status' => ['increased' => 0, 'same' => 0, 'decreased' => 0], 'technical' => null,
+                'pkp' => [
+                    'components' => $components, 'total' => $rows->count(), 'complete' => $scored->count(),
+                    'average' => $scored->isEmpty() ? null : round($scored->avg('final'), 2),
+                    'predicates' => $scored->countBy('predicate'), 'finalized' => $finalized,
+                    'leaders' => $scored->sortBy($finalized ? 'final_rank' : 'rank')->take(3),
+                ],
+            ];
+        }
+
         $technical = null;
         if ($training->program_evaluasi === 'Teknis') {
             $activities = $recap->activities($training);
@@ -208,6 +248,7 @@ class EvaluationLevel12ReportController extends Controller
                 'decreased' => $differences->filter(fn ($difference) => $difference < 0)->count(),
             ],
             'technical' => $technical,
+            'pkp' => null,
         ];
     }
 

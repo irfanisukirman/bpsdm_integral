@@ -92,6 +92,9 @@
             <li class="menu-item {{ request()->routeIs('pengajar.assessments.*') ? 'active' : '' }}">
                 <a href="{{ route('pengajar.assessments.index') }}" class="menu-link"><i class="menu-icon bx bx-edit"></i><div>Penilaian</div></a>
             </li>
+            <li class="menu-item {{ request()->routeIs('pengajar.pkp.*') ? 'active' : '' }}">
+                <a href="{{ route('pengajar.pkp.index') }}" class="menu-link"><i class="menu-icon bx bx-clipboard"></i><div>Penilaian Coach PKP</div></a>
+            </li>
             <li class="menu-item {{ request()->routeIs('pengajar.biodata') ? 'active' : '' }}">
                 <a href="{{ route('pengajar.biodata') }}" class="menu-link"><i class="menu-icon bx bx-id-card"></i><div>Biodata Narasumber</div></a>
             </li>
