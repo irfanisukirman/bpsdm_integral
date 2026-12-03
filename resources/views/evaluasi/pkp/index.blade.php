@@ -19,7 +19,7 @@
     @if($errors->any())<div class="alert alert-danger" role="alert">{{ $errors->first() }}</div>@endif
     <section class="card mb-4">
         <div class="card-header border-bottom d-flex flex-wrap justify-content-between gap-2">
-            <div><h5 class="mb-1">0. ALL &middot; Rekapitulasi Nilai</h5><p class="small text-muted mb-0">Seluruh skor berbobot tampil setelah penilaiannya lengkap dan dikirim.</p></div>
+            <div><h5 class="mb-1">Rekapitulasi Nilai</h5><p class="small text-muted mb-0">Seluruh skor berbobot tampil setelah penilaiannya lengkap dan dikirim.</p></div>
             <span class="badge bg-label-success align-self-start">{{ $ranked->count() }} / {{ $rows->count() }} peserta lengkap</span>
         </div>
         <div class="table-responsive" tabindex="0" role="region" aria-label="Rekapitulasi Nilai PKP">
