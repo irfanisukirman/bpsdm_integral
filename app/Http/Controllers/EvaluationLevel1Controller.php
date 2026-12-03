@@ -102,11 +102,18 @@ class EvaluationLevel1Controller extends Controller
         $adminSummary = EvaluationL1TextSummary::with('reviewer')
             ->where('training_id', $training->id)
             ->first();
+        $aiDraft = session('ai_draft') ?? AiGeneration::where('training_id', $training->id)
+            ->where('feature', 'evaluation_l1_organizer_summary')
+            ->where('status', 'completed')
+            ->whereNotNull('generated_at')
+            ->when($adminSummary?->reviewed_at, fn ($query, $reviewedAt) => $query->where('generated_at', '>', $reviewedAt))
+            ->latest('id')
+            ->first()?->generated_content;
         $importedRecaps = LevelOneRecapImport::where('training_id', $training->id)
             ->where('kind', 'penyelenggara')->latest('id')->get();
 
         return view('evaluasi.l1_text_summary', compact(
-            'training', 'textQuestions', 'responses', 'responseGroups', 'respondentCount', 'responseRate', 'adminSummary', 'importedRecaps'
+            'training', 'textQuestions', 'responses', 'responseGroups', 'respondentCount', 'responseRate', 'adminSummary', 'importedRecaps', 'aiDraft'
         ));
     }
 
@@ -161,8 +168,13 @@ class EvaluationLevel1Controller extends Controller
         ]);
         try {
             $draft = $ai->generate($groups);
+            if (!is_string($draft['conclusion'] ?? null) || blank($draft['conclusion'])
+                || !is_string($draft['follow_up'] ?? null) || blank($draft['follow_up'])) {
+                throw new \RuntimeException('AI tidak mengembalikan kesimpulan dan tindak lanjut yang lengkap.');
+            }
             $generation->update(['status' => 'completed', 'generated_content' => $draft, 'generated_at' => now()]);
-            return back()->with('ai_draft', $draft)->with('success', 'Draf AI berhasil dibuat. Periksa dan sunting sebelum menyimpannya ke laporan.');
+            return redirect(route('evall1.organizer-summary', $training->id).'#adminSummaryCard')
+                ->with('ai_draft', $draft)->with('success', 'Draf AI berhasil dibuat. Periksa dan sunting sebelum menyimpannya ke laporan.');
         } catch (\Throwable $exception) {
             report($exception);
             $generation->update(['status' => 'failed', 'error_message' => mb_substr($exception->getMessage(), 0, 2000)]);

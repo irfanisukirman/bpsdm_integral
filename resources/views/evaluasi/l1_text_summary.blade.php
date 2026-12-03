@@ -3,7 +3,6 @@
 @section('title', 'Rangkuman Saran & Masukan Penyelenggara')
 
 @section('content')
-@php($aiDraft = session('ai_draft'))
 <div class="container-xxl flex-grow-1 container-p-y">
     <div class="d-flex flex-column flex-lg-row justify-content-between align-items-lg-center gap-3 mb-4">
         <div>

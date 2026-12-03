@@ -7,6 +7,7 @@ use App\Models\Question;
 use App\Models\MonitoringResult;
 use App\Models\MonitoringSummary;
 use App\Models\User; 
+use App\Support\UserRoles;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use PhpOffice\PhpWord\TemplateProcessor;
@@ -21,7 +22,7 @@ class MonitoringController extends Controller
     public function dashboard(Request $request)
     {
         $user = $request->user();
-        abort_unless(in_array($user->role, ['superadmin', 'admin_bidang'], true), 403);
+        abort_unless(in_array($user->role, UserRoles::MONITORING, true), 403);
 
         $trainings = Training::query()
             ->when($user->role === 'admin_bidang', fn ($query) => $query->where('bidang', $user->bidang));
@@ -47,15 +48,16 @@ class MonitoringController extends Controller
      */
     public function index(Request $request)
     {
-        abort_unless(in_array($request->user()->role, ['superadmin', 'admin_bidang'], true), 403);
+        $user = $request->user();
+        abort_unless(in_array($user->role, UserRoles::MONITORING, true), 403);
         $query = Training::query();
         $downloadsOnly = $request->routeIs('monitoring.downloads');
         $search = trim((string) $request->string('q'));
         $status = $request->query('status');
 
         // Probis: Admin Bidang hanya melihat pelatihan bidangnya sendiri
-        if (Auth::user()->role !== 'superadmin') {
-            $query->where('bidang', Auth::user()->bidang);
+        if ($user->role === 'admin_bidang') {
+            $query->where('bidang', $user->bidang);
         }
 
         if ($search !== '') {
@@ -744,7 +746,8 @@ class MonitoringController extends Controller
     {
         $user = Auth::user();
         abort_unless(
-            $user && ($user->role === 'superadmin' || ($user->role === 'admin_bidang' && $user->bidang === $training->bidang)),
+            $user && (in_array($user->role, UserRoles::GLOBAL_MONITORING, true)
+                || ($user->role === 'admin_bidang' && $user->bidang === $training->bidang)),
             403
         );
     }

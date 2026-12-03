@@ -19,7 +19,9 @@ class Pengajar extends Model
         'nama_rekening',
         'cv_path',            
         'sertifikat_path',    
-        'surat_tugas_path'   
+        'surat_tugas_path',
+        'pengalaman_mengajar',
+        'riwayat_sertifikasi',
     ];
 
     public function user()

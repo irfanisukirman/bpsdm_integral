@@ -8,6 +8,8 @@
         <p class="text-muted mb-0">Pelatihan yang Anda ampu beserta akses administrasi, jadwal, dan forum.</p>
     </div>
     <div class="d-flex flex-wrap gap-2">
+        <a href="{{ route('pengajar.assessments.index') }}" class="btn btn-outline-primary"><i class="bx bx-edit me-1" aria-hidden="true"></i>Penilaian</a>
+        <a href="{{ route('pengajar.biodata') }}" class="btn btn-primary"><i class="bx bx-id-card me-1"></i>Biodata Narasumber</a>
         <a href="{{ route('pengajar.schedule') }}" class="btn btn-outline-primary"><i class="bx bx-calendar me-1"></i>Jadwal Mengajar</a>
         <a href="{{ route('pengajar.history') }}" class="btn btn-outline-secondary"><i class="bx bx-history me-1"></i>Riwayat</a>
     </div>

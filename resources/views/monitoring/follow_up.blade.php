@@ -102,11 +102,7 @@
                             ];
                             [$statusColor, $statusLabel] = $statusMap[$fu->workflow_status] ?? ['secondary', ucfirst($fu->workflow_status)];
                             $canResolve = Auth::user()->role === 'superadmin' || (Auth::user()->role === 'admin_bidang' && Auth::user()->bidang === $fu->follow_up_target);
-                            $canVerify = Auth::user()->role === 'superadmin' || (
-                                Auth::user()->role === 'admin_bidang' &&
-                                Auth::user()->bidang === $fu->training?->bidang &&
-                                Auth::user()->bidang !== $fu->follow_up_target
-                            );
+                            $canVerify = $fu->canVerify(Auth::user());
                         @endphp
                         <tr>
                             <td style="min-width:320px;max-width:440px">

@@ -411,6 +411,15 @@ Route::middleware(['auth'])->group(function () {
     // Rute Menu Jadwal Mengajar (Hanya untuk Pengajar)
     Route::get('/pengajar/jadwal-mengajar', [\App\Http\Controllers\TrainingController::class, 'pengajarSchedules'])->name('pengajar.schedule');
     Route::get('/pengajar', [PengajarController::class, 'index'])->name('pengajar.index');
+    Route::controller(\App\Http\Controllers\LearningRoomController::class)
+        ->prefix('pengajar/penilaian')->name('pengajar.assessments.')->group(function () {
+            Route::get('/', 'teacherAssessments')->name('index');
+            Route::get('/{training}/{activity}', 'teacherAssignment')->name('show');
+            Route::get('/{training}/{activity}/{submission}/berkas', 'previewSubmission')->whereNumber('submission')->name('preview');
+            Route::put('/{training}/{activity}/{submission}/nilai', 'gradeAssignment')->whereNumber('submission')->name('grade');
+        });
+    Route::get('/pengajar/biodata', [PengajarController::class, 'biodata'])->name('pengajar.biodata');
+    Route::put('/pengajar/biodata', [PengajarController::class, 'saveBiodata'])->name('pengajar.biodata.save');
     Route::get('/pengajar/pelatihan/{training}', [PengajarController::class, 'manage'])->name('pengajar.manage');
     Route::put('/pengajar/profil', [PengajarController::class, 'updateProfile'])->name('pengajar.profile.update');
     Route::post('/pengajar/pelatihan/{training}/kelengkapan', [PengajarController::class, 'uploadRequirements'])->name('pengajar.requirements.upload');
@@ -489,6 +498,32 @@ Route::middleware(['auth'])->group(function () {
     Route::post('trainings/{id}/evaluasi-l12/dashboard/ai', [EvaluationLevel12ReportController::class, 'generateAiAnalysis'])->name('evall12.dashboard.ai');
     Route::get('trainings/{id}/participants', [TrainingController::class, 'showParticipants'])->name('trainings.participants');
     Route::get('trainings/{id}/manage', [TrainingController::class, 'manage'])->name('trainings.manage');
+    Route::controller(\App\Http\Controllers\LearningRoomController::class)
+        ->prefix('trainings/{training}/ruang-belajar')->name('learning.')->group(function () {
+            Route::get('/', 'manage')->name('manage');
+            Route::put('/publikasi', 'publish')->name('publish');
+            Route::put('/urutan', 'saveSequence')->name('sequence');
+            Route::put('/susunan', 'reorder')->name('reorder');
+            Route::get('/aktivitas/tambah', 'activityEditor')->name('create');
+            Route::get('/aktivitas/{activity}/edit', 'activityEditor')->name('edit');
+            Route::post('/aktivitas', 'saveActivity')->name('store');
+            Route::put('/aktivitas/{activity}', 'saveActivity')->name('update');
+            Route::delete('/aktivitas/{activity}', 'deleteActivity')->name('delete');
+            Route::get('/aktivitas/{activity}/hasil', 'submissions')->name('submissions');
+            Route::get('/aktivitas/{activity}/hasil/{submission}', 'downloadSubmission')->whereNumber('submission')->name('submissions.download');
+            Route::put('/aktivitas/{activity}/hasil/{submission}/nilai', 'gradeAssignment')->whereNumber('submission')->name('submissions.grade');
+            Route::get('/kuis/{activity}', 'quizSettings')->name('quiz.settings');
+            Route::put('/kuis/{activity}', 'saveQuizSettings')->name('quiz.update');
+            Route::get('/kuis/{activity}/template', 'template')->name('quiz.template');
+            Route::post('/kuis/{activity}/impor', 'import')->name('quiz.import');
+            Route::post('/kuis/{activity}/soal', 'saveQuestion')->name('quiz.questions.store');
+            Route::put('/kuis/{activity}/soal/{question}', 'saveQuestion')->whereUuid('question')->name('quiz.questions.update');
+            Route::delete('/kuis/{activity}/soal/{question}', 'deleteQuestion')->whereUuid('question')->name('quiz.questions.destroy');
+        });
+    Route::get('trainings/{training}/narasumber', [PengajarController::class, 'trainingSpeakers'])->name('trainings.speakers.index');
+    Route::get('trainings/{training}/narasumber/{teacher}/kelengkapan', [PengajarController::class, 'downloadTrainingSpeaker'])->name('trainings.speakers.download');
+    Route::get('trainings/{training}/narasumber/{teacher}/berkas/{fileKey}', [PengajarController::class, 'downloadTrainingSpeakerFile'])
+        ->where('fileKey', '[a-f0-9]{64}')->name('trainings.speakers.file');
     Route::get('trainings/{training}/identity-card', [TrainingIdentityCardController::class, 'settings'])->name('training-id-cards.settings');
     Route::put('trainings/{training}/identity-card', [TrainingIdentityCardController::class, 'updateSettings'])->name('training-id-cards.settings.update');
     Route::get('trainings/{id}/execution-notes', [TrainingController::class, 'executionNotes'])->name('trainings.execution-notes.index');
@@ -634,6 +669,18 @@ Route::middleware(['auth'])->group(function () {
     
         // Detail pelatihan dan kelengkapan peserta
         Route::get('/training/{id}/detail', [ParticipantController::class, 'showTrainingDetail'])->name('participant.training.show');
+        Route::controller(\App\Http\Controllers\LearningRoomController::class)
+            ->prefix('training/{training}/ruang-belajar')->name('participant.learning.')->group(function () {
+                Route::get('/', 'room')->name('room');
+                Route::get('/aktivitas/{activity}/berkas', 'material')->name('material');
+                Route::post('/aktivitas/{activity}/berkas', 'downloadMaterial')->name('material.download');
+                Route::post('/aktivitas/{activity}/selesai', 'complete')->name('complete');
+                Route::post('/aktivitas/{activity}/ceklis', 'markManual')->name('manual');
+                Route::post('/aktivitas/{activity}/mulai-video', 'startVideo')->name('video.start');
+                Route::post('/aktivitas/{activity}/penugasan', 'assignment')->name('assignment');
+                Route::get('/kuis/{activity}', 'quiz')->name('quiz');
+                Route::post('/kuis/{activity}', 'submitQuiz')->name('quiz.submit');
+            });
         Route::get('/training/{training}/kuis-akhir', [EvaluationLevel2Controller::class, 'quiz'])->name('participant.final-quiz.show');
         Route::post('/training/{training}/kuis-akhir', [EvaluationLevel2Controller::class, 'submit'])->name('participant.final-quiz.submit');
         Route::get('/training/{training}/pretest', [EvaluationLevel2Controller::class, 'quiz'])->name('participant.pretest.show');

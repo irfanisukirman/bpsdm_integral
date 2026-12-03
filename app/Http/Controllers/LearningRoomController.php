@@ -1,0 +1,726 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\LearningActivity;
+use App\Models\LearningProgress;
+use App\Models\Participant;
+use App\Models\Training;
+use App\Models\TrainingFinalQuiz;
+use App\Models\TrainingFinalQuizAttempt;
+use App\Models\User;
+use App\Services\QuizQuestions;
+use App\Support\Mp4Duration;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
+
+class LearningRoomController extends Controller
+{
+    public function manage(Request $request, Training $training)
+    {
+        $this->manager($request, $training);
+        if ($request->filled('edit')) {
+            $activity = $this->activities($training)->findOrFail($request->query('edit'));
+            return to_route('learning.edit', [$training, $activity]);
+        }
+        if ($request->boolean('add')) return to_route('learning.create', $training);
+
+        $sections = $this->sections($training);
+        $layoutVersion = $this->layoutVersion($sections);
+        return view('learning.manage', compact('training', 'sections', 'layoutVersion'));
+    }
+
+    public function activityEditor(Request $request, Training $training, ?LearningActivity $activity = null)
+    {
+        $this->manager($request, $training);
+        if ($activity) $this->belongsToTraining($training, $activity);
+
+        return view('learning.activity-editor', [
+            'training' => $training,
+            'sections' => $this->sections($training),
+            'editing' => $activity,
+            'graders' => User::eligibleTeachers()->orderBy('name')->get(['users.id', 'users.name']),
+        ]);
+    }
+
+    public function publish(Request $request, Training $training)
+    {
+        $this->manager($request, $training);
+        $data = $request->validate(['published' => ['required', 'boolean']]);
+        DB::transaction(function () use ($training, $data) {
+            $locked = Training::lockForUpdate()->findOrFail($training->id);
+            if ($data['published'] && (
+                !$this->activities($locked)->whereNotNull('parent_id')->exists()
+                || $this->activities($locked)->where('type', 'quiz')->get()->contains(fn ($quiz) => empty($quiz->quiz['questions']))
+            )) {
+                throw ValidationException::withMessages(['published' => 'Tambahkan aktivitas dan isi soal setiap kuis sebelum menerbitkan kelas.']);
+            }
+            if ($data['published'] && $this->activities($locked)->where('type', 'video')->whereNull('path')->whereNull('video_url')->exists()) {
+                throw ValidationException::withMessages(['published' => 'Tambahkan tautan atau MP4 untuk semua aktivitas video sebelum menerbitkan kelas.']);
+            }
+            $locked->forceFill(['learning_published' => $data['published']])->save();
+        });
+        return back()->with('success', 'Status penerbitan kelas diperbarui.');
+    }
+
+    public function saveSequence(Request $request, Training $training)
+    {
+        $this->manager($request, $training);
+        $data = $request->validate(['sequential' => 'required|boolean']);
+        $training->forceFill(['learning_sequential' => $data['sequential']])->save();
+        return back()->with('success', 'Aturan urutan belajar berhasil disimpan.');
+    }
+
+    public function saveActivity(Request $request, Training $training, ?LearningActivity $activity = null)
+    {
+        $this->manager($request, $training);
+        if ($activity) {
+            $this->belongsToTraining($training, $activity);
+        }
+        $type = $activity?->type ?? $request->input('type');
+        $data = $request->validate([
+            'type' => ['required', Rule::in(['section', ...array_keys(LearningActivity::TYPES)])],
+            'title' => ['required', 'string', 'max:255'],
+            'body' => ['nullable', 'string', 'max:20000'],
+            'position' => ['sometimes', 'integer', 'between:0,100000'],
+            'required' => ['sometimes', 'boolean'],
+            'parent_id' => [Rule::requiredIf($type !== 'section'), 'nullable', 'integer'],
+            'due_at' => ['nullable', 'date_format:Y-m-d\TH:i'],
+            'completion_mode' => ['nullable', Rule::in(['manual', 'auto', 'none'])],
+            'grader_user_id' => ['exclude_unless:type,assignment', 'nullable', 'integer'],
+            'video_url' => ['nullable', 'string', 'max:2048'],
+            'attachment' => [Rule::requiredIf(in_array($type, ['file', 'image'], true) && !$activity?->path),
+                'nullable', 'file', match ($type) {
+                    'image' => 'mimes:jpg,jpeg,png,webp',
+                    'video' => 'mimes:mp4',
+                    default => 'mimes:pdf,doc,docx,ppt,pptx,xls,xlsx,zip,txt',
+                }, 'max:20480'],
+        ]);
+        if (isset($data['grader_user_id']) && !User::eligibleTeachers()->whereKey($data['grader_user_id'])->exists()) {
+            throw ValidationException::withMessages(['grader_user_id' => 'Pilih akun pengajar yang dapat mengakses Portal Narasumber.']);
+        }
+        $uploaded = in_array($type, ['file', 'image', 'assignment', 'video'], true) ? $request->file('attachment') : null;
+        $video = null;
+        if ($type === 'video' && !$uploaded && filled($data['video_url'] ?? null)) {
+            $video = $this->embedUrl($data['video_url']);
+        }
+        if ($type === 'video' && !$uploaded && !$video && !$activity?->path && !$activity?->video_url) {
+            throw ValidationException::withMessages(['video_url' => 'Masukkan tautan video YouTube atau Vimeo.']);
+        }
+        $mode = $data['completion_mode'] ?? $activity?->completionMode()
+            ?? (in_array($type, LearningActivity::TRACKED, true) ? 'auto' : 'none');
+        if ($mode === 'auto' && !in_array($type, LearningActivity::TRACKED, true)) {
+            throw ValidationException::withMessages(['completion_mode' => 'Pilih manual atau tanpa ceklis untuk jenis aktivitas ini.']);
+        }
+        if ($type === 'video' && $uploaded && !Mp4Duration::seconds($uploaded->getPathname())) {
+            throw ValidationException::withMessages(['attachment' => 'Durasi video MP4 tidak dapat dibaca. Unggah ulang berkas MP4 yang valid.']);
+        }
+        $path = $uploaded ? $uploaded->store('learning/materials', 'local') : null;
+        abort_if($uploaded && !$path, 500);
+        try {
+            $previous = DB::transaction(function () use ($training, $activity, $type, $data, $uploaded, $path, $video, $mode) {
+                $locked = Training::lockForUpdate()->findOrFail($training->id);
+                if ($type !== 'section') {
+                    $this->activities($locked)->where('type', 'section')->findOrFail($data['parent_id']);
+                }
+                if (!$activity && $type === 'quiz' && $locked->learning_published) {
+                    throw ValidationException::withMessages(['type' => 'Sembunyikan kelas sebelum menambahkan kuis baru.']);
+                }
+                $item = $activity ? $this->activities($locked)->findOrFail($activity->id) : new LearningActivity;
+                $item->training()->associate($locked);
+                $parentId = $type === 'section' ? null : (int) $data['parent_id'];
+                $position = $item->exists && $item->parent_id == $parentId
+                    ? $item->position
+                    : 1 + (int) $this->activities($locked)->where('parent_id', $parentId)->max('position');
+                $item->fill([
+                    'type' => $type, 'title' => $data['title'], 'body' => $data['body'] ?? null,
+                    'position' => $data['position'] ?? $position, 'parent_id' => $parentId,
+                    'completion_mode' => $type === 'section' ? 'none' : $mode,
+                    'required' => $type !== 'section' && $mode !== 'none' && ($data['required'] ?? false),
+                    'due_at' => $type === 'assignment' ? ($data['due_at'] ?? null) : null,
+                ]);
+                if ($type === 'assignment' && array_key_exists('grader_user_id', $data)) {
+                    $item->grader_user_id = $data['grader_user_id'];
+                }
+                $previous = $uploaded || $video ? $item->path : null;
+                if ($uploaded) {
+                    $item->fill(['path' => $path, 'filename' => $uploaded->getClientOriginalName(), 'video_url' => null]);
+                } elseif ($video) {
+                    $item->fill(['path' => null, 'filename' => null, 'video_url' => $video]);
+                }
+                $item->save();
+                return $previous;
+            });
+        } catch (\Throwable $exception) {
+            if ($path) Storage::disk('local')->delete($path);
+            throw $exception;
+        }
+        if ($previous) Storage::disk('local')->delete($previous);
+        return to_route('learning.manage', $training)->with('success', 'Aktivitas berhasil disimpan.');
+    }
+
+    private function embedUrl(string $url): string
+    {
+        $url = trim($url);
+        if (str_starts_with($url, '//')) {
+            $url = 'https:'.$url;
+        } elseif (!str_contains($url, '://')) {
+            $url = 'https://'.$url;
+        }
+        $parts = parse_url($url);
+        $host = strtolower($parts['host'] ?? '');
+        $path = trim($parts['path'] ?? '', '/');
+        parse_str($parts['query'] ?? '', $query);
+        $webUrl = in_array($parts['scheme'] ?? null, ['http', 'https'], true);
+        if ($webUrl && in_array($host, ['youtube.com', 'www.youtube.com', 'm.youtube.com', 'youtu.be', 'www.youtube-nocookie.com', 'youtube-nocookie.com'], true)) {
+            $id = $host === 'youtu.be' ? $path : ($query['v'] ?? preg_replace('~^(embed|shorts|live)/~', '', $path));
+            if (is_string($id) && preg_match('/^[a-zA-Z0-9_-]{11}$/D', $id)) {
+                return 'https://www.youtube.com/embed/'.$id;
+            }
+        }
+        if ($webUrl && in_array($host, ['vimeo.com', 'www.vimeo.com', 'player.vimeo.com'], true)
+            && preg_match('~^(?:video/)?([0-9]+)(?:/([a-zA-Z0-9]+))?$~D', $path, $match)) {
+            $hash = $match[2] ?? $query['h'] ?? null;
+            $suffix = is_string($hash) && preg_match('/^[a-zA-Z0-9]+$/D', $hash) ? '?h='.$hash : '';
+            return 'https://player.vimeo.com/video/'.$match[1].$suffix;
+        }
+        throw ValidationException::withMessages(['video_url' => 'Gunakan tautan video YouTube atau Vimeo yang valid.']);
+    }
+
+    public function reorder(Request $request, Training $training)
+    {
+        $this->manager($request, $training);
+        $data = $request->validate([
+            'version' => 'required|string|size:64',
+            'sections' => 'required|array|list',
+            'sections.*.id' => 'required|integer|distinct',
+            'sections.*.activities' => 'present|array|list',
+            'sections.*.activities.*' => 'integer|distinct',
+        ]);
+        $version = DB::transaction(function () use ($training, $data) {
+            Training::lockForUpdate()->findOrFail($training->id);
+            $sections = $this->sections($training);
+            abort_unless(hash_equals($this->layoutVersion($sections), $data['version']), 409, 'Susunan berubah. Muat ulang halaman sebelum menyimpan.');
+
+            $items = $sections->flatMap->children->keyBy('id');
+            $headers = $sections->keyBy('id');
+            $sectionIds = array_map('intval', array_column($data['sections'], 'id'));
+            $activityIds = collect($data['sections'])->flatMap(fn ($section) => $section['activities'])->map(fn ($id) => (int) $id);
+            abort_unless(
+                collect($sectionIds)->sort()->values()->all() === $headers->keys()->sort()->values()->all()
+                && $activityIds->sort()->values()->all() === $items->keys()->sort()->values()->all(),
+                422,
+                'Daftar bagian atau aktivitas tidak cocok dengan kelas.'
+            );
+            foreach ($data['sections'] as $position => $section) {
+                $headers[$section['id']]->update(['position' => $position]);
+                foreach ($section['activities'] as $offset => $id) {
+                    $items[$id]->update(['parent_id' => $section['id'], 'position' => $offset]);
+                }
+            }
+            return $this->layoutVersion($this->sections($training));
+        });
+        return response()->json(['version' => $version]);
+    }
+
+    private function layoutVersion($sections): string
+    {
+        return hash('sha256', $sections->map(fn ($section) => [$section->id, $section->children->modelKeys()])->toJson());
+    }
+
+    public function room(Request $request, Training $training)
+    {
+        $participant = $this->participant($request, $training);
+        $sections = $this->sections($training);
+        $required = $sections->flatMap->children->where('required', true);
+        $completed = LearningProgress::where('participant_id', $participant->id)
+            ->whereIn('learning_activity_id', $sections->flatMap->children->pluck('id'))->get()->keyBy('learning_activity_id');
+        $requiredDone = $required->filter(fn ($activity) => $activity->isChecked($completed->get($activity->id)))->count();
+        $blocked = $this->blockedActivities($training, $sections->flatMap->children, $completed);
+        return view('learning.room', compact('training', 'sections', 'required', 'requiredDone', 'completed', 'blocked'));
+    }
+
+    public function deleteActivity(Request $request, Training $training, LearningActivity $activity)
+    {
+        $this->manager($request, $training);
+        $this->belongsToTraining($training, $activity);
+        $paths = DB::transaction(function () use ($training, $activity) {
+            $room = Training::lockForUpdate()->findOrFail($training->id);
+            $item = $this->activities($room)->lockForUpdate()->findOrFail($activity->id);
+            if ($item->children()->exists()) {
+                throw ValidationException::withMessages(['activity' => 'Pindahkan atau hapus aktivitas di bagian ini terlebih dahulu.']);
+            }
+
+            $paths = $item->progress()->whereNotNull('path')->pluck('path')->push($item->path)->filter()->unique()->values()->all();
+            $item->delete();
+
+            return $paths;
+        });
+        if ($paths) Storage::disk('local')->delete($paths);
+
+        $message = $activity->type === 'section'
+            ? 'Bagian berhasil dihapus.'
+            : 'Aktivitas dan seluruh penyelesaian peserta berhasil dihapus.';
+        return to_route('learning.manage', $training)->with('success', $message);
+    }
+
+    public function material(Request $request, Training $training, LearningActivity $activity)
+    {
+        $this->access($request, $training, $activity, ['image', 'assignment', 'video']);
+        abort_unless($activity->path && Storage::disk('local')->exists($activity->path), 404);
+        if ($activity->type === 'video') {
+            return response()->file(Storage::disk('local')->path($activity->path), [
+                'Content-Type' => 'video/mp4',
+                'Cache-Control' => 'private, no-store',
+            ]);
+        }
+        return $activity->type === 'image'
+            ? Storage::disk('local')->response($activity->path, $activity->filename)
+            : Storage::disk('local')->download($activity->path, $activity->filename);
+    }
+
+    public function markManual(Request $request, Training $training, LearningActivity $activity)
+    {
+        $participant = $this->access($request, $training, $activity, array_keys(LearningActivity::TYPES));
+        DB::transaction(function () use ($training, $activity, $participant) {
+            $room = Training::lockForUpdate()->findOrFail($training->id);
+            $item = $this->activities($room)->findOrFail($activity->id);
+            abort_unless($room->learning_published && $item->completionMode() === 'manual', 403);
+            $entry = $item->progress()->firstOrNew(['participant_id' => $participant->id]);
+            abort_if(in_array($item->type, ['quiz', 'assignment'], true) && !$entry->exists, 403,
+                'Kirim jawaban terlebih dahulu sebelum menandai aktivitas selesai.');
+            if (!$entry->exists) $entry->automatic_checked = false;
+            $entry->manual_checked = true;
+            $entry->save();
+        });
+
+        return to_route('participant.learning.room', $training)->withFragment('aktivitas-'.$activity->id)
+            ->with('success', 'Aktivitas ditandai selesai.');
+    }
+
+    public function complete(Request $request, Training $training, LearningActivity $activity)
+    {
+        $participant = $this->access($request, $training, $activity, ['video']);
+        $key = 'learning_video.'.$participant->id.'.'.$activity->id;
+        $watch = $request->session()->get($key);
+        abort_unless($watch && $watch['source'] === ($activity->path ?? $activity->video_url)
+            && now()->timestamp - $watch['started'] >= ceil($watch['duration']), 422, 'Tonton video sampai selesai.');
+        DB::transaction(function () use ($training, $activity, $participant) {
+            $room = Training::lockForUpdate()->findOrFail($training->id);
+            $item = $this->activities($room)->findOrFail($activity->id);
+            abort_unless($room->learning_published && $item->completionMode() === 'auto'
+                && ($item->path ?? $item->video_url) === ($activity->path ?? $activity->video_url), 403);
+            $item->progress()->updateOrCreate(['participant_id' => $participant->id], ['automatic_checked' => true]);
+        });
+        $request->session()->forget($key);
+        if ($request->expectsJson()) {
+            return response()->json(['completed' => true]);
+        }
+        return back()->with('success', 'Aktivitas ditandai selesai.');
+    }
+
+    public function startVideo(Request $request, Training $training, LearningActivity $activity)
+    {
+        $participant = $this->access($request, $training, $activity, ['video']);
+        abort_unless($activity->completionMode() === 'auto', 403);
+        if ($activity->path) {
+            $disk = Storage::disk('local');
+            abort_unless($disk->exists($activity->path), 404);
+            $duration = Mp4Duration::seconds($disk->path($activity->path));
+        } else {
+            abort_unless($activity->video_url, 404);
+            $duration = (float) $request->validate(['duration' => ['required', 'numeric', 'gt:0', 'max:43200']])['duration'];
+        }
+        abort_unless($duration, 422, 'Durasi video tidak dapat dibaca.');
+        $request->session()->put('learning_video.'.$participant->id.'.'.$activity->id, [
+            'source' => $activity->path ?? $activity->video_url, 'started' => now()->timestamp, 'duration' => $duration,
+        ]);
+
+        return response()->json(['started' => true]);
+    }
+
+    public function downloadMaterial(Request $request, Training $training, LearningActivity $activity)
+    {
+        $participant = $this->access($request, $training, $activity, ['file']);
+        abort_unless($activity->path && Storage::disk('local')->exists($activity->path), 404);
+        $file = Storage::disk('local')->readStream($activity->path);
+        abort_unless(is_resource($file), 404);
+        return response()->streamDownload(function () use ($file, $training, $activity, $participant) {
+            try {
+                if (fpassthru($file) !== false && !connection_aborted()) {
+                    DB::transaction(function () use ($training, $activity, $participant) {
+                        $room = Training::lockForUpdate()->find($training->id);
+                        if (!$room?->learning_published) return;
+                        $current = $this->activities($room)->find($activity->id);
+                        if ($current && $current->path === $activity->path) {
+                            $current->progress()->updateOrCreate(
+                                ['participant_id' => $participant->id], ['automatic_checked' => true]
+                            );
+                        }
+                    });
+                }
+            } finally {
+                fclose($file);
+            }
+        }, $activity->filename, ['Cache-Control' => 'private, no-store']);
+    }
+
+    public function assignment(Request $request, Training $training, LearningActivity $activity)
+    {
+        $participant = $this->access($request, $training, $activity, ['assignment']);
+        abort_if($activity->due_at?->isPast(), 403, 'Tenggat pengumpulan sudah lewat.');
+        $file = $request->validate(['submission' => ['required', 'file', 'mimes:pdf,doc,docx,ppt,pptx,xls,xlsx,zip,txt,jpg,jpeg,png', 'max:20480']])['submission'];
+        $path = $file->store('learning/submissions', 'local');
+        abort_unless($path, 500);
+        try {
+            $previous = DB::transaction(function () use ($training, $activity, $participant, $file, $path) {
+                $room = Training::lockForUpdate()->findOrFail($training->id);
+                abort_unless($room->learning_published, 403);
+                $locked = LearningActivity::lockForUpdate()->findOrFail($activity->id);
+                abort_if($locked->due_at?->isPast(), 403, 'Tenggat pengumpulan sudah lewat.');
+                $existing = $locked->progress()->firstOrNew(['participant_id' => $participant->id]);
+                $oldPath = $existing->path;
+                $existing->fill(['path' => $path, 'filename' => $file->getClientOriginalName(), 'result' => null])->save();
+                return $oldPath;
+            });
+        } catch (\Throwable $exception) {
+            Storage::disk('local')->delete($path);
+            throw $exception;
+        }
+        if ($previous) Storage::disk('local')->delete($previous);
+        return back()->with('success', 'Penugasan berhasil dikirim.');
+    }
+
+    public function submissions(Request $request, Training $training, LearningActivity $activity)
+    {
+        $this->managerActivity($request, $training, $activity, ['assignment', 'quiz']);
+        $submissions = $activity->progress()->with('participant')->latest()->paginate(20);
+        return view('learning.submissions', compact('training', 'activity', 'submissions'));
+    }
+
+    public function teacherAssessments(Request $request)
+    {
+        abort_unless($request->user()->canAccessNarasumberPortal(), 403);
+        $assignments = LearningActivity::where('type', 'assignment')->where('grader_user_id', $request->user()->id)
+            ->with('training')->latest('id')->paginate(20);
+
+        return view('learning.teacher-assessments', compact('assignments'));
+    }
+
+    public function teacherAssignment(Request $request, Training $training, LearningActivity $activity)
+    {
+        $this->authorizeAssignmentReview($request, $training, $activity);
+        $approved = $training->participants()->where('registration_status', 'approved');
+        $participants = (clone $approved)->orderBy('name')->orderBy('id')->paginate(20);
+        $uploaded = $activity->progress()->whereNotNull('path')
+            ->whereIn('participant_id', (clone $approved)->select('participants.id'));
+        $uploadedCount = (clone $uploaded)->count();
+        $pendingCount = (clone $uploaded)->whereNull('result->score')->count();
+        $notUploadedCount = $participants->total() - $uploadedCount;
+        $submissions = $uploaded->whereIn('participant_id', $participants->getCollection()->modelKeys())
+            ->get()->keyBy('participant_id');
+
+        return view('learning.teacher-assignment', compact(
+            'training', 'activity', 'participants', 'submissions', 'uploadedCount', 'notUploadedCount', 'pendingCount'
+        ));
+    }
+
+    private function authorizeAssignmentReview(Request $request, Training $training, LearningActivity $activity): void
+    {
+        $this->belongsToTraining($training, $activity, ['assignment']);
+        if ($request->routeIs('pengajar.assessments.*')) {
+            $user = $request->user();
+            abort_unless($user->canAccessNarasumberPortal() && (int) $activity->grader_user_id === (int) $user->id, 403);
+            return;
+        }
+
+        $this->manager($request, $training);
+    }
+
+    private function assignmentSubmission(Request $request, LearningActivity $activity, int $submission)
+    {
+        return $activity->progress()->whereNotNull('path')
+            ->when($request->routeIs('pengajar.assessments.*'), fn ($query) => $query->whereHas(
+                'participant', fn ($participant) => $participant->where('registration_status', 'approved')
+                    ->where('training_id', $activity->training_id)
+            ))->whereKey($submission);
+    }
+
+    public function gradeAssignment(Request $request, Training $training, LearningActivity $activity, int $submission)
+    {
+        $this->authorizeAssignmentReview($request, $training, $activity);
+        $data = $request->validate([
+            'score' => ['required', 'numeric', 'decimal:0,2', 'between:0,100'],
+            'submission_version' => ['required', 'string', 'size:64'],
+        ], [
+            'score.required' => 'Isi nilai tugas terlebih dahulu.',
+            'score.*' => 'Masukkan nilai antara 0 dan 100 dengan maksimal dua angka desimal.',
+        ]);
+
+        DB::transaction(function () use ($request, $training, $activity, $submission, $data) {
+            $locked = $this->activities($training)->lockForUpdate()->findOrFail($activity->id);
+            $this->authorizeAssignmentReview($request, $training, $locked);
+            $entry = $this->assignmentSubmission($request, $locked, $submission)->lockForUpdate()->firstOrFail();
+            if (!hash_equals(hash('sha256', $entry->path), $data['submission_version'])) {
+                throw ValidationException::withMessages(['score' => 'Peserta telah mengganti berkas. Periksa berkas terbaru sebelum memberi nilai.']);
+            }
+            LearningProgress::withoutTimestamps(fn () => $entry->update([
+                'result' => ['score' => (float) $data['score']],
+            ]));
+        });
+
+        return back()->with('success', 'Nilai tugas berhasil disimpan.');
+    }
+
+    public function previewSubmission(Request $request, Training $training, LearningActivity $activity, int $submission)
+    {
+        $this->authorizeAssignmentReview($request, $training, $activity);
+        $entry = $this->assignmentSubmission($request, $activity, $submission)->firstOrFail();
+        $disk = Storage::disk('local');
+        abort_unless($disk->exists($entry->path), 404);
+
+        $mime = $disk->mimeType($entry->path);
+        abort_unless(in_array($mime, ['application/pdf', 'image/jpeg', 'image/png', 'text/plain'], true), 415,
+            'Pratinjau tersedia untuk PDF, JPG, PNG, dan TXT.');
+
+        $response = response()->file($disk->path($entry->path), [
+            'Content-Type' => $mime,
+            'Cache-Control' => 'private, no-store',
+            'X-Content-Type-Options' => 'nosniff',
+        ]);
+        $response->setContentDisposition('inline', $entry->filename, 'jawaban');
+        return $response;
+    }
+
+    public function downloadSubmission(Request $request, Training $training, LearningActivity $activity, int $submission)
+    {
+        $this->authorizeAssignmentReview($request, $training, $activity);
+        $entry = $this->assignmentSubmission($request, $activity, $submission)->firstOrFail();
+        abort_unless($entry->path && Storage::disk('local')->exists($entry->path), 404);
+        return Storage::disk('local')->download($entry->path, $entry->filename);
+    }
+
+    public function quizSettings(Request $request, Training $training, LearningActivity $activity)
+    {
+        $this->managerActivity($request, $training, $activity, ['quiz']);
+        $questions = $activity->quiz['questions'] ?? [];
+        $editable = !$activity->progress()->exists();
+        return view('learning.quiz-settings', compact('training', 'activity', 'questions', 'editable'));
+    }
+
+    public function template(Request $request, Training $training, LearningActivity $activity, QuizQuestions $questions)
+    {
+        $this->managerActivity($request, $training, $activity, ['quiz']);
+        return $questions->template('template-soal-ruang-belajar.xlsx');
+    }
+
+    public function import(Request $request, Training $training, LearningActivity $activity, QuizQuestions $questions)
+    {
+        $this->managerActivity($request, $training, $activity, ['quiz']);
+        $file = $request->validate(['question_file' => ['required', 'file', 'mimes:xlsx', 'max:2048']])['question_file'];
+        $items = $questions->read($file->getPathname());
+        return $this->updateQuiz($training, $activity, function ($quiz) use ($items) {
+            $quiz['questions'] = [...($quiz['questions'] ?? []), ...$items];
+            return $quiz;
+        });
+    }
+
+    public function saveQuestion(Request $request, Training $training, LearningActivity $activity, ?string $question = null)
+    {
+        $this->managerActivity($request, $training, $activity, ['quiz']);
+        $item = app(QuizQuestions::class)->questionItem($request->all(), $question);
+        return $this->updateQuiz($training, $activity, function ($quiz) use ($item, $question) {
+            $questions = collect($quiz['questions'] ?? [])->keyBy('id');
+            abort_if($question && !$questions->has($question), 404);
+            $quiz['questions'] = $questions->put($item['id'], $item)->values()->all();
+            return $quiz;
+        });
+    }
+
+    public function deleteQuestion(Request $request, Training $training, LearningActivity $activity, string $question)
+    {
+        $this->managerActivity($request, $training, $activity, ['quiz']);
+        return $this->updateQuiz($training, $activity, function ($quiz) use ($question) {
+            $questions = collect($quiz['questions'] ?? [])->keyBy('id');
+            abort_unless($questions->has($question), 404);
+            $quiz['questions'] = $questions->forget($question)->values()->all();
+            return $quiz;
+        });
+    }
+
+    public function saveQuizSettings(Request $request, Training $training, LearningActivity $activity)
+    {
+        $this->managerActivity($request, $training, $activity, ['quiz']);
+        $data = $request->validate([
+            'pass_score' => 'sometimes|required|integer|between:0,100',
+            'shuffle_questions' => 'sometimes|required|boolean', 'shuffle_answers' => 'sometimes|required|boolean', 'shuffle_groups' => 'sometimes|required|boolean',
+            'unlimited_attempts' => 'required|boolean',
+            'attempt_limit' => [Rule::requiredIf(!$request->boolean('unlimited_attempts')), 'nullable', 'integer', 'min:1'],
+            'grade_method' => ['required', Rule::in(array_keys(LearningActivity::QUIZ_GRADES))],
+        ]);
+        return $this->updateQuiz($training, $activity, function ($quiz, $hasAttempts) use ($data) {
+            if ($hasAttempts) {
+                foreach (['pass_score', 'shuffle_questions', 'shuffle_answers', 'shuffle_groups'] as $key) {
+                    unset($data[$key]);
+                }
+            }
+            if ($data['unlimited_attempts']) {
+                unset($data['attempt_limit']);
+            }
+            return array_replace($quiz, $data);
+        }, allowAttemptSettings: true);
+    }
+
+    private function updateQuiz(Training $training, LearningActivity $activity, callable $update, bool $allowAttemptSettings = false)
+    {
+        DB::transaction(function () use ($training, $activity, $update, $allowAttemptSettings) {
+            $room = Training::lockForUpdate()->findOrFail($training->id);
+            $quiz = LearningActivity::lockForUpdate()->findOrFail($activity->id);
+            $hasAttempts = $quiz->progress()->exists();
+            if ($hasAttempts && !$allowAttemptSettings) {
+                throw ValidationException::withMessages(['quiz' => 'Kuis terkunci karena sudah ada jawaban peserta.']);
+            }
+            $settings = $update($quiz->quiz ?? [], $hasAttempts);
+            if (count($settings['questions'] ?? []) > TrainingFinalQuiz::MAX_QUESTIONS) {
+                throw ValidationException::withMessages(['quiz' => 'Maksimal 100 soal per kuis.']);
+            }
+            if ($room->learning_published && empty($settings['questions'])) {
+                throw ValidationException::withMessages(['quiz' => 'Kuis yang diterbitkan harus memiliki minimal satu soal.']);
+            }
+            $quiz->update(['quiz' => $settings, 'revision' => $quiz->revision + 1]);
+        });
+        return to_route('learning.quiz.settings', [$training, $activity])->with('success', 'Kuis berhasil diperbarui.');
+    }
+
+    public function quiz(Request $request, Training $training, LearningActivity $activity)
+    {
+        $participant = $this->access($request, $training, $activity, ['quiz']);
+        $quiz = new TrainingFinalQuiz(['pass_score' => 70, ...($activity->quiz ?? []), 'revision' => $activity->revision]);
+        $quiz->id = 'learning-'.$activity->id;
+        $questions = $quiz->questionsForParticipant($quiz->questions ?? [], $participant->id);
+        abort_if(!$questions, 404);
+        $result = $activity->progress()->where('participant_id', $participant->id)->first();
+        $attemptCount = $result ? count($result->quizScores()) : 0;
+        $limit = $activity->quizAttemptLimit();
+        $canRetry = $limit === null || $attemptCount < $limit;
+        $retrying = $result && $canRetry && $request->boolean('ulang');
+        $attempt = $result && !$retrying ? new TrainingFinalQuizAttempt($result->result) : null;
+        $gradeMethod = $activity->quiz['grade_method'] ?? 'highest';
+        return view('learning.quiz', [
+            'training' => $training, 'activity' => $activity, 'quiz' => $quiz, 'questions' => $questions,
+            'attempt' => $attempt, 'finalScore' => $attempt ? (float) $attempt->score : null,
+            'attemptCount' => $attemptCount, 'attemptLimit' => $limit, 'canRetry' => $canRetry,
+            'learningAttemptNumber' => $attemptCount + 1,
+            'grade' => $result?->quizGrade($gradeMethod), 'gradeLabel' => LearningActivity::QUIZ_GRADES[$gradeMethod],
+            'scheduleMessage' => null, 'submitUrl' => route('participant.learning.quiz.submit', [$training, $activity]),
+        ]);
+    }
+
+    public function submitQuiz(Request $request, Training $training, LearningActivity $activity)
+    {
+        $participant = $this->access($request, $training, $activity, ['quiz']);
+        DB::transaction(function () use ($request, $training, $activity, $participant) {
+            $room = Training::lockForUpdate()->findOrFail($training->id);
+            abort_unless($room->learning_published, 403);
+            $locked = LearningActivity::lockForUpdate()->findOrFail($activity->id);
+            $entry = $locked->progress()->firstOrNew(['participant_id' => $participant->id]);
+            $scores = $entry->exists ? $entry->quizScores() : [];
+            $limit = $locked->quizAttemptLimit();
+            $questions = $locked->quiz['questions'] ?? [];
+            abort_if(!$questions, 404);
+            $rules = ['revision' => 'required|integer', 'attempt_number' => 'sometimes|required|integer|min:1', 'answers' => 'required|array|size:'.count($questions)];
+            foreach ($questions as $question) {
+                $rules['answers.'.$question['id']] = 'required|integer|between:0,'.(count($question['options']) - 1);
+            }
+            $data = $request->validate($rules);
+            $attemptNumber = (int) ($data['attempt_number'] ?? 1);
+            if ($attemptNumber <= count($scores)) return;
+            abort_if($limit !== null && count($scores) >= $limit, 403, 'Batas percobaan kuis sudah tercapai.');
+            abort_unless($attemptNumber === count($scores) + 1, 409);
+            if ((int) $data['revision'] !== $locked->revision) {
+                throw ValidationException::withMessages(['revision' => 'Soal telah diperbarui. Muat ulang halaman kuis.']);
+            }
+            $correct = collect($questions)->filter(fn ($question) => (int) $data['answers'][$question['id']] === $question['correct'])->count();
+            $score = round(100 * $correct / count($questions), 2);
+            $entry->fill(['result' => [
+                'score' => $score, 'scores' => [...$scores, $score], 'pass_score' => $locked->quiz['pass_score'] ?? 70,
+                'correct_count' => $correct, 'questions_count' => count($questions), 'answers' => $data['answers'],
+            ]])->save();
+        });
+        return to_route('participant.learning.quiz', [$training, $activity]);
+    }
+
+    private function sections(Training $training)
+    {
+        return $this->activities($training)->where('type', 'section')->with('children')->orderBy('position')->orderBy('id')->get();
+    }
+
+    private function activities(Training $training)
+    {
+        return LearningActivity::where('training_id', $training->id);
+    }
+
+    private function manager(Request $request, Training $training): void
+    {
+        $user = $request->user();
+        abort_unless($user->role === 'superadmin' || ($user->role === 'admin_bidang' && $user->bidang === $training->bidang), 403);
+    }
+
+    private function managerActivity(Request $request, Training $training, LearningActivity $activity, array $types): void
+    {
+        $this->manager($request, $training);
+        $this->belongsToTraining($training, $activity, $types);
+    }
+
+    private function belongsToTraining(Training $training, LearningActivity $activity, ?array $types = null): void
+    {
+        abort_unless((int) $activity->training_id === (int) $training->id && (!$types || in_array($activity->type, $types, true)), 404);
+    }
+
+    private function access(Request $request, Training $training, LearningActivity $activity, array $types): Participant
+    {
+        $this->belongsToTraining($training, $activity, $types);
+        $participant = $this->participant($request, $training);
+        if ($training->learning_sequential) {
+            $activities = $this->sections($training)->flatMap->children;
+            $completed = LearningProgress::where('participant_id', $participant->id)
+                ->whereIn('learning_activity_id', $activities->pluck('id'))->get()->keyBy('learning_activity_id');
+            $blocked = $this->blockedActivities($training, $activities, $completed);
+            abort_if(isset($blocked[$activity->id]), 403, 'Selesaikan aktivitas sebelumnya terlebih dahulu.');
+        }
+        return $participant;
+    }
+
+    private function blockedActivities(Training $training, $activities, $completed): array
+    {
+        if (!$training->learning_sequential) return [];
+
+        $blocked = [];
+        $prerequisite = null;
+        foreach ($activities as $activity) {
+            if ($prerequisite !== null) {
+                $blocked[$activity->id] = $prerequisite;
+            } elseif ($activity->completionMode() !== 'none' && !$activity->isChecked($completed->get($activity->id))) {
+                $prerequisite = $activity->title;
+            }
+        }
+        return $blocked;
+    }
+
+    private function participant(Request $request, Training $training): Participant
+    {
+        $user = $request->user();
+        abort_unless($training->learning_published && $user->role === 'participant', 403);
+        $approved = $training->participants()->where('registration_status', 'approved');
+        $participant = (clone $approved)->where('user_id', $user->id)->first();
+        if (!$participant && filled($user->nip_nik)) {
+            $matches = $approved->whereNull('user_id')->where('nip_nik', $user->nip_nik)->limit(2)->get();
+            $participant = $matches->count() === 1 ? $matches->first() : null;
+        }
+        abort_unless($participant, 403);
+        return $participant;
+    }
+}

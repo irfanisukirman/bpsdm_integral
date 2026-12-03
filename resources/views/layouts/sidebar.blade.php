@@ -77,6 +77,8 @@
             {{-- Menu keuangan ditampilkan pada kategori tersendiri. --}}
         @elseif(Auth::user()->role === 'manajemen_mutu')
             {{-- Menu Manajemen Mutu ditampilkan pada kategori tersendiri. --}}
+        @elseif(Auth::user()->role === 'tim_monitoring')
+            {{-- Dashboard Tim Monitoring ada di bagian Monitoring. --}}
         @elseif(Auth::user()->role === 'kasubag_pppk_pw')
             {{-- Menu monitoring laporan sudah ditampilkan di atas. --}}
         @elseif(Auth::user()->role === 'intern')
@@ -86,6 +88,12 @@
         @elseif(Auth::user()->role === 'pengajar')
             <li class="menu-item {{ request()->routeIs('pengajar.index') || request()->routeIs('pengajar.manage') ? 'active' : '' }}">
                 <a href="{{ route('pengajar.index') }}" class="menu-link"><i class="menu-icon bx bx-home-alt"></i><div class="fw-bold">Dashboard Narasumber</div></a>
+            </li>
+            <li class="menu-item {{ request()->routeIs('pengajar.assessments.*') ? 'active' : '' }}">
+                <a href="{{ route('pengajar.assessments.index') }}" class="menu-link"><i class="menu-icon bx bx-edit"></i><div>Penilaian</div></a>
+            </li>
+            <li class="menu-item {{ request()->routeIs('pengajar.biodata') ? 'active' : '' }}">
+                <a href="{{ route('pengajar.biodata') }}" class="menu-link"><i class="menu-icon bx bx-id-card"></i><div>Biodata Narasumber</div></a>
             </li>
         @elseif(Auth::user()->role === 'mitra')
             <li class="menu-item {{ request()->routeIs('mitra.dashboard') ? 'active' : '' }}"><a href="{{ route('mitra.dashboard') }}" class="menu-link"><i class="menu-icon bx bx-user-plus"></i><div class="fw-bold">Pengajuan Mitra</div></a></li>
@@ -128,7 +136,9 @@
                     <div>Kelola Alumni</div>
                 </a>
             </li>
+        @endif
 
+        @if(in_array(Auth::user()->role, \App\Support\UserRoles::MONITORING, true))
             <li class="menu-header small text-uppercase"><span class="menu-header-text">Monitoring & Tindak Lanjut</span></li>
             <li class="menu-item {{ request()->routeIs('monitoring.dashboard') ? 'active' : '' }}">
                 <a href="{{ route('monitoring.dashboard') }}" class="menu-link">
