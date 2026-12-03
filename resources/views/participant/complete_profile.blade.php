@@ -18,12 +18,6 @@
         </div>
     @endif
 
-    @include('partials.profile.stepper', [
-        'steps' => $steps,
-        'activeStep' => $activeStep,
-        'errorCounts' => $errorCounts,
-    ])
-
     @if($user->must_change_password)
     <div class="card shadow-sm border-0 mb-4">
         <div class="card-body p-4">
@@ -143,16 +137,29 @@
             <p class="alert alert-info">Pilih provinsi, kabupaten/kota, kecamatan, dan kelurahan/desa sesuai tempat Anda tinggal sehari-hari. Data instansi atau unit kerja diisi pada Langkah 2.</p>
 
             <div class="row">
-                <div class="row">
-                    <div class="col-md-6 mb-3">
-                        <label class="form-label">Password baru <span class="required-star">*</span></label>
-                        <input type="password" name="password" class="form-control" minlength="8" autocomplete="new-password" required>
-                        <div class="form-text">Minimal 8 karakter dan jangan gunakan NIP/NIK sebagai password.</div>
-                    </div>
-                    <div class="col-md-6 mb-3">
-                        <label class="form-label">Konfirmasi password <span class="required-star">*</span></label>
-                        <input type="password" name="password_confirmation" class="form-control" minlength="8" autocomplete="new-password" required>
-                    </div>
+                <div class="col-md-6 mb-3">
+                    <label for="provinsi" class="form-label">Provinsi</label>
+                    <select id="provinsi" name="provinsi" class="form-select" required>
+                        <option value="">-- Pilih Provinsi --</option>
+                    </select>
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label for="kabupaten" class="form-label">Kabupaten / Kota</label>
+                    <select id="kabupaten" name="kota" class="form-select" required disabled>
+                        <option value="">Pilih Provinsi Dahulu</option>
+                    </select>
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label for="kecamatan" class="form-label">Kecamatan</label>
+                    <select id="kecamatan" name="kecamatan" class="form-select border-primary" required disabled>
+                        <option value="">Pilih Kabupaten Terlebih Dahulu</option>
+                    </select>
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label for="kelurahan" class="form-label">Kelurahan / Desa</label>
+                    <select id="kelurahan" name="kelurahan" class="form-select border-primary" required disabled>
+                        <option value="">Pilih Kecamatan Terlebih Dahulu</option>
+                    </select>
                 </div>
             </div>
         </div>

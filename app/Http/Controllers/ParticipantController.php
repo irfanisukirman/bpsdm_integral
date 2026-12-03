@@ -5,8 +5,6 @@ namespace App\Http\Controllers;
 use App\Models\Training;
 use App\Models\Participant;
 use App\Models\User;
-use App\Http\Requests\CompleteProfileRequest;
-use App\Services\ProfileDataService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use App\Models\Folder;
@@ -14,6 +12,7 @@ use App\Models\File;
 use App\Models\Attendance;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 use Throwable;
 use App\Support\ProfileInstitution;
@@ -159,7 +158,7 @@ class ParticipantController extends Controller
     /**
      * Simpan Pelengkapan Profil
      */
-    public function storeProfile(CompleteProfileRequest $request, ProfileDataService $profileData)
+    public function storeProfile(Request $request)
     {
         $user = Auth::user();
         abort_unless($user->role === 'participant', 403, 'Form registrasi ini hanya untuk akun pengguna publik.');
@@ -234,7 +233,7 @@ class ParticipantController extends Controller
             'jabatan' => $user->jabatan,
             'instansi' => $user->instansi,
             'provinsi' => $user->provinsi,
-            'kota' => $user->kota,
+            'kabupaten_kota' => $user->kota,
             'kecamatan' => $user->kecamatan,
             'kelurahan' => $user->kelurahan,
             'status_kepegawaian' => $user->status_kepegawaian,

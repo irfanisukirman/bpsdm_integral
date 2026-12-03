@@ -33,7 +33,13 @@ class ProfileIdentityFieldsTest extends TestCase
         $this->actingAs($user)->get(route('participant.profile.complete'))
             ->assertOk()->assertSee('name="birth_place"',false)->assertSee('name="birth_date"',false)
             ->assertSee('name="golongan"',false)->assertSee('name="address"',false)
-            ->assertDontSee('name="user_type"',false)->assertSee('data-go-step="3"',false);
+            ->assertDontSee('name="user_type"',false)->assertSee('data-go-step="3"',false)
+            ->assertSee('id="provinsi" name="provinsi"', false)
+            ->assertSee('id="kabupaten" name="kota"', false)
+            ->assertSee('id="kecamatan" name="kecamatan"', false)
+            ->assertSee('id="kelurahan" name="kelurahan"', false)
+            ->assertDontSee('name="password"', false)
+            ->assertDontSee('id="profileStepper"', false);
 
         $this->post(route('participant.profile.store'),$this->payload())->assertRedirect(route('participant.dashboard'));
 
