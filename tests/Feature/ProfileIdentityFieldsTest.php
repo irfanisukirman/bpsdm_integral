@@ -28,11 +28,22 @@ class ProfileIdentityFieldsTest extends TestCase
 
     public function test_complete_profile_saves_identity_and_address_fields(): void
     {
-        $user=User::factory()->create(['role'=>'participant','nip_nik'=>null]);
+        $user = User::factory()->create([
+            'role' => 'participant',
+            'nip_nik' => null,
+            'address' => 'Alamat lama',
+            'latitude' => -6.9,
+            'longitude' => 107.6,
+        ]);
 
         $this->actingAs($user)->get(route('participant.profile.complete'))
             ->assertOk()->assertSee('name="birth_place"',false)->assertSee('name="birth_date"',false)
-            ->assertSee('name="golongan"',false)->assertSee('name="address"',false)
+            ->assertSee('name="golongan"',false)
+            ->assertSee('<textarea id="profileAddress" name="address" class="form-control"', false)
+            ->assertSee('Alamat lama</textarea>', false)
+            ->assertDontSee('name="latitude"', false)
+            ->assertDontSee('name="longitude"', false)
+            ->assertDontSee('leaflet', false)
             ->assertDontSee('name="user_type"',false)->assertSee('data-go-step="3"',false)
             ->assertSee('id="provinsi" name="provinsi"', false)
             ->assertSee('id="kabupaten" name="kota"', false)
@@ -41,7 +52,16 @@ class ProfileIdentityFieldsTest extends TestCase
             ->assertDontSee('name="password"', false)
             ->assertDontSee('id="profileStepper"', false);
 
-        $this->post(route('participant.profile.store'),$this->payload())->assertRedirect(route('participant.dashboard'));
+        $address = "Jl. Ir. H. Juanda No. 1, Bandung\nRT 01/RW 02";
+        $payload = $this->payload(['address' => $address]);
+        unset($payload['latitude'], $payload['longitude']);
+
+        $this->from(route('participant.profile.complete'))
+            ->post(route('participant.profile.store'), array_replace($payload, ['address' => '']))
+            ->assertRedirect(route('participant.profile.complete'))
+            ->assertSessionHasErrors('address');
+        $this->post(route('participant.profile.store'), $payload)
+            ->assertSessionHasNoErrors()->assertRedirect(route('participant.dashboard'));
 
         $user->refresh();
         $this->assertSame('199001012020011001', $user->nip);
@@ -51,7 +71,9 @@ class ProfileIdentityFieldsTest extends TestCase
         $this->assertSame('Bandung',$user->birth_place);
         $this->assertSame('1990-01-01',$user->birth_date->format('Y-m-d'));
         $this->assertSame('III/a',$user->golongan);
-        $this->assertSame('Jl. Ir. H. Juanda No. 1, Bandung',$user->address);
+        $this->assertSame($address, $user->address);
+        $this->assertSame(-6.9, $user->latitude);
+        $this->assertSame(107.6, $user->longitude);
     }
 
     public function test_profile_saves_manual_institutions_and_clears_unrelated_master_ids(): void
@@ -188,17 +210,31 @@ class ProfileIdentityFieldsTest extends TestCase
 
     public function test_participant_profile_update_saves_both_identifiers_and_keeps_them_required(): void
     {
-        $user = User::factory()->create(['role'=>'participant']);
-        $this->actingAs($user)->put(route('profile.update'), $this->payload(['nik'=>'']))->assertSessionHasErrors('nik');
+        $user = User::factory()->create(['role' => 'participant', 'latitude' => -6.9, 'longitude' => 107.6]);
+        $address = "Jl. Ir. H. Juanda No. 1, Bandung\nRT 01/RW 02";
+        $payload = $this->payload(['address' => $address]);
+        unset($payload['latitude'], $payload['longitude']);
+
+        $this->actingAs($user)->put(route('profile.update'), array_replace($payload, ['nik' => '', 'address' => '']))
+            ->assertSessionHasErrors(['nik', 'address']);
         $this->get(route('profile.edit'))->assertOk()->assertSee('data-profile-mode="edit"', false)
-            ->assertDontSee('id="profileFields" disabled', false);
-        $this->from(route('profile.edit'))->put(route('profile.update'), $this->payload())
+            ->assertDontSee('id="profileFields" disabled', false)
+            ->assertSee('<textarea id="profileAddress" name="address" class="form-control"', false)
+            ->assertDontSee('id="searchAddressButton"', false)
+            ->assertDontSee('id="profileEditLocationMap"', false)
+            ->assertDontSee('name="latitude"', false)
+            ->assertDontSee('name="longitude"', false);
+        $this->from(route('profile.edit'))->put(route('profile.update'), $payload)
             ->assertSessionHasNoErrors()->assertSessionHas('profile_saved')->assertRedirect(route('profile.edit'));
         $this->get(route('profile.edit'))->assertOk()->assertSee('data-profile-mode="view"', false)
             ->assertSee('id="profileSavedModal"', false)->assertSee('Berhasil disimpan');
         $this->assertSame('199001012020011001', $user->fresh()->nip);
         $this->assertSame('3201010101900001', $user->fresh()->nik);
         $this->assertSame($user->fresh()->nip, $user->fresh()->nip_nik);
+        $user->refresh();
+        $this->assertSame($address, $user->address);
+        $this->assertSame(-6.9, $user->latitude);
+        $this->assertSame(107.6, $user->longitude);
     }
 
     public function test_profile_photo_is_replaced_on_save(): void

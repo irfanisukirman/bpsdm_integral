@@ -5,8 +5,18 @@
     const previous = document.getElementById('profilePrevious');
     const next = document.getElementById('profileNext');
     const submit = document.getElementById('btnSubmitForm');
+    const submitIcon = submit.querySelector('[data-submit-icon]');
+    const submitSpinner = submit.querySelector('[data-submit-spinner]');
+    const status = document.getElementById('profileStepStatus');
     const error = document.getElementById('profileStepError');
     let current = 0;
+    function setSubmitting(submitting) {
+        submit.disabled = submitting;
+        submitIcon.hidden = submitting;
+        submitSpinner.hidden = !submitting;
+        status.textContent = submitting ? 'Profil sedang disimpan…' : `Langkah ${current + 1} dari ${steps.length}`;
+    }
+
     function show(index, focus = true) {
         current = index;
         steps.forEach((step, i) => { step.hidden = i !== index; });
@@ -18,9 +28,8 @@
         previous.hidden = index === 0;
         next.hidden = index === steps.length - 1;
         submit.hidden = index !== steps.length - 1;
-        document.getElementById('profileStepStatus').textContent = `Langkah ${index + 1} dari ${steps.length}`;
+        status.textContent = `Langkah ${index + 1} dari ${steps.length}`;
         error.hidden = true;
-        document.dispatchEvent(new CustomEvent('integral:profile-step'));
         if (focus) {
             const title = steps[index].querySelector('.form-section-title');
             title.setAttribute('tabindex', '-1');
@@ -55,6 +64,7 @@
         return true;
     }
     function go(index) {
+        if (submit.disabled) return;
         if (index > current) {
             for (let i = 0; i < index; i++) if (!valid(i)) return;
         }
@@ -64,15 +74,19 @@
     next.addEventListener('click', () => go(current + 1));
     links.forEach(link => link.addEventListener('click', () => go(Number(link.dataset.goStep))));
     form.addEventListener('submit', event => {
+        if (submit.disabled) { event.preventDefault(); return; }
         for (let i = 0; i < steps.length; i++) {
             if (!valid(i)) { event.preventDefault(); return; }
         }
         if (current !== steps.length - 1) { event.preventDefault(); go(current + 1); return; }
-        submit.disabled = true;
-        submit.textContent = 'Menyimpan?';
+        setSubmitting(true);
+    });
+    window.addEventListener('pageshow', event => {
+        if (event.persisted) setSubmitting(false);
     });
     // Server validation returns to the section containing the first invalid field.
     const invalidNames = JSON.parse(form.dataset.errorFields || '[]');
     const invalidStep = steps.findIndex(step => [...step.querySelectorAll('[name]')].some(field => invalidNames.includes(field.name)));
     show(invalidStep >= 0 ? invalidStep : 0, false);
+    setSubmitting(false);
 })();

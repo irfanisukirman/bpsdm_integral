@@ -179,8 +179,6 @@ class ParticipantController extends Controller
             'kelurahan' => 'required',
             'address' => 'required|string|max:1000',
             'employment_status_id' => 'required|exists:employment_statuses,id',
-            'latitude' => 'required|numeric|between:-90,90',
-            'longitude' => 'required|numeric|between:-180,180',
             'password' => [\Illuminate\Validation\Rule::requiredIf(fn () => (bool) $user->must_change_password), 'nullable', 'string', 'min:8', 'confirmed'],
         ]);
 
@@ -212,9 +210,7 @@ class ParticipantController extends Controller
             'kota' => $request->kota, // <--- Simpan ke kolom 'kota'
             'kecamatan' => $request->kecamatan,
             'kelurahan' => $request->kelurahan,
-            'address' => $request->address,
-            'latitude' => $request->latitude,
-            'longitude' => $request->longitude,
+            'address' => $validated['address'],
             'must_complete_profile' => false,
             'must_change_password' => false,
             ...($request->filled('password') ? ['password' => Hash::make($request->password)] : []),

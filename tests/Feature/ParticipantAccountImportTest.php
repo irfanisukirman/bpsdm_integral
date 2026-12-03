@@ -87,7 +87,7 @@ class ParticipantAccountImportTest extends TestCase
             'gender' => 'Laki-Laki', 'birth_place' => 'Bandung', 'birth_date' => '1990-01-01',
             'jabatan' => 'Analis', 'instansi' => 'BPSDM', 'status_kepegawaian' => 'PNS',
             'provinsi' => 'JAWA BARAT', 'kota' => 'KOTA BANDUNG', 'kecamatan' => 'COBLONG',
-            'kelurahan' => 'DAGO', 'address' => 'Jalan Contoh', 'latitude' => -6.9, 'longitude' => 107.6,
+            'kelurahan' => 'DAGO', 'address' => 'Jalan Contoh',
         ];
         $this->from(route('participant.profile.complete'))->post(route('participant.profile.store'), $payload)
             ->assertRedirect(route('participant.profile.complete'))->assertSessionHasErrors('password');
@@ -98,6 +98,9 @@ class ParticipantAccountImportTest extends TestCase
         $this->assertFalse($user->must_complete_profile);
         $this->assertFalse($user->must_change_password);
         $this->assertTrue(Hash::check('PasswordBaru123!', $user->password));
+        $this->assertSame('Jalan Contoh', $user->address);
+        $this->assertNull($user->latitude);
+        $this->assertNull($user->longitude);
         $this->assertDatabaseHas('participants', [
             'id' => $participant->id,
             'user_id' => $user->id,

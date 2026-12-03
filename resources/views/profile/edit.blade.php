@@ -238,29 +238,7 @@
                         </div>
 
                         <div class="mt-3">
-                            <div class="mb-3">
-                                <label class="form-label fw-bold">Alamat Lengkap</label>
-                                <div class="input-group">
-                                    <span class="input-group-text"><i class="bx bx-search-alt"></i></span>
-                                    <input type="text" name="address" id="addressSearch" class="form-control" value="{{old('address',$user->address)}}" placeholder="Contoh: Jl. Nihmat, Bandung" autocomplete="street-address" required>
-                                    <button type="button" id="searchAddressButton" class="btn btn-primary" data-profile-edit-only><i class="bx bx-search me-1"></i>Cari Alamat</button>
-                                </div>
-                                <div class="form-text" data-profile-edit-only>Tekan Cari Alamat, lalu pilih hasil yang sesuai. Peta dan koordinat akan diarahkan otomatis.</div>
-                                <div id="addressSearchResults" class="list-group mt-2 shadow-sm d-none" style="max-height:260px;overflow-y:auto"></div>
-                            </div>
-                            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
-                                <div>
-                                    <label class="form-label fw-bold mb-0">Titik Lokasi Desa/Kelurahan</label>
-                                    <div class="form-text" data-profile-edit-only>Klik titik domisili pada peta agar sebaran alumni tampil lebih akurat.</div>
-                                </div>
-                                <button type="button" id="useCurrentLocation" class="btn btn-sm btn-outline-primary" data-profile-edit-only>
-                                    <i class="bx bx-current-location me-1"></i>Gunakan Lokasi Saya
-                                </button>
-                            </div>
-                            <div id="profileEditLocationMap" class="rounded border" style="height: 360px;"></div>
-                            <input type="hidden" name="latitude" id="latitude" value="{{ old('latitude', $user->latitude) }}">
-                            <input type="hidden" name="longitude" id="longitude" value="{{ old('longitude', $user->longitude) }}">
-                            <div id="coordinateStatus" class="small mt-2 text-muted">Belum ada titik lokasi tersimpan.</div>
+                            @include('profile.partials.address-field')
                         </div>
 
                         <div class="mt-4 pt-3 border-top" data-profile-edit-only>
@@ -335,7 +313,6 @@
 </div>
 
 @push('css')
-<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
 <style>
     #editProfileButton[hidden], [data-profile-mode="view"] :is([data-profile-edit-only], .form-text) { display: none !important; }
     [data-profile-mode="view"] fieldset :is(.form-control, .form-select):disabled {
@@ -367,7 +344,6 @@
             editButton.hidden = true;
             badge.textContent = 'Mode edit';
             badge.classList.replace('bg-label-secondary', 'bg-label-success');
-            profileFields.dispatchEvent(new Event('profile-edit-enabled'));
             profileFields.querySelector('[name="name"]').focus();
         });
         for (const fields of [profileFields, passwordFields]) {
@@ -379,74 +355,12 @@
         if (saved) bootstrap.Modal.getOrCreateInstance(saved).show();
     })();
 </script>
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script>
     const baseUrl = "https://www.emsifa.com/api-wilayah-indonesia/api/";
     const userProv = @json(old('provinsi', $user->provinsi));
     const userKota = @json(old('kota', $user->kota));
     const userKec = @json(old('kecamatan', $user->kecamatan));
     const userKel = @json(old('kelurahan', $user->kelurahan));
-
-    const profileFields = document.getElementById('profileFields');
-    const latitudeInput = document.getElementById('latitude');
-    const longitudeInput = document.getElementById('longitude');
-    const coordinateStatus = document.getElementById('coordinateStatus');
-    const initialLat = Number.parseFloat(latitudeInput.value);
-    const initialLng = Number.parseFloat(longitudeInput.value);
-    const hasInitialPoint = Number.isFinite(initialLat) && Number.isFinite(initialLng);
-    const locationMap = typeof L === 'undefined' ? null
-        : L.map('profileEditLocationMap').setView(hasInitialPoint ? [initialLat, initialLng] : [-2.5, 118], hasInitialPoint ? 15 : 5);
-    let locationMarker = null;
-
-    if (locationMap) {
-        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-            maxZoom: 19,
-            attribution: '&copy; OpenStreetMap contributors'
-        }).addTo(locationMap);
-    }
-
-    function setLocationPoint(lat, lng, zoom = true, initial = false) {
-        if (profileFields.disabled && !initial) return;
-        const point = [Number(lat), Number(lng)];
-        latitudeInput.value = point[0].toFixed(7);
-        longitudeInput.value = point[1].toFixed(7);
-        if (locationMap) {
-            if (locationMarker) {
-                locationMarker.setLatLng(point);
-            } else {
-                locationMarker = L.marker(point, { draggable: !profileFields.disabled }).addTo(locationMap);
-                locationMarker.on('dragend', event => {
-                    const position = event.target.getLatLng();
-                    setLocationPoint(position.lat, position.lng, false);
-                });
-            }
-            if (zoom) locationMap.setView(point, 16);
-        }
-        coordinateStatus.className = 'small mt-2 text-success';
-        coordinateStatus.innerHTML = '<i class="bx bx-check-circle me-1"></i>Titik tersimpan: ' + latitudeInput.value + ', ' + longitudeInput.value;
-    }
-
-    locationMap?.on('click', event => setLocationPoint(event.latlng.lat, event.latlng.lng, false));
-    profileFields.addEventListener('profile-edit-enabled', () => locationMarker?.dragging?.enable());
-    if (hasInitialPoint) setLocationPoint(initialLat, initialLng, false, true);
-
-@include('profile.partials.address-search-script')
-
-    document.getElementById('useCurrentLocation').addEventListener('click', function() {
-        if (!navigator.geolocation) return alert('Browser tidak mendukung deteksi lokasi.');
-        this.disabled = true;
-        navigator.geolocation.getCurrentPosition(
-            position => {
-                setLocationPoint(position.coords.latitude, position.coords.longitude);
-                this.disabled = false;
-            },
-            () => {
-                alert('Lokasi tidak dapat dibaca. Izinkan akses lokasi atau klik titik pada peta.');
-                this.disabled = false;
-            },
-            { enableHighAccuracy: true, timeout: 10000 }
-        );
-    });
 
     $(document).ready(function() {
         // --- 1. Load Provinsi Awal ---
