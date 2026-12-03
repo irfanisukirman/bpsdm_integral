@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\MonitoringResult;
 use App\Models\Training;
+use App\Support\UserRoles;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
@@ -14,12 +15,12 @@ class FollowUpController extends Controller
     {
         $user = Auth::user();
         
-        abort_unless(in_array($user->role, ['superadmin', 'admin_bidang'], true), 403);
+        abort_unless(in_array($user->role, UserRoles::MONITORING, true), 403);
         $query = MonitoringResult::followUpsVisibleTo($user)
             ->with(['training', 'question', 'stage', 'submitter', 'verifier']);
 
         $trainings = Training::query()
-            ->when($user->role !== 'superadmin', fn ($trainings) => $trainings->where(
+            ->when($user->role === 'admin_bidang', fn ($trainings) => $trainings->where(
                 fn ($scope) => $scope->where('bidang', $user->bidang)
                     ->orWhereIn('id', (clone $query)->select('training_id'))
             ))
@@ -107,12 +108,7 @@ class FollowUpController extends Controller
         ]);
         $result = MonitoringResult::with('training')->findOrFail($id);
         $user = Auth::user();
-        $canVerify = $user->role === 'superadmin' || (
-            $user->role === 'admin_bidang' &&
-            $result->training?->bidang === $user->bidang &&
-            $result->follow_up_target !== $user->bidang
-        );
-        abort_unless($canVerify, 403);
+        abort_unless($result->canVerify($user), 403);
         abort_unless($result->workflow_status === 'submitted', 422, 'Tindak lanjut belum diajukan.');
 
         $approved = $data['decision'] === 'approve';

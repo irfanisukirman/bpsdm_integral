@@ -285,9 +285,17 @@ class EvaluationProgramTest extends TestCase
     public function test_word_export_labels_profile_comparisons_without_arrow_placeholders(): void
     {
         $training = $this->training('PKP');
+        $training->update(['nama_pelatihan' => 'Pelatihan <Dasar> & Lanjutan']);
         \App\Models\Participant::create(['training_id' => $training->id, 'name' => 'Alumni Uji', 'nip_nik' => '123456', 'jabatan' => 'Analis', 'registration_status' => 'approved']);
+        $question = 'Bagaimana <strong>perubahan</strong> & dampak pelatihan?';
+        Question::create([
+            'bidang' => 'Semua Bidang', 'training_type' => 'Semua Bidang', 'program_evaluasi' => 'PKP',
+            'category' => 'l34_mandiri', 'sub_category' => 'Dampak Pelatihan', 'metode' => 'semua',
+            'type' => 'slider', 'question_text' => $question,
+        ]);
         $response = $this->actingAs(User::factory()->create(['role' => 'superadmin']))->get(route('evall34.export_word', $training));
-        $response->assertOk()->assertDownload();
+        $response->assertOk()->assertDownload()
+            ->assertHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
         $path = tempnam(sys_get_temp_dir(), 'l34-word-test-');
         try {
             file_put_contents($path, $response->streamedContent());
@@ -297,7 +305,12 @@ class EvaluationProgramTest extends TestCase
             $zip->close();
             $document = new \DOMDocument;
             $this->assertTrue($document->loadXML($xml));
+            $xpath = new \DOMXPath($document);
+            $xpath->registerNamespace('w', 'http://schemas.openxmlformats.org/wordprocessingml/2006/main');
+            $this->assertSame(0, $xpath->query('//w:t/*')->length);
             $text = $document->textContent;
+            $this->assertStringContainsString($training->nama_pelatihan, $text);
+            $this->assertStringContainsString($question, $text);
             $this->assertStringContainsString('Saat pelatihan: Analis; Saat evaluasi: Belum tersedia', $text);
             $this->assertStringContainsString('Pendidikan: Saat pelatihan: Belum tersedia', $text);
             $this->assertStringNotContainsString('->', $text);

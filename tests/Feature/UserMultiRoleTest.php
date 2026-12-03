@@ -22,6 +22,35 @@ class UserMultiRoleTest extends TestCase
         return User::factory()->create(['role' => 'participant', 'user_type' => 'peserta', 'user_type_status' => 'approved']);
     }
 
+    public function test_monitoring_team_can_switch_to_monitoring_without_superadmin_access(): void
+    {
+        $admin = User::factory()->create(['role' => 'superadmin']);
+        $member = $this->participant();
+        $training = Training::create([
+            'nama_pelatihan' => 'Pelatihan untuk Tim Monitoring', 'bidang' => Bidang::names()[0],
+            'model' => 'standar', 'metode' => 'klasikal', 'lokasi' => 'BPSDM', 'angkatan' => 'I',
+            'jumlah_peserta' => 10, 'jp' => 10, 'tgl_mulai' => '2026-12-01', 'tgl_selesai' => '2026-12-02',
+            'created_by' => $admin->id,
+        ]);
+        $this->actingAs($admin)->get(route('users.index'))->assertOk()->assertSee('Tim Monitoring');
+        $this->put(route('users.roles.update', $member), ['roles' => ['participant', 'tim_monitoring']])
+            ->assertRedirect()->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('user_role_assignments', ['user_id' => $member->id, 'role' => 'tim_monitoring']);
+        $this->actingAs($member)->get(route('monitoring.dashboard'))->assertForbidden();
+        $this->post(route('roles.switch'), ['role' => 'tim_monitoring'])->assertRedirect(route('monitoring.dashboard'));
+        $this->get(route('monitoring.dashboard'))->assertOk()
+            ->assertSee('Dashboard Monitoring')->assertSee('Instrumen Monitoring')
+            ->assertSee('Tindak Lanjut Monitoring')->assertSee('Download Laporan Monitoring');
+        $this->get(route('monitoring.index'))->assertOk()->assertSee($training->nama_pelatihan);
+        $this->get(route('followup.index'))->assertOk();
+        $this->get(route('monitoring.downloads'))->assertOk()->assertSee($training->nama_pelatihan);
+        $this->get(route('monitoring.fill', $training))->assertOk();
+        $this->get(route('monitoring.download-options', $training))->assertOk();
+        $this->get(route('users.index'))->assertForbidden();
+        $this->get(route('questions.index'))->assertForbidden();
+        $this->assertSame('participant', $member->fresh()->role);
+    }
+
     public function test_superadmin_assigns_multiple_roles_with_independent_scopes_without_changing_identity(): void
     {
         $admin = User::factory()->create(['role' => 'superadmin']);

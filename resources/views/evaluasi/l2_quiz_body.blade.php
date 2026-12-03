@@ -2,9 +2,11 @@
         <div class="alert alert-info" role="status">{{ $scheduleMessage }}</div>
     @elseif($attempt)
         <div class="card card-body p-4">
-            @unless($quiz->isPretest())
+            @if(isset($learningAttemptNumber))
+                <p class="mb-0 text-muted">Hasil percobaan terakhir</p>
+            @elseif(!$quiz->isPretest())
                 <div><span class="badge bg-label-{{ $attempt->passes($finalScore) ? 'success' : 'warning' }}">{{ $attempt->passes($finalScore) ? 'Lulus' : 'Belum Lulus' }}</span></div>
-            @endunless
+            @endif
             <h2 class="my-2">{{ number_format($finalScore, 2, ',', '.') }} <small class="text-muted">/ 100</small></h2>
             <p class="mb-0">@unless($quiz->isPretest()) Standar kelulusan {{ $attempt->pass_score }}/100. @endunless {{ $attempt->correct_count }} dari {{ $attempt->questions_count }} jawaban benar.</p>
             @if($finalScore !== (float) $attempt->score)
@@ -15,11 +17,14 @@
         @push('styles')
             <link rel="stylesheet" href="{{ asset('assets/css/final-quiz.css') }}?v=2">
         @endpush
-        <p class="text-muted">@unless($quiz->isPretest()) Standar kelulusan {{ $quiz->pass_score }}/100. @endunless Jawaban hanya bisa dikirim sekali.</p>
+        <p class="text-muted">@unless($quiz->isPretest()) Standar kelulusan {{ $quiz->pass_score }}/100. @endunless {{ isset($learningAttemptNumber) ? 'Percobaan ke-'.$learningAttemptNumber.'.' : 'Jawaban hanya bisa dikirim sekali.' }}</p>
         @if($errors->any())<div class="alert alert-danger" role="alert">{{ $errors->first() }}</div>@endif
         <form method="POST" action="{{ $submitUrl }}" data-final-quiz>
             @csrf
             <input type="hidden" name="revision" value="{{ $quiz->revision }}">
+            @isset($learningAttemptNumber)
+                <input type="hidden" name="attempt_number" value="{{ $learningAttemptNumber }}">
+            @endisset
             @if($publicAccess['confirmed'] ?? false)
                 <input type="hidden" name="quiz_access" value="{{ $publicAccess['nonce'] }}">
             @endif

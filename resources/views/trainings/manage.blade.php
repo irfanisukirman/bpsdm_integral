@@ -10,18 +10,19 @@
     $evaluationDone = max($dashboard['l1Respondents'], $dashboard['l2Respondents']);
     $sections = [
         'preparation' => [
-            'label' => 'Persiapan', 'icon' => 'bx-list-check', 'description' => 'Siapkan peserta, jadwal, akses, dan administrasi.',
+            'label' => 'Persiapan', 'icon' => 'bx-list-check', 'description' => 'Siapkan peserta, jadwal, dan administrasi. Tautan Zoom peserta mengikuti jadwal pelatihan.',
             'items' => [
                 ['title' => 'Daftar Peserta', 'description' => $dashboard['approved'].' disetujui · '.$dashboard['pending'].' menunggu', 'icon' => 'bx-group', 'tone' => 'primary', 'url' => route('trainings.participants', $training), 'status' => $dashboard['pending'] ? $dashboard['pending'].' menunggu' : 'Siap', 'status_tone' => $dashboard['pending'] ? 'warning' : 'success'],
                 ['title' => 'Jadwal & Pengajar', 'description' => $dashboard['learningSchedules']->count().' sesi pembelajaran', 'icon' => 'bx-calendar', 'tone' => 'info', 'url' => route('trainings.schedules', $training), 'status' => $dashboard['missingTeachers'] ? $dashboard['missingTeachers'].' belum lengkap' : 'Siap', 'status_tone' => $dashboard['missingTeachers'] ? 'danger' : 'success'],
                 ['title' => 'Kelengkapan Penyelenggara', 'description' => $dashboard['organizerDocuments']->count().' dokumen tersimpan', 'icon' => 'bx-folder-open', 'tone' => 'warning', 'url' => '#organizerDocuments', 'status' => $dashboard['organizerDocuments']->isEmpty() ? 'Belum ada' : 'Tersedia', 'status_tone' => $dashboard['organizerDocuments']->isEmpty() ? 'warning' : 'success'],
-                ['title' => 'Akses LMS / Zoom', 'description' => $training->link_lms ? 'Tautan sudah tersedia' : 'Tautan belum ditentukan', 'icon' => 'bx-link-alt', 'tone' => 'secondary', 'url' => '#', 'modal' => '#modalLms'.$training->id, 'status' => $training->link_lms ? 'Aktif' : 'Belum diatur', 'status_tone' => $training->link_lms ? 'success' : 'warning'],
                 ['title' => 'Desain ID Card', 'description' => 'Logo, warna, latar, dan kartu peserta 9,2 × 12,4 cm', 'icon' => 'bx-id-card', 'tone' => 'primary', 'url' => route('training-id-cards.settings', $training), 'status' => $training->identityCardSetting?->enabled ? 'Aktif' : 'Atur desain', 'status_tone' => $training->identityCardSetting?->enabled ? 'success' : 'warning'],
             ],
         ],
         'execution' => [
             'label' => 'Pelaksanaan', 'icon' => 'bx-play-circle', 'description' => 'Pantau kegiatan, kehadiran, dan komunikasi.',
             'items' => [
+                ['title' => 'Kelola Ruang Belajar', 'description' => 'Susun materi, aktivitas, dan kuis untuk peserta.', 'icon' => 'bx-book-open', 'tone' => 'primary', 'url' => route('learning.manage', $training), 'status' => $training->learning_published ? 'Terbit' : 'Draf', 'status_tone' => $training->learning_published ? 'success' : 'secondary'],
+                ['title' => 'Daftar Pengajar / Narasumber', 'description' => 'Lihat biodata dan unduh kelengkapan pengajar.', 'icon' => 'bx-user-voice', 'tone' => 'primary', 'url' => route('trainings.speakers.index', $training), 'status' => 'Buka daftar', 'status_tone' => 'primary'],
                 ['title' => 'Kehadiran / Absensi', 'description' => 'Keterisian '.$dashboard['attendanceFilled'].'% · hadir '.$dashboard['attendanceRate'].'%', 'icon' => 'bx-user-check', 'tone' => 'success', 'url' => route('attendance.index', $training), 'status' => $dashboard['attendanceFilled'].'%', 'status_tone' => $dashboard['attendanceFilled'] >= 90 ? 'success' : 'info'],
                 ['title' => 'Forum Pelatihan', 'description' => 'Komunikasi peserta dan pengelola', 'icon' => 'bx-conversation', 'tone' => 'primary', 'url' => route('training.forum.index', $training), 'status' => $forumUnread ? $forumUnread.' baru' : 'Terbaca', 'status_tone' => $forumUnread ? 'danger' : 'success'],
                 ['title' => 'Catatan Pelaksanaan', 'description' => 'Catatan pengamatan kelas selama kegiatan', 'icon' => 'bx-note', 'tone' => 'secondary', 'url' => route('trainings.execution-notes.index', $training), 'status' => $training->execution_notes_count.' catatan', 'status_tone' => $training->execution_notes_count ? 'info' : 'secondary'],
@@ -134,7 +135,6 @@
 
 <div class="modal fade" id="modalOrganizerDocument" tabindex="-1"><div class="modal-dialog modal-dialog-centered"><form action="{{ route('trainings.organizer-documents.store',$training) }}" method="POST" enctype="multipart/form-data" class="modal-content">@csrf<div class="modal-header"><div><h5 class="modal-title fw-bold">Tambah Dokumen Penyelenggara</h5><small class="text-muted">Dokumen otomatis masuk ke folder kelengkapan.</small></div><button class="btn-close" data-bs-dismiss="modal"></button></div><div class="modal-body p-4"><div class="mb-3"><label class="form-label fw-semibold">Nama dokumen <span class="text-danger">*</span></label><input name="document_name" value="{{ old('document_name') }}" class="form-control @error('document_name') is-invalid @enderror" placeholder="Contoh: Surat Undangan Peserta" required>@error('document_name')<div class="invalid-feedback">{{ $message }}</div>@enderror</div><div><label class="form-label fw-semibold">File dokumen <span class="text-danger">*</span></label><input type="file" name="document_file" class="form-control @error('document_file') is-invalid @enderror" accept=".pdf,.doc,.docx,.xls,.xlsx,.jpg,.jpeg,.png" required>@error('document_file')<div class="invalid-feedback">{{ $message }}</div>@enderror<div class="form-text">PDF, Word, Excel, JPG, atau PNG · maksimal 20 MB.</div></div></div><div class="modal-footer"><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Batal</button><button class="btn btn-warning"><i class="bx bx-upload me-1"></i>Upload Dokumen</button></div></form></div></div>
 
-<div class="modal fade" id="modalLms{{ $training->id }}" tabindex="-1" aria-labelledby="modalLmsTitle"><div class="modal-dialog modal-dialog-centered"><form action="{{ route('trainings.set_lms',$training) }}" method="POST" class="modal-content">@csrf @method('PUT')<div class="modal-header"><div><h5 class="modal-title fw-bold" id="modalLmsTitle">Akses LMS / Pertemuan</h5><small class="text-muted">Tautan akan ditampilkan kepada peserta.</small></div><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button></div><div class="modal-body p-4"><label class="form-label fw-semibold" for="trainingLmsLink">Tautan URL</label><input type="url" id="trainingLmsLink" name="link_lms" class="form-control @error('link_lms') is-invalid @enderror" placeholder="https://..." value="{{ old('link_lms', $training->link_lms) }}" required>@error('link_lms')<div class="invalid-feedback">{{ $message }}</div>@enderror<div class="form-text">Gunakan alamat lengkap yang diawali http:// atau https://.</div></div><div class="modal-footer"><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Batal</button><button class="btn btn-primary">Simpan Tautan</button></div></form></div></div>
 
 @push('js')
 <script>
@@ -148,10 +148,6 @@ document.addEventListener('DOMContentLoaded', () => {
 @if(isset($errors) && ($errors->has('document_name') || $errors->has('document_file')))
 document.addEventListener('DOMContentLoaded', () => new bootstrap.Modal(document.getElementById('modalOrganizerDocument')).show());
 @endif
-
-@error('link_lms')
-document.addEventListener('DOMContentLoaded', () => bootstrap.Modal.getOrCreateInstance(document.getElementById('modalLms{{ $training->id }}')).show());
-@enderror
 
 (() => {
     const storageKey = 'training-manage:' + window.location.pathname;

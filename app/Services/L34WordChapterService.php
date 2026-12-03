@@ -99,40 +99,33 @@ class L34WordChapterService
     }
 
 
-    /**
-     * Menjaga seluruh bagian XML DOCX tetap valid ketika complex block berisi
-     * karakter ampersand dari pertanyaan, profil, atau jawaban responden.
-     */
-    public function repairDocxXml(string $path): void
+    public function validateDocxXml(string $path): void
     {
         $zip = new \ZipArchive();
         if ($zip->open($path) !== true) {
             throw new \RuntimeException('File laporan DOCX tidak dapat diperiksa.');
         }
 
-        for ($index = 0; $index < $zip->numFiles; $index++) {
-            $name = $zip->getNameIndex($index);
-            if (! preg_match('/\.(?:xml|rels)$/i', $name)) {
-                continue;
+        try {
+            for ($index = 0; $index < $zip->numFiles; $index++) {
+                $name = $zip->getNameIndex($index);
+                if (! preg_match('/\.(?:xml|rels)$/i', $name)) {
+                    continue;
+                }
+                $xml = $zip->getFromIndex($index);
+                $document = new \DOMDocument();
+                if (!$xml || !@$document->loadXML($xml, LIBXML_NONET)) {
+                    throw new \RuntimeException('Bagian XML laporan DOCX tidak valid: '.$name);
+                }
+                $xpath = new \DOMXPath($document);
+                $xpath->registerNamespace('w', 'http://schemas.openxmlformats.org/wordprocessingml/2006/main');
+                if ($xpath->query('//w:t/*')->length > 0) {
+                    throw new \RuntimeException('Teks laporan DOCX mengandung elemen yang tidak valid: '.$name);
+                }
             }
-
-            $xml = $zip->getFromIndex($index);
-            if ($xml === false) {
-                continue;
-            }
-
-            $repaired = preg_replace(
-                '/&(?!amp;|lt;|gt;|quot;|apos;|#[0-9]+;|#x[0-9A-Fa-f]+;)/u',
-                '&amp;',
-                $xml
-            );
-
-            if ($repaired !== null && $repaired !== $xml) {
-                $zip->addFromString($name, $repaired);
-            }
+        } finally {
+            $zip->close();
         }
-
-        $zip->close();
     }
     private function comparison(?string $before, ?string $after): string
     {

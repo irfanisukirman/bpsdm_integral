@@ -8,13 +8,175 @@ use App\Models\Pengajar;
 use App\Models\PengajarScheduleDocument;
 use App\Models\Schedule;
 use App\Models\Training;
+use App\Models\User;
+use Illuminate\Support\Collection;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use PhpOffice\PhpWord\PhpWord;
+use PhpOffice\PhpWord\Settings as WordSettings;
+use PhpOffice\PhpWord\Writer\Word2007;
 
 class PengajarController extends Controller
 {
+    public function trainingSpeakers(Training $training)
+    {
+        $this->authorizeTrainingManager($training);
+        $schedules = $training->schedules()->with(['pengajar.pengajar', 'pengajarDocuments'])
+            ->orderBy('date')->orderBy('start_time')->get();
+        $speakers = $schedules->filter(fn (Schedule $schedule) => $schedule->pengajar !== null)
+            ->groupBy('pengajar_id')->map(function (Collection $sessions) {
+                $teacher = $sessions->first()->pengajar;
+
+                return [
+                    'teacher' => $teacher,
+                    'biodata' => $this->speakerBiodata($teacher),
+                    'files' => $this->speakerFiles($teacher, $sessions),
+                ];
+            })->sortBy(fn (array $speaker) => $speaker['teacher']->name, SORT_NATURAL | SORT_FLAG_CASE);
+        $manualSpeakers = $schedules->filter(fn (Schedule $schedule) => !$schedule->pengajar && filled($schedule->pic))
+            ->groupBy('pic')->sortKeys(SORT_NATURAL | SORT_FLAG_CASE);
+
+        return view('trainings.speakers', compact('training', 'speakers', 'manualSpeakers'));
+    }
+
+    public function downloadTrainingSpeaker(Training $training, User $teacher)
+    {
+        $this->authorizeTrainingManager($training);
+        $disk = Storage::disk('public');
+        $files = $this->assignedSpeakerFiles($training, $teacher);
+        $temporaryFile = tempnam(sys_get_temp_dir(), 'narasumber-');
+        abort_if($temporaryFile === false, 500);
+        $zip = new \ZipArchive;
+        try {
+            abort_unless($zip->open($temporaryFile, \ZipArchive::OVERWRITE) === true, 500);
+            try {
+                abort_unless($zip->addFromString('Biodata Narasumber.docx', $this->speakerBiodataWord($training, $teacher)), 500);
+                foreach ($files as $file) {
+                    if ($file['available']) {
+                        $name = Str::slug($file['label']).'.'.pathinfo($file['path'], PATHINFO_EXTENSION);
+                        abort_unless($zip->addFile($disk->path($file['path']), $file['directory'].'/'.$name), 500);
+                    }
+                }
+            } finally {
+                $closed = $zip->close();
+            }
+            abort_unless($closed, 500);
+        } catch (\Throwable $exception) {
+            unlink($temporaryFile);
+            throw $exception;
+        }
+
+        return response()->download($temporaryFile, 'kelengkapan-'.Str::slug($teacher->name).'-'.$teacher->id.'.zip')
+            ->deleteFileAfterSend();
+    }
+
+    public function downloadTrainingSpeakerFile(Training $training, User $teacher, string $fileKey)
+    {
+        $this->authorizeTrainingManager($training);
+        $file = $this->assignedSpeakerFiles($training, $teacher)[$fileKey] ?? null;
+        abort_unless($file && $file['available'], 404);
+
+        $filename = Str::slug($file['label']).'.'.pathinfo($file['path'], PATHINFO_EXTENSION);
+
+        return Storage::disk('public')->download($file['path'], $filename);
+    }
+
+    private function assignedSpeakerFiles(Training $training, User $teacher): array
+    {
+        $sessions = $training->schedules()->where('pengajar_id', $teacher->id)->with('pengajarDocuments')
+            ->orderBy('date')->orderBy('start_time')->get();
+        abort_if($sessions->isEmpty(), 404);
+
+        return $this->speakerFiles($teacher, $sessions);
+    }
+
+    private function authorizeTrainingManager(Training $training): void
+    {
+        $user = Auth::user();
+        abort_unless($user->role === 'superadmin'
+            || ($user->role === 'admin_bidang' && $user->bidang === $training->bidang), 403);
+    }
+
+    private function speakerBiodata(User $teacher): array
+    {
+        return [
+            'Nama' => $teacher->name,
+            'NIP/NIK' => $teacher->nip ?: ($teacher->nip_nik ?: ($teacher->nik ?: '—')),
+            'Jabatan' => $teacher->jabatan ?: '—',
+            'Pangkat/Golongan' => $teacher->pengajar?->pangkat_golongan ?: ($teacher->golongan ?: '—'),
+            'Instansi' => $teacher->pengajar?->instansi ?: ($teacher->instansi ?: '—'),
+            'Nomor NPWP' => $teacher->pengajar?->npwp ?: '—',
+            'Nomor Rekening' => $teacher->pengajar?->nomor_rekening ?: '—',
+            'Nama Bank' => $teacher->pengajar?->nama_bank ?: '—',
+            'Rekening Atas Nama' => $teacher->pengajar?->nama_rekening ?: '—',
+            'Pengalaman Mengajar' => $teacher->pengajar?->pengalaman_mengajar ?: '—',
+            'Riwayat Sertifikasi' => $teacher->pengajar?->riwayat_sertifikasi ?: '—',
+        ];
+    }
+
+    private function speakerBiodataWord(Training $training, User $teacher): string
+    {
+        $temporaryFile = tempnam(sys_get_temp_dir(), 'biodata-');
+        abort_if($temporaryFile === false, 500);
+        $previousEscaping = WordSettings::isOutputEscapingEnabled();
+        WordSettings::setOutputEscapingEnabled(true);
+
+        try {
+            $word = new PhpWord;
+            $section = $word->addSection();
+            $section->addText('Biodata Narasumber', ['bold' => true, 'size' => 16]);
+            $section->addText($training->nama_pelatihan);
+            foreach ($this->speakerBiodata($teacher) as $label => $value) {
+                $section->addText($label, ['bold' => true], ['spaceBefore' => 120, 'spaceAfter' => 0]);
+                $text = $section->addTextRun();
+                foreach (preg_split('/\R/u', (string) $value) ?: [(string) $value] as $index => $line) {
+                    if ($index > 0) {
+                        $text->addTextBreak();
+                    }
+                    $text->addText($line);
+                }
+            }
+
+            (new Word2007($word))->save($temporaryFile);
+            $content = file_get_contents($temporaryFile);
+            abort_unless($content !== false && $content !== '', 500);
+
+            return $content;
+        } finally {
+            WordSettings::setOutputEscapingEnabled($previousEscaping);
+            unlink($temporaryFile);
+        }
+    }
+
+    private function speakerFiles(User $teacher, Collection $sessions): array
+    {
+        $disk = Storage::disk('public');
+        $files = [];
+        $addFiles = function ($record, string $directory, string $section, array $fields) use (&$files, $disk) {
+            foreach ($fields as $column => $label) {
+                $path = $record?->{$column};
+                $key = hash('sha256', $directory.'/'.$column);
+                $files[$key] = ['label' => $label, 'section' => $section, 'directory' => $directory,
+                    'path' => $path, 'available' => filled($path) && $disk->exists($path)];
+            }
+        };
+        $addFiles($teacher->pengajar, 'Dokumen Narasumber', 'Dokumen Narasumber', [
+            'cv_path' => 'CV', 'sertifikat_path' => 'Sertifikat ToT', 'surat_tugas_path' => 'Surat Tugas',
+        ]);
+        foreach ($sessions as $session) {
+            $document = $session->pengajarDocuments;
+            $addFiles((int) $document?->user_id === (int) $teacher->id ? $document : null,
+                'Sesi-'.$session->id, $session->activity.' · '.$session->date, [
+                    'bahan_ajar_path' => 'Bahan Ajar', 'rbpmp_rp_path' => 'RBPMP/RP', 'bukti_mengajar_path' => 'Bukti Mengajar',
+                ]);
+        }
+
+        return $files;
+    }
+
     public function index()
     {
         $user = Auth::user();
@@ -23,6 +185,52 @@ class PengajarController extends Controller
             ->with(['schedules' => fn ($query) => $query->where('pengajar_id', $user->id)->orderBy('date')->orderBy('start_time')])
             ->orderBy('tgl_mulai')->get();
         return view('pengajar.list', compact('trainings'));
+    }
+
+    public function biodata(Request $request)
+    {
+        $user = $request->user();
+        $this->ensureAccess($user);
+        $profile = $user->pengajar;
+
+        return view('pengajar.biodata', compact('profile'));
+    }
+
+    public function saveBiodata(Request $request)
+    {
+        $user = $request->user();
+        $this->ensureAccess($user);
+        $data = $request->validate([
+            'npwp' => 'nullable|string|max:50', 'nomor_rekening' => 'nullable|string|max:50',
+            'nama_bank' => 'nullable|string|max:100', 'nama_rekening' => 'nullable|string|max:255',
+            'pengalaman_mengajar' => 'nullable|string|max:5000',
+            'riwayat_sertifikasi' => 'nullable|string|max:5000',
+            'file_cv' => 'nullable|file|mimes:pdf|max:5120',
+            'file_sertifikat' => 'nullable|file|mimes:pdf|max:5120',
+        ]);
+
+        $disk = Storage::disk('public');
+        $newPaths = [];
+        try {
+            foreach (['file_cv' => 'cv_path', 'file_sertifikat' => 'sertifikat_path'] as $input => $column) {
+                if ($request->hasFile($input)) {
+                    $path = $request->file($input)->store('pengajar/kelengkapan', 'public');
+                    abort_unless($path, 500);
+                    $newPaths[$column] = $path;
+                }
+            }
+            DB::transaction(function () use ($user, $data, $newPaths) {
+                User::lockForUpdate()->findOrFail($user->id);
+                Pengajar::updateOrCreate(['user_id' => $user->id], array_diff_key($data, array_flip([
+                    'file_cv', 'file_sertifikat',
+                ])) + $newPaths);
+            });
+        } catch (\Throwable $exception) {
+            $disk->delete(array_values($newPaths));
+            throw $exception;
+        }
+
+        return to_route('pengajar.biodata')->with('success', 'Biodata dan dokumen narasumber berhasil disimpan.');
     }
 
     public function manage(Training $training)

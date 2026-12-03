@@ -151,7 +151,7 @@
                                             </div>
                                         </div>
                                     @endif
-                                    @if($training->link_lms)
+                                    @if($training->learning_published && $participant->registration_status === 'approved')
                                         <div class="mt-4 p-4 border rounded bg-label-info animate__animated animate__fadeIn">
                                             <div class="d-flex align-items-start">
                                                 <div class="avatar bg-info p-2 rounded me-3">
@@ -159,9 +159,9 @@
                                                 </div>
                                                 <div>
                                                     <h6 class="mb-1 fw-bold text-dark">Akses Ruang Belajar Digital</h6>
-                                                    <p class="small text-muted mb-3">Silakan klik tombol di bawah untuk masuk ke platform LMS Pelatihan.</p>
-                                                    <a href="{{ $training->link_lms }}" target="_blank" class="btn btn-info shadow">
-                                                        <i class="bx bx-rocket me-1"></i> MASUK KE LMS / AKSES PELATIHIAN
+                                                    <p class="small text-muted mb-3">Buka materi, kerjakan aktivitas, dan lihat progres pembelajaran.</p>
+                                                    <a href="{{ route('participant.learning.room', $training) }}" class="btn btn-primary">
+                                                        <i class="bx bx-book-open me-1"></i>Masuk Ruang Belajar
                                                     </a>
                                                 </div>
                                             </div>
@@ -169,7 +169,7 @@
                                     @else
                                         <div class="mt-4 p-3 border rounded bg-light">
                                             <p class="small text-muted mb-0 italic">
-                                                <i class="bx bx-info-circle me-1"></i> Tautan akses kelas online belum tersedia. Silakan hubungi admin atau tunggu hingga pelatihan dimulai.
+                                                <i class="bx bx-info-circle me-1"></i> Ruang Belajar belum tersedia untuk Anda.
                                             </p>
                                         </div>
                                     @endif

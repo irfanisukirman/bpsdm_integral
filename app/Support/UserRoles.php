@@ -15,6 +15,7 @@ final class UserRoles
         'resepsionis' => 'Pengelola Buku Tamu',
         'pengelola_keuangan' => 'Pengelola Keuangan',
         'manajemen_mutu' => 'Manajemen Mutu',
+        'tim_monitoring' => 'Tim Monitoring',
         'kasubag_pppk_pw' => 'Pengelola PPPK-PW',
         'evaluator' => 'Evaluator Pasca',
         'penandatangan' => 'Penandatangan',
@@ -24,7 +25,10 @@ final class UserRoles
         'intern' => 'Peserta Magang/PKL',
     ];
 
-    public const ADMINISTRATIVE = ['superadmin', 'admin_bidang', 'admin_aset', 'pengelola_magang', 'resepsionis', 'pengelola_keuangan', 'manajemen_mutu', 'kasubag_pppk_pw', 'evaluator', 'penandatangan'];
+    public const ADMINISTRATIVE = ['superadmin', 'admin_bidang', 'admin_aset', 'pengelola_magang', 'resepsionis', 'pengelola_keuangan', 'manajemen_mutu', 'tim_monitoring', 'kasubag_pppk_pw', 'evaluator', 'penandatangan'];
+
+    public const GLOBAL_MONITORING = ['superadmin', 'tim_monitoring'];
+    public const MONITORING = [...self::GLOBAL_MONITORING, 'admin_bidang'];
 
     public const SCOPED = ['admin_bidang', 'pengelola_keuangan'];
 
@@ -47,6 +51,7 @@ final class UserRoles
             'resepsionis' => 'guest-book.index',
             'pengelola_keuangan' => 'finance.index',
             'manajemen_mutu' => 'quality-management.index',
+            'tim_monitoring' => 'monitoring.dashboard',
             'kasubag_pppk_pw' => 'daily-report-management.reports',
             'evaluator' => 'post-evaluation.index',
             'penandatangan' => 'electronic-signatures.index',

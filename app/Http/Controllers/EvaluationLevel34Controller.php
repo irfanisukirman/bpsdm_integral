@@ -15,6 +15,7 @@ use App\Models\AlumniProfile;
 use App\Exports\EvaluationL34Export; // Import di bagian atas
 use Maatwebsite\Excel\Facades\Excel;
 use PhpOffice\PhpWord\TemplateProcessor;
+use PhpOffice\PhpWord\Settings as WordSettings;
 use Carbon\Carbon;
 
 
@@ -415,6 +416,17 @@ class EvaluationLevel34Controller extends Controller
 
     public function exportWord($id)
     {
+        $previousEscaping = WordSettings::isOutputEscapingEnabled();
+        WordSettings::setOutputEscapingEnabled(true);
+        try {
+            return $this->buildWordReport($id);
+        } finally {
+            WordSettings::setOutputEscapingEnabled($previousEscaping);
+        }
+    }
+
+    private function buildWordReport($id)
+    {
         // Set locale agar nama bulan otomatis bahasa Indonesia
         \Carbon\Carbon::setLocale('id');
 
@@ -429,7 +441,7 @@ class EvaluationLevel34Controller extends Controller
         $templateProcessor = new \PhpOffice\PhpWord\TemplateProcessor($templatePath);
         $chartFiles = [];
         foreach ($training->l34ReportSignatories() as $field => $value) {
-            $templateProcessor->setValue('l34_sign_'.$field, htmlspecialchars($value, ENT_QUOTES | ENT_XML1, 'UTF-8'));
+            $templateProcessor->setValue('l34_sign_'.$field, $value);
         }
 
 
@@ -814,7 +826,7 @@ class EvaluationLevel34Controller extends Controller
             foreach ($followUpRows as $index => $row) {
                 $number = $index + 1;
                 foreach (['prioritas', 'tindakan', 'penanggung', 'waktu', 'indikator'] as $field) {
-                    $templateProcessor->setValue("rtl34_{$field}#{$number}", htmlspecialchars($row[$field], ENT_QUOTES | ENT_XML1, 'UTF-8'));
+                    $templateProcessor->setValue("rtl34_{$field}#{$number}", $row[$field]);
                 }
             }
         }
@@ -859,19 +871,23 @@ class EvaluationLevel34Controller extends Controller
 
         $fileName = "LAPORAN_AKHIR_DAMPAK_L34_" . str_replace(' ', '_', $training->nama_pelatihan) . ".docx";
         $tempFile = tempnam(sys_get_temp_dir(), 'PHPWord');
-        $templateProcessor->saveAs($tempFile);
-        app(\App\Services\L34WordChapterService::class)->repairDocxXml($tempFile);
-        $fileContent = file_get_contents($tempFile);
-        foreach ($chartFiles as $chartFile) {
-            if (is_file($chartFile)) {
-                unlink($chartFile);
+        try {
+            $templateProcessor->saveAs($tempFile);
+            app(\App\Services\L34WordChapterService::class)->validateDocxXml($tempFile);
+            $fileContent = file_get_contents($tempFile);
+        } finally {
+            foreach ([$tempFile, ...$chartFiles] as $file) {
+                if (is_file($file)) {
+                    unlink($file);
+                }
             }
         }
 
         \App\Http\Controllers\DocumentController::archiveInternal($training->id, 'LAPORAN AKHIR DAMPAK', $fileName, $fileContent, 'docx');
-        unlink($tempFile);
 
-        return response()->streamDownload(function() use($fileContent) { echo $fileContent; }, $fileName);
+        return response()->streamDownload(function () use ($fileContent) {
+            echo $fileContent;
+        }, $fileName, ['Content-Type' => 'application/vnd.openxmlformats-officedocument.wordprocessingml.document']);
     }
 
     /**

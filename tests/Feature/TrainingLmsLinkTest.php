@@ -11,7 +11,7 @@ class TrainingLmsLinkTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_unconfigured_lms_card_opens_the_form_and_link_can_be_saved(): void
+    public function test_preparation_uses_the_training_schedule_for_zoom_links(): void
     {
         $admin = User::factory()->create(['role' => 'superadmin']);
         $training = Training::create([
@@ -21,21 +21,10 @@ class TrainingLmsLinkTest extends TestCase
             'tgl_mulai' => '2026-11-01', 'tgl_selesai' => '2026-11-02', 'created_by' => $admin->id,
         ]);
         $manage = route('trainings.manage', $training);
-        $update = route('trainings.set_lms', $training);
-        $target = 'modalLms'.$training->id;
-
         $this->actingAs($admin)->get($manage)->assertOk()
-            ->assertSee('Akses LMS / Zoom')->assertSee('Belum diatur')
-            ->assertSee('data-bs-toggle="modal" data-bs-target="#'.$target.'"', false)
-            ->assertSee('id="'.$target.'"', false);
-
-        $this->from($manage)->put($update, ['link_lms' => 'tautan salah'])
-            ->assertRedirect($manage)->assertSessionHasErrors('link_lms');
-        $this->get($manage)->assertOk()->assertSee("document.getElementById('".$target."')).show()", false);
-
-        $link = 'https://example.com/pelatihan';
-        $this->from($manage)->put($update, ['link_lms' => $link])
-            ->assertRedirect($manage)->assertSessionHasNoErrors();
-        $this->assertSame($link, $training->fresh()->link_lms);
+            ->assertSee('Tautan Zoom peserta mengikuti jadwal pelatihan.')
+            ->assertSee(route('trainings.schedules', $training))
+            ->assertDontSee('Akses LMS / Zoom')
+            ->assertDontSee('name="link_lms"', false);
     }
 }
