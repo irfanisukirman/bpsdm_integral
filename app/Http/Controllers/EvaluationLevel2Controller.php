@@ -15,15 +15,20 @@ use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use PhpOffice\PhpSpreadsheet\Cell\DataType;
 use App\Services\QuizQuestions;
+use App\Services\TechnicalLevel2Recap;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 
 class EvaluationLevel2Controller extends Controller
 {
 
-    public function index(Request $request, Training $training)
+    public function index(Request $request, Training $training, TechnicalLevel2Recap $recap)
     {
         $this->authorizeManager($request, $training);
+        if ($training->program_evaluasi === 'Teknis') {
+            return $this->technicalRecap($training, $recap);
+        }
+
         $quiz = $training->finalQuiz;
         $pretest = $training->pretestQuiz;
         $attempts = $quiz?->attempts()->get(['id', 'participant_id', 'pass_score'])->keyBy('participant_id') ?? collect();
@@ -38,9 +43,73 @@ class EvaluationLevel2Controller extends Controller
         return view('evaluasi.l2_index', compact('training', 'quiz', 'pretest', 'participants', 'attempts', 'pretestAttempts', 'canCorrect'));
     }
 
+    public function redirectTechnicalRecap(Request $request, Training $training)
+    {
+        $this->authorizeManager($request, $training);
+        abort_unless($training->program_evaluasi === 'Teknis', 404);
+
+        return to_route('evall2.index', $training);
+    }
+
+    private function technicalRecap(Training $training, TechnicalLevel2Recap $recap)
+    {
+        $activities = $recap->activities($training);
+        $components = $recap->components($activities);
+        $phaseTitles = $activities->whereNotNull('quiz_phase')->pluck('title', 'quiz_phase');
+        $stored = $training->technical_l2_recap ?? [];
+        $weights = $recap->weights($training, $activities);
+        $passScore = $stored['pass_score'] ?? null;
+        $rows = $recap->rows($training, $activities, $weights, $passScore);
+        $finalScores = $rows->pluck('final')->filter(fn ($score) => $score !== null);
+
+        return view('evaluasi.l2_technical_recap', compact('training', 'components', 'weights', 'passScore', 'rows', 'finalScores', 'phaseTitles'));
+    }
+
+    public function technicalRecapSettings(Request $request, Training $training, TechnicalLevel2Recap $recap)
+    {
+        $this->authorizeManager($request, $training);
+        abort_unless($training->program_evaluasi === 'Teknis', 404);
+
+        $activities = $recap->activities($training);
+        $components = $recap->components($activities);
+        $weights = $recap->weights($training, $activities);
+        $passScore = $training->technical_l2_recap['pass_score'] ?? null;
+
+        return view('evaluasi.l2_technical_settings', compact('training', 'components', 'weights', 'passScore'));
+    }
+
+    public function saveTechnicalRecap(Request $request, Training $training, TechnicalLevel2Recap $recap)
+    {
+        $this->authorizeManager($request, $training);
+        abort_unless($training->program_evaluasi === 'Teknis', 404);
+        $data = $request->validate([
+            'weights' => ['required', 'array'],
+            'weights.*' => ['required', 'integer', 'between:0,100'],
+            'pass_score' => ['required', 'integer', 'between:0,100'],
+        ]);
+
+        DB::transaction(function () use ($training, $data, $recap) {
+            $locked = Training::lockForUpdate()->findOrFail($training->id);
+            abort_unless($locked->program_evaluasi === 'Teknis', 404);
+            $components = $recap->components($recap->activities($locked));
+            if (array_diff_key($data['weights'], $components) || array_diff_key($components, $data['weights'])) {
+                throw ValidationException::withMessages(['weights' => 'Daftar aktivitas berubah. Muat ulang rekap sebelum menyimpan bobot.']);
+            }
+            $weights = array_map('intval', $data['weights']);
+            if (array_sum($weights) !== 100) {
+                throw ValidationException::withMessages(['weights' => 'Total bobot seluruh komponen harus 100%.']);
+            }
+            $locked->forceFill(['technical_l2_recap' => ['weights' => $weights, 'pass_score' => (int) $data['pass_score']]])->save();
+        });
+
+        return to_route('evall2.index', $training)->with('success', 'Bobot rekap Level 2 berhasil disimpan.');
+    }
+
     public function questionSettings(Request $request, Training $training)
     {
         $this->authorizeManager($request, $training);
+        if ($training->program_evaluasi === 'Teknis') return to_route('evall2.index', $training);
+
         $posttest = $training->finalQuiz;
         $pretest = $training->pretestQuiz;
         $questions = $training->level2Questions();

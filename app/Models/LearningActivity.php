@@ -8,9 +8,10 @@ class LearningActivity extends Model
 {
     public const TYPES = [
         'file' => 'File Materi', 'video' => 'Video Embed', 'quiz' => 'Kuis',
-        'assignment' => 'Penugasan', 'label' => 'Label', 'announcement' => 'Pengumuman', 'image' => 'Gambar',
+        'assignment' => 'Penugasan', 'mini_project' => 'Mini Project', 'label' => 'Label', 'announcement' => 'Pengumuman', 'image' => 'Gambar',
     ];
-    public const TRACKED = ['file', 'video', 'quiz', 'assignment'];
+    public const TRACKED = ['file', 'video', 'quiz', 'assignment', 'mini_project'];
+    public const QUIZ_PHASES = ['pretest' => 'Pretest', 'posttest' => 'Posttest'];
     public const QUIZ_GRADES = ['highest' => 'Nilai Tertinggi', 'average' => 'Rata-rata', 'latest' => 'Percobaan Terakhir'];
 
     protected $guarded = ['id', 'training_id'];
@@ -18,14 +19,22 @@ class LearningActivity extends Model
 
     public function completionMode(): string
     {
-        return $this->completion_mode ?? (in_array($this->type, self::TRACKED, true) ? 'auto' : 'none');
+        if ($this->type === 'section') return 'none';
+        if (in_array($this->completion_mode, ['auto', 'manual'], true)) return $this->completion_mode;
+
+        return in_array($this->type, self::TRACKED, true) ? 'auto' : 'manual';
+    }
+
+    public function countsTowardCompletion(): bool
+    {
+        return !in_array($this->type, ['section', 'mini_project'], true);
     }
 
     public function isChecked(?LearningProgress $entry): bool
     {
         return match ($this->completionMode()) {
             'manual' => (bool) $entry?->manual_checked,
-            'auto' => (bool) $entry?->automatic_checked,
+            'auto' => $entry !== null && ($entry->automatic_checked || ($this->type === 'mini_project' && filled($entry->path))),
             default => false,
         };
     }
@@ -43,6 +52,11 @@ class LearningActivity extends Model
     public function children()
     {
         return $this->hasMany(self::class, 'parent_id')->orderBy('position')->orderBy('id');
+    }
+
+    public function projectGroups()
+    {
+        return $this->hasMany(LearningProjectGroup::class);
     }
 
     public function progress()

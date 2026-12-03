@@ -1016,11 +1016,42 @@ class TrainingController extends Controller
             403
         );
 
-        $notes = $training->executionNotes()->with('author')->latest()->paginate(10);
+        $isTechnical = \App\Support\EvaluationProgram::normalize($training->program_evaluasi) === 'Teknis';
+        $showParticipation = $isTechnical && $request->query('tab') === 'keaktifan';
+        $notes = null;
+        $editingNote = null;
+        $participants = null;
+        $scoredCount = 0;
 
-        $editingNote = $request->filled('edit') ? $training->executionNotes()->findOrFail($request->query('edit')) : null;
+        if ($showParticipation) {
+            $approved = $training->participants()->where('registration_status', 'approved');
+            $scoredCount = (clone $approved)->whereNotNull('participation_score')->count();
+            $participants = $approved->orderBy('name')->orderBy('id')->paginate(20)->withQueryString();
+        } else {
+            $notes = $training->executionNotes()->with('author')->latest()->paginate(10);
+            $editingNote = $request->filled('edit') ? $training->executionNotes()->findOrFail($request->query('edit')) : null;
+        }
 
-        return view('trainings.execution-notes.index', compact('training', 'notes', 'editingNote'));
+        return view('trainings.execution-notes.index', compact(
+            'training', 'notes', 'editingNote', 'isTechnical', 'showParticipation', 'participants', 'scoredCount'
+        ));
+    }
+
+    public function saveParticipationScore(Request $request, $id, int $participantId)
+    {
+        $training = Training::findOrFail($id);
+        $user = Auth::user();
+        abort_unless($user->role === 'superadmin' || ($user->role === 'admin_bidang' && $user->bidang === $training->bidang), 403);
+        abort_unless(\App\Support\EvaluationProgram::normalize($training->program_evaluasi) === 'Teknis', 404);
+        $participant = $training->participants()->where('registration_status', 'approved')->findOrFail($participantId);
+        $data = $request->validate([
+            'participation_score' => ['required', 'numeric', 'decimal:0,2', 'between:0,100'],
+        ], [], ['participation_score' => 'nilai keaktifan']);
+
+        $participant->participation_score = $data['participation_score'];
+        $participant->save();
+
+        return back()->with('success', 'Nilai keaktifan berhasil disimpan.');
     }
 
     public function storeExecutionNote(Request $request, $id)

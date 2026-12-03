@@ -2,8 +2,11 @@
 
 namespace App\Http\Controllers;
 
+use App\Exports\LearningProgressExport;
+use App\Exports\LearningProgressSheet;
 use App\Models\LearningActivity;
 use App\Models\LearningProgress;
+use App\Models\LearningProjectGroup;
 use App\Models\Participant;
 use App\Models\Training;
 use App\Models\TrainingFinalQuiz;
@@ -16,6 +19,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
+use Maatwebsite\Excel\Facades\Excel;
 
 class LearningRoomController extends Controller
 {
@@ -30,7 +34,21 @@ class LearningRoomController extends Controller
 
         $sections = $this->sections($training);
         $layoutVersion = $this->layoutVersion($sections);
-        return view('learning.manage', compact('training', 'sections', 'layoutVersion'));
+        $workplaces = LearningProgressSheet::groupOptions($training, false);
+        $municipalities = LearningProgressSheet::groupOptions($training, true);
+        return view('learning.manage', compact('training', 'sections', 'layoutVersion', 'workplaces', 'municipalities'));
+    }
+
+    public function exportProgress(Request $request, Training $training, string $group)
+    {
+        $this->manager($request, $training);
+
+        $filters = $request->validate(['selected_group' => ['nullable', 'string', 'max:255']]);
+
+        return Excel::download(
+            new LearningProgressExport($training, $this->sections($training), $group === 'kabupaten-kota', $filters['selected_group'] ?? null),
+            'progres-ruang-belajar-'.$training->id.'-'.$group.'.xlsx'
+        );
     }
 
     public function activityEditor(Request $request, Training $training, ?LearningActivity $activity = null)
@@ -41,7 +59,8 @@ class LearningRoomController extends Controller
         return view('learning.activity-editor', [
             'training' => $training,
             'sections' => $this->sections($training),
-            'editing' => $activity,
+            'editing' => $activity?->load('projectGroups'),
+            'projectParticipants' => $training->participants()->where('registration_status', 'approved')->orderBy('name')->get(['id', 'name', 'nip_nik']),
             'graders' => User::eligibleTeachers()->orderBy('name')->get(['users.id', 'users.name']),
         ]);
     }
@@ -79,6 +98,7 @@ class LearningRoomController extends Controller
         $this->manager($request, $training);
         if ($activity) {
             $this->belongsToTraining($training, $activity);
+            $request->merge(['type' => $activity->type]);
         }
         $type = $activity?->type ?? $request->input('type');
         $data = $request->validate([
@@ -86,10 +106,15 @@ class LearningRoomController extends Controller
             'title' => ['required', 'string', 'max:255'],
             'body' => ['nullable', 'string', 'max:20000'],
             'position' => ['sometimes', 'integer', 'between:0,100000'],
-            'required' => ['sometimes', 'boolean'],
             'parent_id' => [Rule::requiredIf($type !== 'section'), 'nullable', 'integer'],
             'due_at' => ['nullable', 'date_format:Y-m-d\TH:i'],
-            'completion_mode' => ['nullable', Rule::in(['manual', 'auto', 'none'])],
+            'quiz_phase' => ['exclude_unless:type,quiz', 'nullable', Rule::in(array_keys(LearningActivity::QUIZ_PHASES))],
+            'completion_mode' => ['nullable', Rule::in(['manual', 'auto'])],
+            'project_groups' => ['exclude_unless:type,mini_project', 'required', 'array', 'min:1', 'max:100'],
+            'project_groups.*.name' => ['required', 'string', 'max:255'],
+            'project_groups.*.grader_user_id' => ['required', 'integer'],
+            'project_groups.*.participant_ids' => ['required', 'array', 'min:1'],
+            'project_groups.*.participant_ids.*' => ['required', 'integer', 'distinct'],
             'grader_user_id' => ['exclude_unless:type,assignment', 'nullable', 'integer'],
             'video_url' => ['nullable', 'string', 'max:2048'],
             'attachment' => [Rule::requiredIf(in_array($type, ['file', 'image'], true) && !$activity?->path),
@@ -102,6 +127,17 @@ class LearningRoomController extends Controller
         if (isset($data['grader_user_id']) && !User::eligibleTeachers()->whereKey($data['grader_user_id'])->exists()) {
             throw ValidationException::withMessages(['grader_user_id' => 'Pilih akun pengajar yang dapat mengakses Portal Narasumber.']);
         }
+        if ($type === 'mini_project') {
+            $groups = collect($data['project_groups']);
+            $graders = $groups->pluck('grader_user_id')->unique();
+            $members = $groups->pluck('participant_ids')->flatten();
+            if (User::eligibleTeachers()->whereIn('users.id', $graders)->count() !== $graders->count()) {
+                throw ValidationException::withMessages(['project_groups' => 'Pilih narasumber yang dapat mengakses Portal Narasumber untuk setiap kelompok.']);
+            }
+            if ($training->participants()->where('registration_status', 'approved')->whereIn('id', $members)->count() !== $members->count()) {
+                throw ValidationException::withMessages(['project_groups' => 'Setiap peserta yang dibagi harus disetujui pada pelatihan ini dan hanya boleh masuk satu kelompok.']);
+            }
+        }
         $uploaded = in_array($type, ['file', 'image', 'assignment', 'video'], true) ? $request->file('attachment') : null;
         $video = null;
         if ($type === 'video' && !$uploaded && filled($data['video_url'] ?? null)) {
@@ -110,10 +146,10 @@ class LearningRoomController extends Controller
         if ($type === 'video' && !$uploaded && !$video && !$activity?->path && !$activity?->video_url) {
             throw ValidationException::withMessages(['video_url' => 'Masukkan tautan video YouTube atau Vimeo.']);
         }
-        $mode = $data['completion_mode'] ?? $activity?->completionMode()
-            ?? (in_array($type, LearningActivity::TRACKED, true) ? 'auto' : 'none');
+        $mode = $type === 'mini_project' ? 'auto' : ($data['completion_mode'] ?? $activity?->completionMode()
+            ?? (in_array($type, LearningActivity::TRACKED, true) ? 'auto' : 'manual'));
         if ($mode === 'auto' && !in_array($type, LearningActivity::TRACKED, true)) {
-            throw ValidationException::withMessages(['completion_mode' => 'Pilih manual atau tanpa ceklis untuk jenis aktivitas ini.']);
+            throw ValidationException::withMessages(['completion_mode' => 'Pilih ceklis manual untuk jenis aktivitas ini.']);
         }
         if ($type === 'video' && $uploaded && !Mp4Duration::seconds($uploaded->getPathname())) {
             throw ValidationException::withMessages(['attachment' => 'Durasi video MP4 tidak dapat dibaca. Unggah ulang berkas MP4 yang valid.']);
@@ -130,6 +166,14 @@ class LearningRoomController extends Controller
                     throw ValidationException::withMessages(['type' => 'Sembunyikan kelas sebelum menambahkan kuis baru.']);
                 }
                 $item = $activity ? $this->activities($locked)->findOrFail($activity->id) : new LearningActivity;
+                if ($type === 'quiz' && $locked->program_evaluasi === 'Teknis' && array_key_exists('quiz_phase', $data)) {
+                    $phase = $data['quiz_phase'];
+                    if ($phase !== null && $this->activities($locked)->where('quiz_phase', $phase)
+                        ->when($item->exists, fn ($query) => $query->whereKeyNot($item->id))->exists()) {
+                        throw ValidationException::withMessages(['quiz_phase' => LearningActivity::QUIZ_PHASES[$phase].' sudah ditetapkan pada aktivitas kuis lain.']);
+                    }
+                    $item->quiz_phase = $phase;
+                }
                 $item->training()->associate($locked);
                 $parentId = $type === 'section' ? null : (int) $data['parent_id'];
                 $position = $item->exists && $item->parent_id == $parentId
@@ -139,7 +183,7 @@ class LearningRoomController extends Controller
                     'type' => $type, 'title' => $data['title'], 'body' => $data['body'] ?? null,
                     'position' => $data['position'] ?? $position, 'parent_id' => $parentId,
                     'completion_mode' => $type === 'section' ? 'none' : $mode,
-                    'required' => $type !== 'section' && $mode !== 'none' && ($data['required'] ?? false),
+                    'required' => !in_array($type, ['section', 'mini_project'], true),
                     'due_at' => $type === 'assignment' ? ($data['due_at'] ?? null) : null,
                 ]);
                 if ($type === 'assignment' && array_key_exists('grader_user_id', $data)) {
@@ -152,6 +196,14 @@ class LearningRoomController extends Controller
                     $item->fill(['path' => null, 'filename' => null, 'video_url' => $video]);
                 }
                 $item->save();
+                if ($type === 'mini_project') {
+                    $item->projectGroups()->delete();
+                    $item->projectGroups()->createMany(array_map(fn ($group) => [
+                        'name' => $group['name'],
+                        'grader_user_id' => $group['grader_user_id'],
+                        'participant_ids' => array_map('intval', $group['participant_ids']),
+                    ], $data['project_groups']));
+                }
                 return $previous;
             });
         } catch (\Throwable $exception) {
@@ -234,13 +286,17 @@ class LearningRoomController extends Controller
     public function room(Request $request, Training $training)
     {
         $participant = $this->participant($request, $training);
-        $sections = $this->sections($training);
-        $required = $sections->flatMap->children->where('required', true);
+        $sections = $this->sections($training)->load('children.projectGroups.grader');
+        $activities = $sections->flatMap->children;
         $completed = LearningProgress::where('participant_id', $participant->id)
-            ->whereIn('learning_activity_id', $sections->flatMap->children->pluck('id'))->get()->keyBy('learning_activity_id');
-        $requiredDone = $required->filter(fn ($activity) => $activity->isChecked($completed->get($activity->id)))->count();
-        $blocked = $this->blockedActivities($training, $sections->flatMap->children, $completed);
-        return view('learning.room', compact('training', 'sections', 'required', 'requiredDone', 'completed', 'blocked'));
+            ->whereIn('learning_activity_id', $activities->pluck('id'))->get()->keyBy('learning_activity_id');
+        $countedActivities = $activities->filter(fn (LearningActivity $activity) => $activity->countsTowardCompletion());
+        $finishedCount = $countedActivities->filter(fn ($activity) => $activity->isChecked($completed->get($activity->id)))->count();
+        $blocked = $this->blockedActivities($training, $activities, $completed);
+        $projectGroups = $activities->where('type', 'mini_project')
+            ->mapWithKeys(fn ($activity) => [$activity->id => $activity->projectGroups
+                ->first(fn ($group) => in_array($participant->id, $group->participant_ids, true))]);
+        return view('learning.room', compact('training', 'sections', 'countedActivities', 'finishedCount', 'completed', 'blocked', 'projectGroups'));
     }
 
     public function deleteActivity(Request $request, Training $training, LearningActivity $activity)
@@ -293,7 +349,7 @@ class LearningRoomController extends Controller
             abort_if(in_array($item->type, ['quiz', 'assignment'], true) && !$entry->exists, 403,
                 'Kirim jawaban terlebih dahulu sebelum menandai aktivitas selesai.');
             if (!$entry->exists) $entry->automatic_checked = false;
-            $entry->manual_checked = true;
+            $entry->markManualCompletion();
             $entry->save();
         });
 
@@ -313,7 +369,9 @@ class LearningRoomController extends Controller
             $item = $this->activities($room)->findOrFail($activity->id);
             abort_unless($room->learning_published && $item->completionMode() === 'auto'
                 && ($item->path ?? $item->video_url) === ($activity->path ?? $activity->video_url), 403);
-            $item->progress()->updateOrCreate(['participant_id' => $participant->id], ['automatic_checked' => true]);
+            $entry = $item->progress()->firstOrNew(['participant_id' => $participant->id]);
+            $entry->markAutomaticCompletion();
+            $entry->save();
         });
         $request->session()->forget($key);
         if ($request->expectsJson()) {
@@ -356,9 +414,9 @@ class LearningRoomController extends Controller
                         if (!$room?->learning_published) return;
                         $current = $this->activities($room)->find($activity->id);
                         if ($current && $current->path === $activity->path) {
-                            $current->progress()->updateOrCreate(
-                                ['participant_id' => $participant->id], ['automatic_checked' => true]
-                            );
+                            $entry = $current->progress()->firstOrNew(['participant_id' => $participant->id]);
+                            $entry->markAutomaticCompletion();
+                            $entry->save();
                         }
                     });
                 }
@@ -370,19 +428,25 @@ class LearningRoomController extends Controller
 
     public function assignment(Request $request, Training $training, LearningActivity $activity)
     {
-        $participant = $this->access($request, $training, $activity, ['assignment']);
+        $participant = $this->access($request, $training, $activity, ['assignment', 'mini_project']);
         abort_if($activity->due_at?->isPast(), 403, 'Tenggat pengumpulan sudah lewat.');
-        $file = $request->validate(['submission' => ['required', 'file', 'mimes:pdf,doc,docx,ppt,pptx,xls,xlsx,zip,txt,jpg,jpeg,png', 'max:20480']])['submission'];
+        $isProject = $activity->type === 'mini_project';
+        $formats = $isProject ? 'mimes:pdf' : 'mimes:pdf,doc,docx,ppt,pptx,xls,xlsx,zip,txt,jpg,jpeg,png';
+        $file = $request->validate(['submission' => ['required', 'file', $formats, 'max:20480']])['submission'];
         $path = $file->store('learning/submissions', 'local');
         abort_unless($path, 500);
         try {
-            $previous = DB::transaction(function () use ($training, $activity, $participant, $file, $path) {
+            $previous = DB::transaction(function () use ($training, $activity, $participant, $file, $path, $isProject) {
                 $room = Training::lockForUpdate()->findOrFail($training->id);
                 abort_unless($room->learning_published, 403);
                 $locked = LearningActivity::lockForUpdate()->findOrFail($activity->id);
                 abort_if($locked->due_at?->isPast(), 403, 'Tenggat pengumpulan sudah lewat.');
                 $existing = $locked->progress()->firstOrNew(['participant_id' => $participant->id]);
                 $oldPath = $existing->path;
+                if ($isProject && $oldPath && !$existing->automatic_checked) {
+                    $existing->automatic_completed_at ??= $existing->updated_at;
+                }
+                $existing->markAutomaticCompletion();
                 $existing->fill(['path' => $path, 'filename' => $file->getClientOriginalName(), 'result' => null])->save();
                 return $oldPath;
             });
@@ -391,12 +455,15 @@ class LearningRoomController extends Controller
             throw $exception;
         }
         if ($previous) Storage::disk('local')->delete($previous);
-        return back()->with('success', 'Penugasan berhasil dikirim.');
+        return back()->with('success', $isProject ? 'Laporan Mini Project berhasil dikirim.' : 'Penugasan berhasil dikirim.');
     }
 
     public function submissions(Request $request, Training $training, LearningActivity $activity)
     {
-        $this->managerActivity($request, $training, $activity, ['assignment', 'quiz']);
+        $this->managerActivity($request, $training, $activity, ['assignment', 'quiz', 'mini_project']);
+        if ($activity->type === 'mini_project') {
+            return $this->projectRoster($request, $training, $activity);
+        }
         $submissions = $activity->progress()->with('participant')->latest()->paginate(20);
         return view('learning.submissions', compact('training', 'activity', 'submissions'));
     }
@@ -404,14 +471,20 @@ class LearningRoomController extends Controller
     public function teacherAssessments(Request $request)
     {
         abort_unless($request->user()->canAccessNarasumberPortal(), 403);
-        $assignments = LearningActivity::where('type', 'assignment')->where('grader_user_id', $request->user()->id)
-            ->with('training')->latest('id')->paginate(20);
+        $teacherId = $request->user()->id;
+        $assignments = LearningActivity::where(fn ($query) => $query->where('type', 'assignment')->where('grader_user_id', $teacherId))
+            ->orWhere(fn ($query) => $query->where('type', 'mini_project')->whereHas(
+                'projectGroups', fn ($groups) => $groups->where('grader_user_id', $teacherId)
+            ))->with('training')->latest('id')->paginate(20);
 
         return view('learning.teacher-assessments', compact('assignments'));
     }
 
     public function teacherAssignment(Request $request, Training $training, LearningActivity $activity)
     {
+        if ($activity->type === 'mini_project') {
+            return $this->projectRoster($request, $training, $activity);
+        }
         $this->authorizeAssignmentReview($request, $training, $activity);
         $approved = $training->participants()->where('registration_status', 'approved');
         $participants = (clone $approved)->orderBy('name')->orderBy('id')->paginate(20);
@@ -426,6 +499,113 @@ class LearningRoomController extends Controller
         return view('learning.teacher-assignment', compact(
             'training', 'activity', 'participants', 'submissions', 'uploadedCount', 'notUploadedCount', 'pendingCount'
         ));
+    }
+
+    private function projectRoster(Request $request, Training $training, LearningActivity $activity)
+    {
+        $this->belongsToTraining($training, $activity, ['mini_project']);
+        $isEvaluator = $request->routeIs('pengajar.assessments.*');
+        $groups = $activity->projectGroups()->with('grader')
+            ->when($isEvaluator, fn ($query) => $query->where('grader_user_id', $request->user()->id))->get();
+        if ($isEvaluator) abort_unless($request->user()->canAccessNarasumberPortal() && $groups->isNotEmpty(), 403);
+        $ids = $groups->flatMap->participant_ids;
+        if (!$isEvaluator) {
+            $ungrouped = $training->participants()->where('registration_status', 'approved')->whereNotIn('id', $ids)
+                ->whereIn('id', $activity->progress()->whereNotNull('path')->select('participant_id'))->pluck('id');
+            if ($ungrouped->isNotEmpty()) {
+                $groups->push((new LearningProjectGroup([
+                    'name' => 'Laporan Tanpa Kelompok',
+                    'participant_ids' => $ungrouped->all(),
+                ]))->setRelation('grader', null));
+                $ids = $ids->concat($ungrouped);
+            }
+        }
+        $members = $training->participants()->where('registration_status', 'approved')->whereIn('id', $ids)
+            ->orderBy('name')->get()->keyBy('id');
+        $results = $activity->progress()->whereIn('participant_id', $members->keys())->get()->keyBy('participant_id');
+
+        return view('learning.project-roster', compact('training', 'activity', 'groups', 'members', 'results', 'isEvaluator'));
+    }
+
+    private function projectGroupForEvaluator(Request $request, Training $training, LearningActivity $activity, Participant $participant)
+    {
+        $this->belongsToTraining($training, $activity, ['mini_project']);
+        abort_unless($request->user()->canAccessNarasumberPortal(), 403);
+        abort_unless((int) $participant->training_id === (int) $training->id && $participant->registration_status === 'approved', 404);
+        $group = $activity->projectGroups()->where('grader_user_id', $request->user()->id)->get()
+            ->first(fn ($group) => in_array($participant->id, $group->participant_ids, true));
+        abort_unless($group, 403);
+
+        return $group;
+    }
+
+    public function projectEvaluation(Request $request, Training $training, LearningActivity $activity, Participant $participant)
+    {
+        $group = $this->projectGroupForEvaluator($request, $training, $activity, $participant);
+        $report = $activity->progress()->where('participant_id', $participant->id)->first();
+        $evaluation = $report?->result ?? [];
+        $rubric = config('mini-project-rubric');
+
+        return view('learning.project-evaluation', compact('training', 'activity', 'participant', 'group', 'report', 'evaluation', 'rubric'));
+    }
+
+    public function previewProjectReport(Request $request, Training $training, LearningActivity $activity, Participant $participant)
+    {
+        if ($request->routeIs('pengajar.assessments.*')) {
+            $this->projectGroupForEvaluator($request, $training, $activity, $participant);
+        } else {
+            $this->managerActivity($request, $training, $activity, ['mini_project']);
+            abort_unless((int) $participant->training_id === (int) $training->id && $participant->registration_status === 'approved', 404);
+        }
+
+        $report = $activity->progress()->where('participant_id', $participant->id)->whereNotNull('path')->firstOrFail();
+
+        return $this->inlineSubmission($report);
+    }
+
+    public function saveProjectEvaluation(Request $request, Training $training, LearningActivity $activity, Participant $participant)
+    {
+        $this->projectGroupForEvaluator($request, $training, $activity, $participant);
+        $rubric = collect(config('mini-project-rubric'))->collapse();
+        $rules = [
+            'report_version' => ['required', 'string', 'size:64'],
+            'field_study' => ['required', 'numeric', 'decimal:0,2', 'between:0,100'],
+            'mastery' => ['required', 'numeric', 'decimal:0,2', 'between:0,100'],
+            'scores' => ['required', 'array', 'size:'.$rubric->count()],
+            'project_title' => ['required', 'string', 'max:255'],
+            'project_location' => ['nullable', 'string', 'max:255'],
+            'ndh' => ['nullable', 'string', 'max:30'],
+            'evaluated_at' => ['required', 'date_format:Y-m-d\TH:i'],
+            'strengths' => ['nullable', 'string', 'max:5000'],
+            'improvements' => ['nullable', 'string', 'max:5000'],
+            'application' => ['nullable', 'string', 'max:5000'],
+            'recommendation' => ['required', Rule::in(['achieved', 'revise'])],
+            'follow_up' => ['nullable', 'string', 'max:5000'],
+        ];
+        foreach ($rubric->keys() as $index) {
+            $rules['scores.'.$index] = ['required', 'numeric', 'decimal:0,2', 'between:0,100'];
+        }
+        $data = $request->validate($rules, [], ['scores.*' => 'skor indikator', 'field_study' => 'nilai Presentasi Studi Lapang', 'mastery' => 'nilai Penguasaan Materi']);
+        $data['score'] = round($rubric->map(fn ($indicator, $index) => (float) $data['scores'][$index] * $indicator[2])->sum() / 100, 2);
+        DB::transaction(function () use ($request, $training, $activity, $participant, $data) {
+            $room = Training::lockForUpdate()->findOrFail($training->id);
+            $item = $this->activities($room)->findOrFail($activity->id);
+            $this->projectGroupForEvaluator($request, $room, $item, $participant->fresh() ?? abort(404));
+            $entry = $item->progress()->where('participant_id', $participant->id)->first();
+            if (!$entry?->path || !hash_equals(hash('sha256', $entry->path), $data['report_version'])) {
+                throw ValidationException::withMessages(['report_version' => 'Periksa laporan terbaru sebelum menyimpan penilaian.']);
+            }
+            if (!$entry->automatic_checked) $entry->automatic_completed_at ??= $entry->updated_at;
+            $entry->markAutomaticCompletion();
+            $entry->result = collect($data)->except(['report_version', 'field_study', 'mastery'])->all() + ['evaluator_id' => $request->user()->id];
+            $entry->summary_scores = array_replace($entry->summary_scores ?? [], [
+                'field_study' => (float) $data['field_study'],
+                'mastery' => (float) $data['mastery'],
+            ]);
+            $entry->save();
+        });
+
+        return to_route('pengajar.assessments.show', [$training, $activity])->with('success', 'Nilai Mini Project berhasil disimpan.');
     }
 
     private function authorizeAssignmentReview(Request $request, Training $training, LearningActivity $activity): void
@@ -479,6 +659,11 @@ class LearningRoomController extends Controller
     {
         $this->authorizeAssignmentReview($request, $training, $activity);
         $entry = $this->assignmentSubmission($request, $activity, $submission)->firstOrFail();
+        return $this->inlineSubmission($entry);
+    }
+
+    private function inlineSubmission(LearningProgress $entry)
+    {
         $disk = Storage::disk('local');
         abort_unless($disk->exists($entry->path), 404);
 
@@ -645,6 +830,7 @@ class LearningRoomController extends Controller
             }
             $correct = collect($questions)->filter(fn ($question) => (int) $data['answers'][$question['id']] === $question['correct'])->count();
             $score = round(100 * $correct / count($questions), 2);
+            $entry->markAutomaticCompletion();
             $entry->fill(['result' => [
                 'score' => $score, 'scores' => [...$scores, $score], 'pass_score' => $locked->quiz['pass_score'] ?? 70,
                 'correct_count' => $correct, 'questions_count' => count($questions), 'answers' => $data['answers'],
@@ -701,9 +887,10 @@ class LearningRoomController extends Controller
         $blocked = [];
         $prerequisite = null;
         foreach ($activities as $activity) {
+            if (!$activity->countsTowardCompletion()) continue;
             if ($prerequisite !== null) {
                 $blocked[$activity->id] = $prerequisite;
-            } elseif ($activity->completionMode() !== 'none' && !$activity->isChecked($completed->get($activity->id))) {
+            } elseif (!$activity->isChecked($completed->get($activity->id))) {
                 $prerequisite = $activity->title;
             }
         }

@@ -1,7 +1,17 @@
-@if(count(Auth::user()->assignedRoles())>1)
-<li class="menu-header small text-uppercase"><span class="menu-header-text">Akses Peran</span></li>
-@foreach(Auth::user()->assignedRoles() as $accessRole)
-<li class="menu-item {{ Auth::user()->role===$accessRole?'active':'' }}"><form action="{{ route('roles.switch') }}" method="POST">@csrf<input type="hidden" name="role" value="{{ $accessRole }}"><button type="submit" class="menu-link border-0 text-start w-100" style="background:transparent"><i class="menu-icon bx {{ Auth::user()->role===$accessRole?'bx-radio-circle-marked':'bx-radio-circle' }}"></i><div>{{ \App\Support\UserRoles::LABELS[$accessRole]??$accessRole }}</div></button></form></li>
-@endforeach
-<li class="menu-role-hint px-4 py-2"><small class="text-muted">Pilih peran untuk membuka menu dan kewenangannya.</small></li>
+@php($accessRoles = auth()->user()->assignedRoles())
+@if(count($accessRoles) > 1)
+    <li class="menu-role-hint px-3 pt-1 pb-3">
+        <form action="{{ route('roles.switch') }}" method="POST">
+            @csrf
+            <label for="sidebarAccessRole" class="form-label small text-muted mb-1">Akses Peran</label>
+            <select id="sidebarAccessRole" name="role" class="form-select form-select-sm" onchange="this.form.requestSubmit()">
+                @foreach($accessRoles as $accessRole)
+                    <option value="{{ $accessRole }}" @selected(auth()->user()->role === $accessRole)>
+                        {{ \App\Support\UserRoles::LABELS[$accessRole] ?? $accessRole }}
+                    </option>
+                @endforeach
+            </select>
+            <noscript><button type="submit" class="btn btn-sm btn-primary mt-2">Ganti Peran</button></noscript>
+        </form>
+    </li>
 @endif

@@ -368,6 +368,10 @@ class ParticipantController extends Controller
 
         // Ambil form evaluasi
         $formsL1 = \App\Models\EvaluationFormL1::with(['training','schedule.pengajar'])->where('training_id', $id)->get();
+        $roomQuizPhases = $training->learning_published && $training->program_evaluasi === 'Teknis'
+            ? \App\Models\LearningActivity::where('training_id', $training->id)->where('type', 'quiz')
+                ->whereNotNull('quiz_phase')->get(['id', 'title', 'quiz_phase'])->keyBy('quiz_phase')
+            : collect();
         $finalQuiz = $training->finalQuiz;
         $finalQuizAttempt = $finalQuiz?->attempts()->where('participant_id', $participant->id)->first();
         $finalQuizScheduleMessage = $finalQuiz?->scheduleMessage();
@@ -401,7 +405,7 @@ class ParticipantController extends Controller
         $identityCardSetting = \App\Models\TrainingIdentityCardSetting::where('training_id', $training->id)->first();
         $identityCard = \App\Models\ParticipantIdentityCard::where('participant_id', $participant->id)->first();
 
-        return view('participant.training_detail', compact('training', 'participant', 'formsL1', 'user', 'attendanceDays', 'participantCertificate', 'identityCardSetting', 'identityCard', 'finalQuiz', 'finalQuizAttempt', 'finalQuizScore', 'finalQuizScheduleMessage', 'pretestQuiz', 'pretestAttempt', 'pretestScheduleMessage'));
+        return view('participant.training_detail', compact('training', 'participant', 'formsL1', 'user', 'attendanceDays', 'participantCertificate', 'identityCardSetting', 'identityCard', 'finalQuiz', 'finalQuizAttempt', 'finalQuizScore', 'finalQuizScheduleMessage', 'pretestQuiz', 'pretestAttempt', 'pretestScheduleMessage', 'roomQuizPhases'));
     }
 
     public function myHistory(Request $request)

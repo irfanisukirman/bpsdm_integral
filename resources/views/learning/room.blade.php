@@ -22,13 +22,13 @@
     <p class="text-muted">{{ $training->nama_pelatihan }}</p>
     @if(session('success'))<div class="alert alert-success" role="status">{{ session('success') }}</div>@endif
     @if($errors->any())<div class="alert alert-danger" role="alert">{{ $errors->first() }}</div>@endif
-    @php($percent = $required->isNotEmpty() ? (int) floor(100 * $requiredDone / $required->count()) : 0)
+    @php($percent = $countedActivities->isNotEmpty() ? (int) floor(100 * $finishedCount / $countedActivities->count()) : 0)
     <div class="learning-layout">
     <nav class="card learning-navigation" aria-label="Daftar isi ruang belajar">
         <div class="card-body d-flex align-items-center justify-content-between gap-2 border-bottom">
             <div>
                 <h5 class="mb-1">Daftar Isi</h5>
-                <small class="text-muted">{{ $requiredDone }} dari {{ $required->count() }} aktivitas wajib selesai</small>
+                <small class="text-muted">{{ $finishedCount }} dari {{ $countedActivities->count() }} aktivitas selesai</small>
             </div>
             <div class="learning-ring" style="--progress: {{ $percent }}%" role="progressbar" aria-label="Progres kelas" aria-valuenow="{{ $percent }}" aria-valuemin="0" aria-valuemax="100"><span>{{ $percent }}%</span></div>
         </div>
@@ -52,7 +52,7 @@
         @endforeach
     </nav>
     <div>
-    @if($required->isNotEmpty() && $requiredDone === $required->count())
+    @if($countedActivities->isNotEmpty() && $finishedCount === $countedActivities->count())
         <div class="alert alert-success" role="status">Kelas selesai.</div>
     @endif
     @foreach($sections as $section)
@@ -65,7 +65,7 @@
                     <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
                         <h6 class="mb-0">{{ $activity->title }}</h6>
                         @if($activity->type !== 'label')<span class="small text-muted">{{ \App\Models\LearningActivity::TYPES[$activity->type] }}</span>@endif
-                        @if($activity->required)<span class="badge bg-label-primary">Wajib</span>@endif
+                        @if($activity->type === 'mini_project')<span class="badge bg-label-secondary">Opsional</span>@endif
                         <div class="ms-auto">
                             @if(!$locked && $activity->completionMode() === 'manual' && !$activity->isChecked($entry)
                                 && ($entry || !in_array($activity->type, ['quiz', 'assignment'], true)))
@@ -124,6 +124,28 @@
                     @endif
                     @if($activity->type === 'quiz')
                         <a class="btn btn-sm btn-primary" href="{{ route('participant.learning.quiz', [$training, $activity]) }}">{{ $entry ? 'Lihat Hasil Kuis' : 'Mulai Kuis' }}</a>
+                    @elseif($activity->type === 'mini_project')
+                        @php($group = $projectGroups->get($activity->id))
+                        @if($group)
+                            <p class="small mb-1">Kelompok <strong>{{ $group->name }}</strong></p>
+                            <p class="small mb-2">Narasumber penilai {{ $group->grader?->name ?? '-' }}</p>
+                        @endif
+                        @if(isset($entry->result['score']))
+                            <p class="small fw-semibold mb-2">Nilai Mini Project {{ number_format($entry->result['score'], 2, ',', '.') }} / 100</p>
+                        @elseif($entry?->path)
+                            <p class="small text-muted mb-2">{{ $group ? 'Menunggu penilaian narasumber.' : 'Laporan diterima. Menunggu pembagian kelompok dan penunjukan narasumber.' }}</p>
+                        @endif
+                        @if($entry?->path)<p class="small mb-2">Laporan terkirim {{ $entry->filename }}</p>@endif
+                        <form method="POST" enctype="multipart/form-data" action="{{ route('participant.learning.assignment', [$training, $activity]) }}"
+                              class="d-flex flex-wrap align-items-end gap-2"
+                              @if(isset($entry->result['score'])) onsubmit="return confirm('Mengganti laporan akan menghapus nilai lama dan mengirim laporan untuk dinilai ulang. Lanjutkan?')" @endif>
+                            @csrf
+                            <label>
+                                <span class="form-label">Laporan Mini Project (PDF, maks. 20 MB)</span>
+                                <input class="form-control form-control-sm" type="file" name="submission" accept=".pdf,application/pdf" required>
+                            </label>
+                            <button class="btn btn-sm btn-primary">{{ $entry?->path ? 'Ganti Laporan' : 'Kirim Laporan' }}</button>
+                        </form>
                     @elseif($activity->type === 'assignment')
                         @if($activity->due_at)<p class="small text-muted mb-2">Tenggat {{ $activity->due_at->format('d-m-Y H:i') }} WIB</p>@endif
                         @if($entry)

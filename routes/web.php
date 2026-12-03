@@ -415,6 +415,9 @@ Route::middleware(['auth'])->group(function () {
         ->prefix('pengajar/penilaian')->name('pengajar.assessments.')->group(function () {
             Route::get('/', 'teacherAssessments')->name('index');
             Route::get('/{training}/{activity}', 'teacherAssignment')->name('show');
+            Route::get('/{training}/{activity}/mini-project/{participant}', 'projectEvaluation')->name('project.edit');
+            Route::get('/{training}/{activity}/mini-project/{participant}/laporan', 'previewProjectReport')->name('project.report');
+            Route::put('/{training}/{activity}/mini-project/{participant}', 'saveProjectEvaluation')->name('project.update');
             Route::get('/{training}/{activity}/{submission}/berkas', 'previewSubmission')->whereNumber('submission')->name('preview');
             Route::put('/{training}/{activity}/{submission}/nilai', 'gradeAssignment')->whereNumber('submission')->name('grade');
         });
@@ -501,6 +504,8 @@ Route::middleware(['auth'])->group(function () {
     Route::controller(\App\Http\Controllers\LearningRoomController::class)
         ->prefix('trainings/{training}/ruang-belajar')->name('learning.')->group(function () {
             Route::get('/', 'manage')->name('manage');
+            Route::get('/export-progres/{group}', 'exportProgress')
+                ->whereIn('group', ['perangkat-daerah', 'kabupaten-kota'])->name('progress.export');
             Route::put('/publikasi', 'publish')->name('publish');
             Route::put('/urutan', 'saveSequence')->name('sequence');
             Route::put('/susunan', 'reorder')->name('reorder');
@@ -510,6 +515,7 @@ Route::middleware(['auth'])->group(function () {
             Route::put('/aktivitas/{activity}', 'saveActivity')->name('update');
             Route::delete('/aktivitas/{activity}', 'deleteActivity')->name('delete');
             Route::get('/aktivitas/{activity}/hasil', 'submissions')->name('submissions');
+            Route::get('/aktivitas/{activity}/hasil/mini-project/{participant}/laporan', 'previewProjectReport')->name('submissions.project.report');
             Route::get('/aktivitas/{activity}/hasil/{submission}', 'downloadSubmission')->whereNumber('submission')->name('submissions.download');
             Route::put('/aktivitas/{activity}/hasil/{submission}/nilai', 'gradeAssignment')->whereNumber('submission')->name('submissions.grade');
             Route::get('/kuis/{activity}', 'quizSettings')->name('quiz.settings');
@@ -527,6 +533,8 @@ Route::middleware(['auth'])->group(function () {
     Route::get('trainings/{training}/identity-card', [TrainingIdentityCardController::class, 'settings'])->name('training-id-cards.settings');
     Route::put('trainings/{training}/identity-card', [TrainingIdentityCardController::class, 'updateSettings'])->name('training-id-cards.settings.update');
     Route::get('trainings/{id}/execution-notes', [TrainingController::class, 'executionNotes'])->name('trainings.execution-notes.index');
+    Route::put('trainings/{id}/execution-notes/keaktifan/{participantId}', [TrainingController::class, 'saveParticipationScore'])
+        ->whereNumber('participantId')->name('trainings.execution-notes.participation');
     Route::post('trainings/{id}/execution-notes', [TrainingController::class, 'storeExecutionNote'])->name('trainings.execution-notes.store');
     Route::put('trainings/{id}/execution-notes/{noteId}', [TrainingController::class, 'updateExecutionNote'])->name('trainings.execution-notes.update');
     Route::delete('trainings/{id}/execution-notes/{noteId}', [TrainingController::class, 'deleteExecutionNote'])->name('trainings.execution-notes.destroy');
@@ -633,6 +641,9 @@ Route::middleware(['auth'])->group(function () {
     // Level 2: Learning
     Route::get('evaluasi/l2', [EvaluationLevel2Controller::class, 'indexAll'])->name('evaluasi.l2'); // List Pelatihan L2
     Route::controller(EvaluationLevel2Controller::class)->prefix('trainings/{training}/evaluasi-l2')->name('evall2.')->group(function () {
+        Route::get('/rekap-teknis', 'redirectTechnicalRecap')->name('technical-recap');
+        Route::get('/rekap-teknis/pengaturan', 'technicalRecapSettings')->name('technical-recap.settings');
+        Route::put('/rekap-teknis', 'saveTechnicalRecap')->name('technical-recap.save');
         Route::get('/', 'index')->name('index');
         Route::put('/nilai/{participant}', 'correctScore')->name('quiz.score');
         foreach (['quiz' => '', 'pretest' => 'pretest'] as $name => $prefix) {

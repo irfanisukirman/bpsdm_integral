@@ -40,4 +40,36 @@ class TrainingExecutionNoteTest extends TestCase
         $this->get(route('trainings.execution-notes.index',[$other,'edit'=>$note->id]))->assertNotFound();
         $this->assertModelExists($note);
     }
+
+    public function test_only_technical_training_managers_can_score_approved_participant_activity(): void
+    {
+        $manager = User::factory()->create(['role' => 'admin_bidang', 'bidang' => 'Bidang A']);
+        $outsider = User::factory()->create(['role' => 'admin_bidang', 'bidang' => 'Bidang B']);
+        $training = $this->training($manager);
+        $training->update(['program_evaluasi' => 'Teknis']);
+        $managerial = $this->training($manager);
+        $managerial->update(['program_evaluasi' => 'PKP']);
+        $participant = $training->participants()->create([
+            'name' => 'Peserta Teknis', 'nip_nik' => '123456789012345678', 'registration_status' => 'approved',
+        ]);
+        $pending = $training->participants()->create([
+            'name' => 'Peserta Menunggu', 'nip_nik' => '123456789012345679', 'registration_status' => 'pending',
+        ]);
+        $page = route('trainings.execution-notes.index', [$training, 'tab' => 'keaktifan']);
+        $store = route('trainings.execution-notes.participation', [$training, $participant]);
+
+        $this->actingAs($outsider)->put($store, ['participation_score' => 85])->assertForbidden();
+        $this->actingAs($manager)->get($page)->assertOk()->assertSee('Peserta Teknis')->assertDontSee('Peserta Menunggu');
+        $this->from($page)->put($store, ['participation_score' => 101])->assertSessionHasErrors('participation_score');
+        $this->from($page)->put($store, ['participation_score' => 0])->assertRedirect($page)->assertSessionHasNoErrors();
+        $this->assertEquals(0, $participant->fresh()->participation_score);
+        $this->from($page)->put($store, ['participation_score' => 87.5])->assertRedirect($page)->assertSessionHasNoErrors();
+        $this->assertEquals(87.5, $participant->fresh()->participation_score);
+        $this->get($page)->assertOk()->assertSee('87.5')->assertSee('1 / 1');
+        $this->put(route('trainings.execution-notes.participation', [$training, $pending]), ['participation_score' => 85])->assertNotFound();
+        $this->get(route('trainings.execution-notes.index', [$managerial, 'tab' => 'keaktifan']))
+            ->assertOk()->assertDontSee('Penilaian Keaktifan');
+        $this->put(route('trainings.execution-notes.participation', [$managerial, $participant]), ['participation_score' => 85])->assertNotFound();
+    }
+
 }

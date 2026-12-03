@@ -27,7 +27,21 @@
                     @endforeach
                 </select>
             </div>
-            <div class="mb-3" data-learning-types="file video quiz assignment label announcement image">
+            <div class="mb-3" data-learning-types="mini_project" hidden>
+                <h5 class="mb-1">Kelompok dan Narasumber Penilai</h5>
+                <p class="text-muted small">Tentukan anggota dan satu narasumber per kelompok. Mini Project bersifat opsional. Ceklis terisi setelah peserta mengunggah laporan.</p>
+                @php($projectGroups = old('project_groups', $editing?->projectGroups->toArray() ?? []))
+                <div id="learningProjectGroups">
+                    @foreach(array_values((array) ($projectGroups ?: [[]])) as $index => $group)
+                        @include('learning.project-group-fields', ['index' => $index, 'group' => $group])
+                    @endforeach
+                </div>
+                <template id="learningProjectGroupTemplate">
+                    @include('learning.project-group-fields', ['index' => '__INDEX__', 'group' => []])
+                </template>
+                <button type="button" id="addLearningProjectGroup" class="btn btn-sm btn-outline-primary">Tambah Kelompok</button>
+            </div>
+            <div class="mb-3" data-learning-types="file video quiz assignment mini_project label announcement image">
                 <label for="learningParent" class="form-label">Bagian</label>
                 <select id="learningParent" class="form-select" name="parent_id">
                     <option value="">Pilih Bagian</option>
@@ -44,6 +58,18 @@
                 <label for="learningBody" class="form-label">Deskripsi atau Instruksi</label>
                 <textarea id="learningBody" class="form-control" name="body" rows="4">{{ old('body', $editing?->body) }}</textarea>
             </div>
+            @if($training->program_evaluasi === 'Teknis')
+                <div class="mb-3" data-learning-types="quiz">
+                    <label for="learningQuizPhase" class="form-label">Jenis Kuis</label>
+                    <select id="learningQuizPhase" name="quiz_phase" class="form-select">
+                        <option value="">Kuis Biasa</option>
+                        @foreach(\App\Models\LearningActivity::QUIZ_PHASES as $phase => $label)
+                            <option value="{{ $phase }}" @selected(old('quiz_phase', $editing?->quiz_phase) === $phase)>{{ $label }}</option>
+                        @endforeach
+                    </select>
+                    <div class="form-text">Pretest dan Posttest mengisi kolomnya masing-masing di Rekap Nilai Level 2 Teknis.</div>
+                </div>
+            @endif
             <div class="mb-3" data-learning-types="video">
                 <label for="learningVideoUrl" class="form-label">Tautan YouTube atau Vimeo</label>
                 <input id="learningVideoUrl" class="form-control" name="video_url" type="text" inputmode="url" maxlength="2048"
@@ -78,13 +104,8 @@
                     <option value="">Bawaan Jenis Aktivitas</option>
                     <option value="auto" @selected($mode === 'auto')>Otomatis</option>
                     <option value="manual" @selected($mode === 'manual')>Manual oleh Peserta</option>
-                    <option value="none" @selected($mode === 'none')>Tanpa Ceklis</option>
                 </select>
                 <div class="form-text">Ceklis otomatis tersedia untuk unduhan materi, video, kuis, dan penugasan.</div>
-            </div>
-            <div class="form-check mb-3" data-learning-types="file video quiz assignment label announcement image">
-                <input id="learningRequired" class="form-check-input" name="required" value="1" type="checkbox" @checked(old('required', $editing?->required))>
-                <label for="learningRequired" class="form-check-label">Wajib untuk penyelesaian kelas</label>
             </div>
             <button class="btn btn-primary">Simpan</button>
             <a class="btn btn-outline-secondary" href="{{ route('learning.manage', $training) }}">Batal</a>
@@ -108,6 +129,22 @@
         auto.disabled = !['file', 'video', 'quiz', 'assignment'].includes(type.value);
         if (auto.disabled && auto.selected) completion.value = '';
     };
+    const groups = document.getElementById('learningProjectGroups');
+    const template = document.getElementById('learningProjectGroupTemplate');
+    let nextGroupIndex = groups.children.length;
+    document.getElementById('addLearningProjectGroup').addEventListener('click', () => {
+        const group = template.content.cloneNode(true);
+        const index = nextGroupIndex++;
+        group.querySelectorAll('[name]').forEach(input => {
+            input.name = input.name.replace('__INDEX__', index);
+        });
+        groups.append(group);
+        groups.lastElementChild.querySelector('input').focus();
+    });
+    groups.addEventListener('click', event => {
+        const button = event.target.closest('[data-remove-project-group]');
+        if (button) button.closest('fieldset').remove();
+    });
     type.addEventListener('change', refreshCompletion);
     refreshCompletion();
 })();

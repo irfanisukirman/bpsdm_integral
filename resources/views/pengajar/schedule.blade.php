@@ -140,8 +140,9 @@
                                 </div>
                                 <div class="col-lg-2 text-lg-end">
                                     <div class="mb-2">
-                                        <span class="badge bg-label-{{ $documentsComplete ? 'success' : 'danger' }}">
-                                            <i class="bx {{ $documentsComplete ? 'bx-check' : 'bx-file' }} me-1"></i>{{ $documentsComplete ? 'Dokumen Lengkap' : 'Dokumen Belum Lengkap' }}
+                                        <span class="badge schedule-documents-badge bg-label-{{ $documentsComplete ? 'success' : 'danger' }}">
+                                            <i class="bx {{ $documentsComplete ? 'bx-check' : 'bx-file' }}" aria-hidden="true"></i>
+                                            <span>{{ $documentsComplete ? 'Dokumen Lengkap' : 'Dokumen Belum Lengkap' }}</span>
                                         </span>
                                     </div>
                                     <a href="{{ route('pengajar.manage', $training) }}" class="btn btn-sm btn-outline-primary">Buka Sesi</a>
@@ -176,6 +177,17 @@
     .schedule-row:not(:last-child)::before { content: ''; position: absolute; left: 2rem; top: 3.2rem; bottom: -1rem; width: 2px; background: #e6e8ed; }
     .timeline-marker { position: absolute; left: 1.25rem; top: 1.75rem; width: 1.55rem; height: 1.55rem; border-radius: 50%; color: #fff; display: grid; place-items: center; z-index: 1; }
     .timeline-marker i { font-size: .95rem; }
+    .schedule-documents-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: .3rem;
+        max-width: 100%;
+        white-space: normal;
+        text-align: start;
+        line-height: 1.25;
+    }
+    .schedule-documents-badge .bx { flex-shrink: 0; }
+    .schedule-documents-badge > span { min-width: 0; overflow-wrap: anywhere; }
     @media (max-width: 767.98px) {
         .schedule-row { padding-left: 3.6rem !important; }
         .timeline-marker { left: 1rem; }

@@ -60,6 +60,7 @@ class LearningRoomTest extends TestCase
         $material = LearningActivity::where('type', 'file')->firstOrFail();
         $quiz = LearningActivity::where('type', 'quiz')->firstOrFail();
         $assignment = LearningActivity::where('type', 'assignment')->firstOrFail();
+        LearningActivity::where('type', 'video')->update(['required' => false]);
         $settings = route('learning.quiz.settings', [$training, $quiz]);
         $this->get($settings)->assertOk()->assertSee('Impor Soal Excel')->assertSee('Tambah Soal');
         $this->get(route('learning.quiz.template', [$training, $quiz]))->assertDownload('template-soal-ruang-belajar.xlsx');
@@ -70,11 +71,11 @@ class LearningRoomTest extends TestCase
         $this->put(route('learning.sequence', $training), ['sequential' => 1])->assertSessionHasNoErrors();
         $quiz->refresh();
         $this->actingAs($learner)->get(route('participant.training.show', $training))->assertOk()->assertSee($room);
-        $this->get($room)->assertOk()->assertSee('0 dari 3 aktivitas wajib selesai')->assertSee('Terkunci');
+        $this->get($room)->assertOk()->assertSee('0 dari 4 aktivitas selesai')->assertSee('Terkunci');
         $this->get(route('participant.learning.quiz', [$training, $quiz]))->assertForbidden();
         $response = $this->post(route('participant.learning.material.download', [$training, $material]))->assertDownload('modul.pdf');
         $response->streamedContent();
-        $this->get($room)->assertOk()->assertSee('1 dari 3 aktivitas wajib selesai');
+        $this->get($room)->assertOk()->assertSee('1 dari 4 aktivitas selesai');
         $this->get(route('participant.learning.quiz', [$training, $quiz]))->assertOk()
             ->assertSee('Pertanyaan kelas')->assertSee('Nomor Soal')->assertDontSee('"correct"', false);
         $this->post(route('participant.learning.quiz.submit', [$training, $quiz]), [
@@ -84,7 +85,7 @@ class LearningRoomTest extends TestCase
         $this->post(route('participant.learning.assignment', [$training, $assignment]), [
             'submission' => UploadedFile::fake()->create('jawaban.pdf', 10, 'application/pdf'),
         ])->assertRedirect();
-        $this->get($room)->assertOk()->assertSee('3 dari 3 aktivitas wajib selesai')->assertSee('100%')
+        $this->get($room)->assertOk()->assertSee('3 dari 4 aktivitas selesai')->assertSee('75%')
             ->assertSee('Putar Video');
         $this->assertDatabaseMissing('evaluation_results_l2', ['participant_id' => $participant->id]);
         $submission = $assignment->progress()->sole();
@@ -136,6 +137,46 @@ class LearningRoomTest extends TestCase
         $this->actingAs($learner)->get($room)->assertSee('Nilai tugas 91,00 / 100');
         $this->actingAs($admin);
 
+        $municipality = \App\Models\InstitutionMunicipality::firstOrFail();
+        $learner->update(['institution_municipality_id' => $municipality->id, 'instansi' => 'Dinas Uji']);
+        $group = route('learning.progress.export', [$training, 'kabupaten-kota']);
+        $this->actingAs($learner)->get($group)->assertForbidden();
+        $file = $this->actingAs($admin)->get($group)->assertDownload('progres-ruang-belajar-'.$training->id.'-kabupaten-kota.xlsx');
+        \PhpOffice\PhpSpreadsheet\Cell\Cell::setValueBinder(new \PhpOffice\PhpSpreadsheet\Cell\DefaultValueBinder);
+        $workbook = \PhpOffice\PhpSpreadsheet\IOFactory::load($file->baseResponse->getFile()->getPathname());
+        $this->assertSame(['Penyelesaian', 'Nilai'], $workbook->getSheetNames());
+        $sheet = $workbook->getSheetByName('Penyelesaian');
+        $grades = $workbook->getSheetByName('Nilai');
+        $this->assertSame('Kabupaten/Kota Instansi', $sheet->getCell('C1')->getValue());
+        $rows = collect($sheet->toArray())->keyBy(0);
+        $this->assertSame($municipality->name, $rows['Peserta Uji'][2]);
+        $this->assertSame('199712122024211007', $rows['Peserta Uji'][1]);
+        $this->assertSame('75%', $rows['Peserta Uji'][6]);
+        $this->assertStringEndsWith(' / Video Tambahan', $sheet->getCell('K1')->getValue());
+        $this->assertSame('0%', $rows['Peserta Belum Kirim'][6]);
+        $this->assertNull($rows['Peserta Belum Kirim'][7]);
+        $this->assertMatchesRegularExpression('~^\d{2}/\d{2}/\d{4} \d{2}:\d{2} WIB$~', $rows['Peserta Uji'][7]);
+        $gradeRows = collect($grades->toArray(null, true, false))->keyBy(0);
+        $this->assertEquals([100, 100, 91, 0], array_slice($gradeRows['Peserta Uji'], 4));
+        $this->assertEquals([0, 0, 0, 0], array_slice($gradeRows['Peserta Belum Kirim'], 4));
+        $this->assertSame('n', $grades->getCell('G3')->getDataType());
+        $this->assertNotNull($submission->fresh()->automatic_completed_at);
+        $byWorkplace = $this->get(route('learning.progress.export', [$training, 'perangkat-daerah']))
+            ->assertDownload('progres-ruang-belajar-'.$training->id.'-perangkat-daerah.xlsx');
+        $workplaceSheet = \PhpOffice\PhpSpreadsheet\IOFactory::load($byWorkplace->baseResponse->getFile()->getPathname())->getActiveSheet();
+        $this->assertSame('Perangkat Daerah / Instansi', $workplaceSheet->getCell('C1')->getValue());
+        $this->get($manage)->assertOk()->assertSee('Dinas Uji')->assertSee($municipality->name);
+        foreach (['perangkat-daerah' => 'Dinas Uji', 'kabupaten-kota' => $municipality->name] as $groupType => $groupName) {
+            $filtered = $this->get(route('learning.progress.export', [
+                $training, $groupType, 'selected_group' => $groupName,
+            ]))->assertDownload();
+            $filteredSheet = \PhpOffice\PhpSpreadsheet\IOFactory::load($filtered->baseResponse->getFile()->getPathname())->getActiveSheet();
+            $this->assertSame(2, $filteredSheet->getHighestDataRow());
+            $this->assertSame('Peserta Uji', $filteredSheet->getCell('A2')->getValue());
+            $this->assertSame($groupName, $filteredSheet->getCell('C2')->getValue());
+        }
+
+
 
 
         $quizUrl = route('participant.learning.quiz', [$training, $quiz]);
@@ -157,6 +198,47 @@ class LearningRoomTest extends TestCase
         $this->actingAs($learner)->get($quizUrl)->assertSee('Tanpa batas')->assertSee('0,00')->assertSee('Coba Lagi');
         $this->actingAs($admin)->put($updateQuiz, array_replace($policy, ['grade_method' => 'highest']))->assertRedirect($settings);
         $this->get(route('learning.submissions', [$training, $quiz]))->assertOk()->assertSee('100,00')->assertSee('2 percobaan');
+
+        $recapUrl = route('evall2.index', $training);
+        $recapSave = route('evall2.technical-recap.save', $training);
+        $participant->evaluationL2()->create(['pretest' => 70, 'postest' => 80]);
+        $participant->participation_score = 90;
+        $participant->save();
+        $this->get($recapUrl)->assertOk()->assertSee('Rekap Nilai Level 2 Teknis')->assertDontSee('Pengaturan Soal');
+        $this->get(route('evall2.quiz.manage', $training))->assertRedirect($recapUrl);
+        $this->get(route('evall2.technical-recap', $training))->assertRedirect($recapUrl);
+        $this->get($recapUrl)->assertOk()->assertSee('Kuis Dasar')->assertSee('Tugas Dasar')->assertDontSee('91,90');
+        $bobots = ['posttest' => 20, 'participation' => 5, 'activity_'.$quiz->id => 35, 'activity_'.$assignment->id => 40];
+        $this->from($recapUrl)->put($recapSave, ['weights' => array_replace($bobots, ['posttest' => 25]), 'pass_score' => 85])
+            ->assertSessionHasErrors('weights');
+        $this->put($recapSave, ['weights' => $bobots, 'pass_score' => 85])->assertRedirect($recapUrl)->assertSessionHasNoErrors();
+        $this->get($recapUrl)->assertOk()->assertSee('91,90')->assertSee('Sangat Memuaskan')->assertSee('Nilai belum lengkap');
+        $recapSettings = route('evall2.technical-recap.settings', $training);
+        $this->get($recapUrl)->assertOk()->assertDontSee('Simpan Pengaturan')->assertDontSee('name="pass_score"', false);
+        $this->get($manage)->assertSee($recapSettings);
+        $this->get($recapSettings)->assertOk()->assertSee('Standar Kelulusan')->assertSee('Simpan Pengaturan');
+        $quizUpdate = route('learning.update', [$training, $quiz]);
+        $quizFields = ['type' => 'quiz', 'title' => $quiz->title, 'parent_id' => $section->id];
+        $this->get(route('learning.edit', [$training, $quiz]))->assertSee('Jenis Kuis')->assertSee('Kuis Biasa');
+        $this->put($quizUpdate, $quizFields + ['quiz_phase' => 'posttest'])->assertRedirect($manage)->assertSessionHasNoErrors();
+        $this->get($recapUrl)->assertOk()
+            ->assertViewHas('rows', fn ($rows) => (float) $rows->firstWhere('participant.id', $participant->id)['scores']['posttest'] === 100.0)
+            ->assertViewHas('components', fn ($columns) => !isset($columns['activity_'.$quiz->id]));
+        $dashboardUrl = route('evall12.dashboard', $training);
+        $this->get($dashboardUrl)->assertOk()->assertViewHas('preAverage', 70.0)
+            ->assertViewHas('postAverage', 100.0)->assertViewHas('gainAverage', 30.0);
+        $this->actingAs($learner)->get(route('participant.training.show', [$training, 'tab' => 'evaluasi']))
+            ->assertOk()->assertSee($room.'#aktivitas-'.$quiz->id);
+        $this->actingAs($admin)->put($quizUpdate, $quizFields + ['quiz_phase' => 'pretest'])->assertRedirect($manage);
+        $this->get($recapUrl)->assertOk()
+            ->assertViewHas('rows', fn ($rows) => (float) $rows->firstWhere('participant.id', $participant->id)['pretest'] === 100.0);
+        $this->put($quizUpdate, $quizFields + ['quiz_phase' => ''])->assertRedirect($manage);
+
+        $training->update(['program_evaluasi' => 'PKP']);
+        $this->get(route('evall2.technical-recap', $training))->assertNotFound();
+        $this->get($recapUrl)->assertOk()->assertSee('Pengaturan Soal')->assertDontSee('Rekap Nilai Level 2 Teknis');
+        $training->update(['program_evaluasi' => 'Teknis']);
+
 
         $this->post($store, ['type' => 'section', 'title' => 'Bagian Lanjutan'])->assertRedirect($manage);
         $nextSection = LearningActivity::where('title', 'Bagian Lanjutan')->firstOrFail();
@@ -185,7 +267,7 @@ class LearningRoomTest extends TestCase
         $this->assertSame(1, $video->progress()->where('participant_id', $participant->id)->count());
 
         $this->actingAs($admin)->post($store, [
-            'type' => 'label', 'title' => 'Baca Instruksi', 'parent_id' => $section->id, 'completion_mode' => 'manual',
+            'type' => 'label', 'title' => 'Baca Instruksi', 'parent_id' => $section->id,
         ])->assertRedirect($manage);
         $instructions = LearningActivity::where('title', 'Baca Instruksi')->sole();
         $this->post($store, [
@@ -223,7 +305,7 @@ class LearningRoomTest extends TestCase
         $this->actingAs($admin)->get($manage)->assertOk()
             ->assertSee($createPage)->assertSee($editPage)->assertSee($deleteNext)
             ->assertDontSee('learningVideoUrl');
-        $this->get($createPage)->assertOk()->assertSee('Tambah Bagian atau Aktivitas')->assertSee('learningVideoUrl')
+        $this->get($createPage)->assertOk()->assertSee('Tambah Bagian atau Aktivitas')->assertSee('learningVideoUrl')->assertDontSee('Wajib untuk penyelesaian kelas')
             ->assertSee('data-learning-types="file image"  hidden', false)->assertDontSee('MP4 dapat diunggah');
         $this->get($editPage)->assertOk()->assertSee('Edit Bagian atau Aktivitas')->assertSee('Video YouTube')
             ->assertDontSee('learningAttachment');
@@ -264,5 +346,121 @@ class LearningRoomTest extends TestCase
 
         $this->from($manage)->delete($deleteNext)->assertRedirect($manage)->assertSessionHasNoErrors();
         $this->assertModelMissing($next);
+
+        $waiting = $training->participants()->where('name', 'Peserta Belum Kirim')->sole();
+        $projectRoster = [
+            ['name' => 'Kelompok A', 'grader_user_id' => $teacher->id, 'participant_ids' => [$participant->id]],
+            ['name' => 'Kelompok B', 'grader_user_id' => $otherTeacher->id, 'participant_ids' => [$waiting->id]],
+        ];
+        $projectFields = ['type' => 'mini_project', 'title' => 'Presentasi Mini Project', 'parent_id' => $section->id];
+        $duplicate = $projectRoster;
+        $duplicate[1]['participant_ids'] = [$participant->id];
+        $this->from($createPage)->post($store, $projectFields + ['project_groups' => $duplicate])
+            ->assertRedirect($createPage)->assertSessionHasErrors();
+        $this->post($store, $projectFields + ['project_groups' => $projectRoster])
+            ->assertRedirect($manage)->assertSessionHasNoErrors();
+        $project = LearningActivity::where('type', 'mini_project')->sole();
+        $projectPage = route('pengajar.assessments.show', [$training, $project]);
+        $projectForm = route('pengajar.assessments.project.edit', [$training, $project, $participant]);
+        $projectSave = route('pengajar.assessments.project.update', [$training, $project, $participant]);
+        $reportUrl = route('pengajar.assessments.project.report', [$training, $project, $participant]);
+        $uploadReport = route('participant.learning.assignment', [$training, $project]);
+        $this->actingAs($teacher)->get($projectForm)->assertOk()->assertSee('Peserta belum mengunggah laporan');
+        $this->actingAs($admin)->post($store, ['type' => 'label', 'title' => 'Aktivitas Sesudah Mini Project', 'parent_id' => $section->id])
+            ->assertRedirect($manage);
+        $followingActivity = LearningActivity::where('title', 'Aktivitas Sesudah Mini Project')->sole();
+        $projectUpdate = route('learning.update', [$training, $project]);
+        $this->put($projectUpdate, $projectFields + ['project_groups' => [$projectRoster[1]]])->assertRedirect($manage);
+        $this->actingAs($learner)->get($room)->assertOk()->assertSee('Opsional')->assertSee('Kirim Laporan')
+            ->assertSee('Tandai Aktivitas Sesudah Mini Project selesai');
+        $this->post(route('participant.learning.manual', [$training, $followingActivity]))->assertRedirect();
+        $this->get($room)->assertOk()->assertSee('Kelas selesai.')->assertSee('100%');
+        $this->post($uploadReport, [
+            'submission' => UploadedFile::fake()->createWithContent('laporan.pdf', "%PDF-1.4\n%%EOF"),
+        ])->assertRedirect()->assertSessionHasNoErrors();
+        $report = $project->progress()->sole();
+        $this->assertTrue((bool) $report->automatic_checked);
+        $this->assertNotNull($report->automatic_completed_at);
+        $legacyReport = clone $report;
+        $legacyReport->automatic_checked = false;
+        $legacyReport->automatic_completed_at = null;
+        $this->assertTrue($project->isChecked($legacyReport));
+        $this->get($room)->assertOk()->assertSee('laporan.pdf')->assertSee('Laporan diterima. Menunggu pembagian kelompok');
+        $adminPdf = route('learning.submissions.project.report', [$training, $project, $participant]);
+        $adminResults = route('learning.submissions', [$training, $project]);
+        $this->get($adminPdf)->assertForbidden();
+        $this->actingAs($admin)->get($adminResults)->assertOk()->assertSee('Laporan Tanpa Kelompok')
+            ->assertSee('laporan.pdf')->assertSee('Lihat PDF')->assertSee($adminPdf);
+        $this->get($adminPdf)->assertOk()->assertHeader('Content-Type', 'application/pdf');
+        $this->put($projectUpdate, $projectFields + ['project_groups' => $projectRoster])->assertRedirect($manage);
+        $this->get($adminResults)->assertOk()->assertSee($adminPdf)->assertDontSee('Laporan Tanpa Kelompok');
+        $this->actingAs($learner)->get($room)->assertSee('Menunggu penilaian narasumber.');
+        $this->actingAs($admin);
+
+        $assessment = [
+            'project_title' => 'Pemeriksaan Mutu Pekerjaan',
+            'report_version' => hash('sha256', $report->path),
+            'field_study' => 80,
+            'mastery' => 90,
+            'evaluated_at' => '2026-12-03T09:00',
+            'recommendation' => 'achieved',
+            'scores' => [...array_fill(0, 9, 80), ...array_fill(0, 5, 90), ...array_fill(0, 4, 100)],
+        ];
+        $this->get(route('learning.submissions', [$training, $project]))->assertOk()->assertSee('Kelompok A')->assertSee('Kelompok B');
+        $this->actingAs($otherTeacher)->get($projectForm)->assertForbidden();
+        $this->put($projectSave, $assessment)->assertForbidden();
+        $this->get($reportUrl)->assertForbidden();
+        $this->actingAs($teacher)->get(route('pengajar.assessments.index'))->assertOk()->assertSee('Presentasi Mini Project');
+        $this->get($projectPage)->assertOk()->assertSee('Kelompok A')->assertDontSee('Kelompok B');
+        $this->get($projectForm)->assertOk()->assertSee('Ketepatan jawaban teknis')->assertSee('scores[17]', false)
+            ->assertSee('laporan.pdf')->assertSee('name="field_study"', false)->assertSee('name="mastery"', false)->assertSee('src="'.$reportUrl.'"', false);
+        $this->get($reportUrl)->assertOk()->assertHeader('Content-Type', 'application/pdf');
+        $invalidAssessment = $assessment;
+        $invalidAssessment['scores'][17] = 101;
+        $this->from($projectForm)->put($projectSave, $invalidAssessment)->assertSessionHasErrors('scores.17');
+        $this->from($projectForm)->put($projectSave, $assessment)->assertRedirect($projectPage)->assertSessionHasNoErrors();
+        $this->get($projectPage)->assertOk()->assertSee('86,00');
+        $this->assertEquals(86, $project->progress()->sole()->result['score']);
+        $this->assertEquals(80, $report->fresh()->summary_scores['field_study']);
+        $this->assertEquals(90, $report->fresh()->summary_scores['mastery']);
+        $this->actingAs($admin)->get($recapUrl)->assertOk()->assertSee('Kuis Dasar')->assertSee('Nilai Mini Project')
+            ->assertSee('Presentasi Studi Lapang')->assertSee('Penguasaan Materi')
+            ->assertViewHas('rows', function ($rows) use ($participant, $project) {
+                $scores = $rows->firstWhere('participant.id', $participant->id)['scores'];
+                return $scores['field_study_'.$project->id] == 80
+                    && $scores['mastery_'.$project->id] == 90 && $scores['activity_'.$project->id] == 86;
+            });
+        $training->forceFill(['technical_l2_recap' => null])->save();
+        $this->get($recapUrl)->assertOk()->assertSee('25%')->assertSee('10%')->assertSee('40%')
+            ->assertViewHas('rows', function ($rows) use ($participant) {
+                $row = $rows->firstWhere('participant.id', $participant->id);
+                return $row['final'] === 83.9 && $row['passed'] === null;
+            });
+        $this->get($dashboardUrl)->assertOk()->assertSee('Komponen Nilai Level 2 Teknis')
+            ->assertSee('Presentasi Studi Lapang')->assertSee('Penguasaan Materi')->assertSee('Nilai Mini Project')
+            ->assertViewHas('technicalLevel2', function ($summary) {
+                $components = $summary['components']->keyBy('label');
+                return $summary['final_average'] === 83.9
+                    && $summary['final_count'] === 1
+                    && $components['Presentasi Studi Lapang']['average'] === 80.0
+                    && $components['Penguasaan Materi']['average'] === 90.0
+                    && $components['Nilai Mini Project']['average'] === 86.0;
+            });
+
+        $this->actingAs($admin)->get(route('learning.submissions', [$training, $project]))->assertOk()
+            ->assertSee('Hasil per Kelompok')->assertSee('Nilai Mini Project')
+            ->assertDontSee('Kesimpulan dan Rekapitulasi Nilai')->assertDontSee('Predikat')
+            ->assertDontSee('<th scope="col">Aksi</th>', false);
+
+        $this->actingAs($learner)->get($room)->assertOk()->assertSee('Kelompok A')->assertSee('Nilai Mini Project 86,00 / 100');
+        $this->post($uploadReport, [
+            'submission' => UploadedFile::fake()->createWithContent('laporan-revisi.pdf', "%PDF-1.4\n%%EOF"),
+        ])->assertRedirect();
+        $this->assertNull($report->fresh()->result);
+        $this->assertTrue((bool) $report->fresh()->automatic_checked);
+        $this->assertEquals($report->automatic_completed_at, $report->fresh()->automatic_completed_at);
+        $this->actingAs($teacher)->from($projectForm)->put($projectSave, $assessment)->assertSessionHasErrors('report_version');
+
+
     }
 }

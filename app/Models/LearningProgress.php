@@ -8,7 +8,24 @@ class LearningProgress extends Model
 {
     protected $table = 'learning_progress';
     protected $guarded = ['id', 'learning_activity_id'];
-    protected $casts = ['result' => 'array'];
+    protected $casts = [
+        'result' => 'array',
+        'summary_scores' => 'array',
+        'automatic_completed_at' => 'datetime',
+        'manual_completed_at' => 'datetime',
+    ];
+
+    public function markAutomaticCompletion(): void
+    {
+        $this->automatic_completed_at ??= $this->automatic_checked ? ($this->created_at ?? now()) : now();
+        $this->automatic_checked = true;
+    }
+
+    public function markManualCompletion(): void
+    {
+        $this->manual_completed_at ??= $this->manual_checked ? ($this->updated_at ?? now()) : now();
+        $this->manual_checked = true;
+    }
 
     public function quizScores(): array
     {

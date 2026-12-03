@@ -21,9 +21,30 @@
             <span class="notes-hero__icon"><i class="bx bx-note"></i></span>
             <div class="min-w-0"><span class="notes-eyebrow">PENGAMATAN KELAS</span><h3 class="fw-bold text-white mt-1 mb-2">Catatan Pelaksanaan</h3><p class="mb-0">{{ $training->nama_pelatihan }}</p></div>
         </div>
-        <div class="notes-total"><strong>{{ $notes->total() }}</strong><span>Total catatan</span></div>
+        <div class="notes-total">
+            <strong>{{ $showParticipation ? $scoredCount.' / '.$participants->total() : $notes->total() }}</strong>
+            <span>{{ $showParticipation ? 'Peserta dinilai' : 'Total catatan' }}</span>
+        </div>
     </section>
 
+    @if($isTechnical)
+        <nav class="execution-tabs mb-4" aria-label="Catatan dan keaktifan">
+            <a class="nav-link execution-tab {{ $showParticipation ? '' : 'active' }}"
+               href="{{ route('trainings.execution-notes.index', $training) }}"
+               @unless($showParticipation) aria-current="page" @endunless>
+                <i class="bx bx-note" aria-hidden="true"></i><span>Catatan Pelaksanaan</span>
+            </a>
+            <a class="nav-link execution-tab {{ $showParticipation ? 'active' : '' }}"
+               href="{{ route('trainings.execution-notes.index', [$training, 'tab' => 'keaktifan']) }}"
+               @if($showParticipation) aria-current="page" @endif>
+                <i class="bx bx-bar-chart-alt-2" aria-hidden="true"></i><span>Penilaian Keaktifan</span>
+            </a>
+        </nav>
+    @endif
+
+    @if($showParticipation)
+        @include('trainings.execution-notes.participation')
+    @else
     <div class="row g-4 align-items-start">
         <div class="col-xl-8 order-2 order-xl-1">
             <div class="d-flex justify-content-between align-items-center mb-3"><div><h5 class="fw-bold mb-1">Riwayat Catatan</h5><p class="text-muted small mb-0">Catatan terbaru ditampilkan paling atas.</p></div><span class="badge bg-label-primary">{{ $notes->total() }} catatan</span></div>
@@ -73,9 +94,69 @@
             </div>
         </div>
     </div>
+    @endif
 </div>
 
 <style>
+.execution-tabs {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: .5rem;
+    padding: .375rem;
+    background: #eff6f2;
+    border: 1px solid #d6e7dd;
+    border-radius: .875rem;
+}
+.execution-tabs .execution-tab {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: .45rem;
+    min-height: 3rem;
+    padding: .65rem .5rem;
+    border: 1px solid #cce1d4;
+    border-radius: .625rem;
+    background: #fff;
+    color: #19543a;
+    font-weight: 600;
+    text-align: center;
+    line-height: 1.25;
+    transition: background-color .15s ease, border-color .15s ease, color .15s ease;
+}
+.execution-tabs .execution-tab .bx { font-size: 1.15rem; flex-shrink: 0; }
+.execution-tabs .execution-tab:hover, .execution-tabs .execution-tab:focus-visible {
+    background: #dcefe3;
+    border-color: #72af8a;
+    color: #12402c;
+}
+.execution-tabs .execution-tab.active {
+    background: #176b45;
+    border-color: #176b45;
+    color: #fff;
+}
+.execution-tabs .execution-tab.active:hover, .execution-tabs .execution-tab.active:focus-visible {
+    background: #115638;
+    border-color: #115638;
+    color: #fff;
+}
+.execution-tabs .execution-tab:focus-visible { outline: 2px solid #176b45; outline-offset: 2px; }
+[data-integral-theme="dark"] .execution-tabs {
+    background: var(--integral-canvas);
+    border-color: var(--integral-border);
+}
+[data-integral-theme="dark"] .execution-tabs .execution-tab:not(.active) {
+    background: var(--integral-surface);
+    border-color: var(--integral-border);
+    color: var(--integral-text);
+}
+[data-integral-theme="dark"] .execution-tabs .execution-tab:not(.active):is(:hover, :focus-visible) {
+    background: var(--integral-raised);
+    border-color: var(--integral-brand-accent);
+}
+@media (max-width: 575.98px) {
+    .execution-tab { font-size: .82rem; }
+}
+
 .execution-notes-page{width:100%;min-width:0}.min-w-0{min-width:0}.notes-hero{display:flex;align-items:center;justify-content:space-between;gap:2rem;padding:1.5rem 1.75rem;border-radius:1rem;background:linear-gradient(135deg,#696cff,#4f56ca);box-shadow:0 .5rem 1.4rem rgba(105,108,255,.18);color:rgba(255,255,255,.82)}.notes-hero__icon{display:grid;place-items:center;flex:0 0 58px;width:58px;height:58px;border-radius:16px;background:rgba(255,255,255,.16);color:#fff;font-size:1.8rem}.notes-eyebrow{font-size:.7rem;font-weight:700;letter-spacing:.12em;color:#ffd27d}.notes-total{display:flex;flex-direction:column;align-items:center;min-width:115px;padding:.75rem 1rem;border-radius:.8rem;background:rgba(255,255,255,.14);color:#fff}.notes-total strong{font-size:1.6rem}.notes-total span{font-size:.72rem}.notes-list{display:grid;gap:1rem}.note-card{padding:1.25rem;border:1px solid #e7e8ee;border-radius:.9rem;background:#fff;box-shadow:0 .2rem .7rem rgba(67,89,113,.05)}.note-card__top{display:flex;align-items:flex-start;gap:.8rem}.note-card__icon{display:grid;place-items:center;flex:0 0 42px;width:42px;height:42px;border-radius:11px;background:#eef0ff;color:#696cff;font-size:1.25rem}.note-meta{display:flex;flex-wrap:wrap;gap:.35rem 1rem;color:#8592a3;font-size:.75rem}.note-meta span{display:flex;align-items:center;gap:.3rem}.note-content{margin-top:1rem;padding:1rem;border-radius:.7rem;background:#f8f9fb;color:#4b5563;line-height:1.7;overflow-wrap:anywhere}.sticky-note-form{position:sticky;top:1rem}.empty-notes{text-align:center;padding:3rem 1.5rem}.empty-notes>span{display:grid;place-items:center;width:64px;height:64px;margin:0 auto 1rem;border-radius:50%;background:#eef0ff;color:#696cff;font-size:2rem}.empty-notes p{margin:0;color:#8592a3}
 @media(max-width:1199.98px){.sticky-note-form{position:static}}
 @media(max-width:575.98px){.notes-hero{align-items:flex-start;flex-direction:column;padding:1.25rem}.notes-total{align-items:flex-start;width:100%}.note-card{padding:1rem}}

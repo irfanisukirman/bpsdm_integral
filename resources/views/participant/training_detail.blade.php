@@ -12,7 +12,7 @@
     $l1Complete = $participant->hasCompletedAllL1();
     $isFilledL34 = $participant->hasFilledL34Mandiri();
     $level2HasQuestions = $training->level2Questions() !== [];
-    $finalQuizRequired = $participant->registration_status === 'approved'
+    $finalQuizRequired = !$roomQuizPhases->has('posttest') && $participant->registration_status === 'approved'
         && $level2HasQuestions && ($finalQuiz?->is_visible || $finalQuiz?->is_public);
     $finalQuizPending = $finalQuizRequired && !$finalQuizAttempt;
     $evaluationComplete = $l1Complete && $isFilledL34 && !$finalQuizPending;
@@ -375,7 +375,17 @@
 
                     {{-- TAB: EVALUASI --}}
                     <div class="tab-pane fade {{ $activeTab === 'evaluasi' ? 'show active' : '' }}" id="navs-pills-evaluasi" role="tabpanel">
-                        @if($participant->registration_status === 'approved' && ($pretestAttempt || ($level2HasQuestions && ($pretestQuiz?->is_visible || $pretestQuiz?->is_public))))
+                        @if($participant->registration_status === 'approved')
+                            @foreach($roomQuizPhases as $phase => $roomQuiz)
+                                <section class="card card-body border mb-3 d-flex flex-row flex-wrap align-items-center justify-content-between gap-2">
+                                    <div><strong>{{ \App\Models\LearningActivity::QUIZ_PHASES[$phase] }}</strong>
+                                        <span class="d-block text-muted">{{ $roomQuiz->title }}</span>
+                                    </div>
+                                    <a href="{{ route('participant.learning.room', $training) }}#aktivitas-{{ $roomQuiz->id }}" class="btn btn-sm btn-primary">Buka Ruang Belajar</a>
+                                </section>
+                            @endforeach
+                        @endif
+                        @if(!$roomQuizPhases->has('pretest') && $participant->registration_status === 'approved' && ($pretestAttempt || ($level2HasQuestions && ($pretestQuiz?->is_visible || $pretestQuiz?->is_public))))
                             <section class="card border mb-4">
                                 <div class="card-body d-flex flex-wrap justify-content-between align-items-center gap-3">
                                     <div>
@@ -397,7 +407,7 @@
                                 </div>
                             </section>
                         @endif
-                        @if($participant->registration_status === 'approved' && ($finalQuizAttempt || $finalQuizRequired))
+                        @if(!$roomQuizPhases->has('posttest') && $participant->registration_status === 'approved' && ($finalQuizAttempt || $finalQuizRequired))
                             <section class="card border {{ $finalQuizPending ? 'border-warning' : '' }} mb-4">
                                 <div class="card-body d-flex flex-wrap justify-content-between align-items-center gap-3">
                                     <div>

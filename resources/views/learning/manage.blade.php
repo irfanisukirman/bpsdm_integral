@@ -46,6 +46,36 @@
         <div><button class="btn btn-sm btn-outline-primary">Simpan Urutan Belajar</button></div>
     </form>
 
+    <section class="card card-body mb-4">
+        <h5 class="mb-1">Ekspor Progres Peserta</h5>
+        <p class="small text-muted mb-3">Pilih kelompok peserta untuk mengunduh waktu penyelesaian dan nilai setiap aktivitas di Excel.</p>
+        <div class="row g-3">
+            @foreach([
+                'perangkat-daerah' => ['Perangkat Daerah / Instansi', $workplaces],
+                'kabupaten-kota' => ['Kabupaten/Kota Instansi', $municipalities],
+            ] as $group => [$label, $options])
+                <form class="col-md-6" method="GET" action="{{ route('learning.progress.export', [$training, $group]) }}">
+                    <label class="form-label" for="export-{{ $group }}">{{ $label }}</label>
+                    <div class="input-group">
+                        <select id="export-{{ $group }}" name="selected_group" class="form-select">
+                            <option value="">Semua {{ $label }}</option>
+                            @foreach($options as $option)
+                                <option value="{{ $option }}">{{ $option }}</option>
+                            @endforeach
+                        </select>
+                        <button class="btn btn-outline-primary" aria-label="Unduh Excel berdasarkan {{ $label }}"><i class="bx bx-download me-1" aria-hidden="true"></i>Excel</button>
+                    </div>
+                </form>
+            @endforeach
+        </div>
+    </section>
+
+    @if($training->program_evaluasi === 'Teknis')
+        <a class="btn btn-sm btn-outline-secondary mb-3" href="{{ route('evall2.technical-recap.settings', $training) }}">
+            <i class="bx bx-cog me-1" aria-hidden="true"></i>Pengaturan Rekap Level 2
+        </a>
+    @endif
+
     <div class="row g-4">
         <div class="col-12">
             <div class="builder-toolbar p-3 mb-3 d-flex justify-content-between flex-wrap align-items-center gap-2">
@@ -79,7 +109,7 @@
                                     <span draggable="true" data-drag-handle="activity" class="d-inline-flex p-1" title="Seret aktivitas"><i class="bx bx-grid-vertical fs-5" aria-hidden="true"></i></span>
                                     <div>
                                         <span class="d-block fw-semibold">{{ $activity->title }}</span>
-                                        <small class="text-muted">{{ \App\Models\LearningActivity::TYPES[$activity->type] }}@if($activity->required) · Wajib @endif</small>
+                                        <small class="text-muted">{{ \App\Models\LearningActivity::QUIZ_PHASES[$activity->quiz_phase] ?? \App\Models\LearningActivity::TYPES[$activity->type] }}</small>
                                     </div>
                                 </div>
                                 <div class="builder-actions">
@@ -88,7 +118,7 @@
                                     @if($activity->type === 'quiz')
                                         <a class="btn btn-sm btn-outline-primary" href="{{ route('learning.quiz.settings', [$training, $activity]) }}">Atur Soal</a>
                                     @endif
-                                    @if(in_array($activity->type, ['quiz', 'assignment'], true))
+                                    @if(in_array($activity->type, ['quiz', 'assignment', 'mini_project'], true))
                                         <a class="btn btn-sm btn-outline-primary" href="{{ route('learning.submissions', [$training, $activity]) }}">Hasil Peserta</a>
                                     @endif
                                 </div>

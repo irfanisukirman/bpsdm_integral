@@ -14,13 +14,14 @@ use App\Models\AiGeneration;
 use App\Models\LevelOneRecapImport;
 use App\Services\AiEvaluationDashboardService;
 use App\Services\LevelOneEvaluationScores;
+use App\Services\TechnicalLevel2Recap;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
 use PhpOffice\PhpWord\TemplateProcessor;
 
 class EvaluationLevel12ReportController extends Controller
 {
-    public function dashboard(int $id, LevelOneEvaluationScores $scores)
+    public function dashboard(int $id, LevelOneEvaluationScores $scores, TechnicalLevel2Recap $recap)
     {
         $training = Training::withCount('participants')->findOrFail($id);
         $user = Auth::user();
@@ -45,22 +46,9 @@ class EvaluationLevel12ReportController extends Controller
         $usesImportedScores = $l1['usesImport'];
         $lowestIndicator = $indicatorData->first();
 
-        $l2Results = EvaluationResultL2::with('participant')
-            ->whereHas('participant', fn ($query) => $query->where('training_id', $training->id))
-            ->get();
-        $l2Count = $l2Results->count();
-        $l2Pretests = $l2Results->whereNotNull('pretest');
-        $l2Posttests = $l2Results->whereNotNull('postest');
-        $l2Paired = $l2Pretests->whereNotNull('postest');
-        $l2PairedCount = $l2Paired->count();
-        $preAverage = $l2Pretests->isNotEmpty() ? round($l2Pretests->avg('pretest'), 1) : null;
-        $postAverage = $l2Posttests->isNotEmpty() ? round($l2Posttests->avg('postest'), 1) : null;
-        $gainAverage = $l2PairedCount ? round($l2Paired->avg(fn ($row) => $row->postest - $row->pretest), 1) : null;
-        $l2Status = [
-            'increased' => $l2Paired->filter(fn ($result) => (float) $result->postest > (float) $result->pretest)->count(),
-            'same' => $l2Paired->filter(fn ($result) => (float) $result->postest === (float) $result->pretest)->count(),
-            'decreased' => $l2Paired->filter(fn ($result) => (float) $result->postest < (float) $result->pretest)->count(),
-        ];
+        $level2 = $this->level2Summary($training, $recap);
+        ['count' => $l2Count, 'paired' => $l2PairedCount, 'pre' => $preAverage, 'post' => $postAverage,
+            'gain' => $gainAverage, 'status' => $l2Status, 'technical' => $technicalLevel2] = $level2;
         $increaseRate = $l2PairedCount ? round(($l2Status['increased'] / $l2PairedCount) * 100, 1) : null;
 
         $textQuestions = Question::forTraining($training, 'l1_penyelenggara', includeHistorical: true)->where('type', 'text')->pluck('id');
@@ -114,8 +102,14 @@ class EvaluationLevel12ReportController extends Controller
             ? 'Nilai Level 1 belum tersedia. '
             : 'Reaksi peserta memperoleh skor '.$l1Average.'/100 dengan kategori '.$scoreCategory($l1Average).'. ';
         $executiveNarrative .= $gainAverage === null
-            ? ($postAverage === null ? 'Nilai Level 2 belum tersedia.' : 'Rerata nilai akhir Level 2 adalah '.$postAverage.'/100.')
+            ? ($postAverage === null ? 'Nilai Level 2 belum tersedia.' : 'Rerata Posttest Level 2 adalah '.$postAverage.'/100.')
             : 'Rerata hasil belajar berubah '.($gainAverage >= 0 ? '+' : '').$gainAverage.' poin, dengan '.$increaseRate.'% peserta mengalami peningkatan.';
+
+        if ($technicalLevel2 !== null) {
+            $executiveNarrative .= $technicalLevel2['final_average'] === null
+                ? ' Rerata nilai akhir berbobot belum tersedia.'
+                : ' Rerata nilai akhir berbobot adalah '.$technicalLevel2['final_average'].'/100 dari '.$technicalLevel2['final_count'].' peserta.';
+        }
 
         $aiAnalysis = session('l12_ai_analysis') ?: AiGeneration::where('training_id', $training->id)->where('feature', 'evaluation_dashboard_l12')->where('status', 'completed')->latest()->value('generated_content');
 
@@ -123,11 +117,11 @@ class EvaluationLevel12ReportController extends Controller
             'training', 'participantsTotal', 'l1Respondents', 'l1ResponseRate', 'l1Average',
             'organizerAverage', 'speakerAverage', 'indicatorData', 'lowestIndicator', 'l2Count',
             'preAverage', 'postAverage', 'gainAverage', 'l2Status', 'l2PairedCount', 'increaseRate', 'textFeedback',
-            'adminSummary', 'recommendations', 'scoreCategory', 'executiveNarrative', 'aiAnalysis', 'importedRecaps', 'usesImportedScores'
+            'adminSummary', 'recommendations', 'scoreCategory', 'executiveNarrative', 'aiAnalysis', 'importedRecaps', 'usesImportedScores', 'technicalLevel2'
         ));
     }
 
-    public function generateAiAnalysis(int $id, AiEvaluationDashboardService $ai, LevelOneEvaluationScores $scores)
+    public function generateAiAnalysis(int $id, AiEvaluationDashboardService $ai, LevelOneEvaluationScores $scores, TechnicalLevel2Recap $recap)
     {
         $training = Training::withCount('participants')->findOrFail($id); $user = Auth::user();
         abort_unless($user->role === 'superadmin' || ($user->role === 'admin_bidang' && $user->bidang === $training->bidang), 403);
@@ -135,27 +129,86 @@ class EvaluationLevel12ReportController extends Controller
             EvaluationResultL1::with('question')->where('training_id', $id)->get(),
             LevelOneRecapImport::where('training_id', $id)->get(),
         );
-        $l2 = EvaluationResultL2::whereHas('participant', fn ($q) => $q->where('training_id', $id))->get();
-        $pretests = $l2->whereNotNull('pretest');
-        $posttests = $l2->whereNotNull('postest');
-        $paired = $pretests->whereNotNull('postest');
-        $pre = $pretests->isNotEmpty() ? round($pretests->avg('pretest'), 1) : null;
-        $post = $posttests->isNotEmpty() ? round($posttests->avg('postest'), 1) : null;
+        $level2 = $this->level2Summary($training, $recap);
         $summary = EvaluationL1TextSummary::where('training_id', $id)->first();
         $payload = [
             'pelatihan' => ['nama' => $training->nama_pelatihan, 'angkatan' => $training->angkatan, 'bidang' => $training->bidang],
-            'cakupan' => ['peserta' => $training->participants_count, 'responden_l1_teridentifikasi' => $training->participants()->whereIn('id', $l1['respondentIds'])->count(), 'peserta_l2' => $l2->count()],
+            'cakupan' => ['peserta' => $training->participants_count, 'responden_l1_teridentifikasi' => $training->participants()->whereIn('id', $l1['respondentIds'])->count(), 'peserta_l2' => $level2['count']],
             'level_1' => ['rerata' => $l1['average'], 'penyelenggara' => $l1['organizer'], 'narasumber' => $l1['speaker'],
                 'indikator' => $l1['indicators']->map(fn ($item) => [
                     'label' => $item['label'], 'rerata' => $item['average'], 'respons' => $item['responses'], 'sumber' => $item['source'],
                 ])->all()],
-            'level_2' => ['rerata_pretest' => $pre, 'rerata_posttest' => $post, 'perubahan' => $paired->isNotEmpty() ? round($paired->avg(fn ($row) => $row->postest - $row->pretest), 1) : null,
-                'meningkat' => $paired->filter(fn ($x) => (float) $x->postest > (float) $x->pretest)->count(),
-                'tetap' => $paired->filter(fn ($x) => (float) $x->postest === (float) $x->pretest)->count(),
-                'menurun' => $paired->filter(fn ($x) => (float) $x->postest < (float) $x->pretest)->count()],
+            'level_2' => [
+                'rerata_pretest' => $level2['pre'], 'rerata_posttest' => $level2['post'], 'perubahan' => $level2['gain'],
+                'meningkat' => $level2['status']['increased'], 'tetap' => $level2['status']['same'],
+                'menurun' => $level2['status']['decreased'],
+            ] + ($level2['technical'] === null ? [] : [
+                'komponen_teknis' => $level2['technical']['components'],
+                'rerata_nilai_akhir_berbobot' => $level2['technical']['final_average'],
+                'peserta_dengan_nilai_akhir' => $level2['technical']['final_count'],
+                'jumlah_lulus' => $level2['technical']['passed'],
+                'jumlah_belum_lulus' => $level2['technical']['failed'],
+            ]),
             'kesimpulan_masukan_anonim' => $summary?->conclusion,
         ];
         return $this->runAiDashboard($training, $user, $ai, $payload, 'evaluation_dashboard_l12', 'Level 1 dan 2', 'l12_ai_analysis');
+    }
+
+    private function level2Summary(Training $training, TechnicalLevel2Recap $recap): array
+    {
+        $technical = null;
+        if ($training->program_evaluasi === 'Teknis') {
+            $activities = $recap->activities($training);
+            $weights = $recap->weights($training, $activities);
+            $passScore = $training->technical_l2_recap['pass_score'] ?? null;
+            $rows = $recap->rows($training, $activities, $weights, $passScore);
+            $components = collect(['pretest' => 'Pretest'] + $recap->components($activities))
+                ->map(function (string $label, string $key) use ($rows, $weights) {
+                    $values = ($key === 'pretest' ? $rows->pluck('pretest') : $rows->pluck('scores.'.$key))
+                        ->filter(fn ($score) => $score !== null);
+
+                    return [
+                        'label' => $label,
+                        'weight' => $weights[$key] ?? null,
+                        'count' => $values->count(),
+                        'average' => $values->isEmpty() ? null : round($values->avg(), 1),
+                    ];
+                })->values();
+            $finalScores = $rows->whereNotNull('final');
+            $technical = [
+                'components' => $components,
+                'total' => $rows->count(),
+                'final_average' => $finalScores->isEmpty() ? null : round($finalScores->avg('final'), 1),
+                'final_count' => $finalScores->count(),
+                'passed' => $passScore === null ? null : $finalScores->whereStrict('passed', true)->count(),
+                'failed' => $passScore === null ? null : $finalScores->whereStrict('passed', false)->count(),
+            ];
+            $results = $rows->filter(fn ($row) => $row['pretest'] !== null || collect($row['scores'])
+                ->contains(fn ($score) => $score !== null))
+                ->map(fn ($row) => ['pretest' => $row['pretest'], 'postest' => $row['scores']['posttest']]);
+        } else {
+            $results = EvaluationResultL2::whereHas('participant', fn ($query) => $query->where('training_id', $training->id))
+                ->get(['pretest', 'postest']);
+        }
+
+        $pretests = $results->whereNotNull('pretest');
+        $posttests = $results->whereNotNull('postest');
+        $paired = $pretests->whereNotNull('postest');
+        $differences = $paired->map(fn ($row) => (float) $row['postest'] - (float) $row['pretest']);
+
+        return [
+            'count' => $results->count(),
+            'paired' => $paired->count(),
+            'pre' => $pretests->isEmpty() ? null : round($pretests->avg('pretest'), 1),
+            'post' => $posttests->isEmpty() ? null : round($posttests->avg('postest'), 1),
+            'gain' => $differences->isEmpty() ? null : round($differences->avg(), 1),
+            'status' => [
+                'increased' => $differences->filter(fn ($difference) => $difference > 0)->count(),
+                'same' => $differences->filter(fn ($difference) => $difference === 0.0)->count(),
+                'decreased' => $differences->filter(fn ($difference) => $difference < 0)->count(),
+            ],
+            'technical' => $technical,
+        ];
     }
 
     private function runAiDashboard(Training $training, $user, AiEvaluationDashboardService $ai, array $payload, string $feature, string $level, string $sessionKey)
