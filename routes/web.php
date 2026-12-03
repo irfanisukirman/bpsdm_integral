@@ -181,6 +181,7 @@ Route::get('verifikasi-tte/{token}', [ElectronicSignatureController::class, 'ver
     ->middleware('throttle:30,1')->name('electronic-signatures.verify');
 
 Route::middleware(['auth'])->group(function () {
+    Route::get('laporan', [LaporanController::class, 'index'])->middleware('can:laporan-access')->name('laporan.index');
     Route::prefix('pengaduan')->name('complaints.')->controller(ComplaintController::class)->group(function () {
         Route::get('/', 'index')->name('index');
         Route::get('buat', 'create')->name('create');

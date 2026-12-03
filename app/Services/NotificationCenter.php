@@ -83,6 +83,37 @@ class NotificationCenter
         ))->values();
     }
 
+    private function ticketingItems(User $user): Collection
+    {
+        $query = Ticket::whereIn('status', ['BARU', 'DIPROSES', 'MENUNGGU_PENGGUNA'])
+            ->whereNotIn('status', ['RESOLVED', 'CLOSED']);
+        if ($user->role !== 'superadmin') {
+            $query->where('bidang', $user->bidang);
+        }
+        $tickets = $query->latest()->get();
+        if ($tickets->isEmpty()) {
+            return collect();
+        }
+        $baru = $tickets->where('status', 'BARU')->count();
+        $waiting = $tickets->where('status', 'MENUNGGU_PENGGUNA')->count();
+        $overdue = $tickets->filter(fn ($t) => $t->sla_indicator === 'terlewati')->count();
+        $level = $overdue > 0 ? 'danger' : ($baru > 0 ? 'warning' : 'info');
+        $parts = [];
+        if ($baru) $parts[] = $baru.' tiket baru';
+        if ($waiting) $parts[] = $waiting.' menunggu pengguna';
+        if ($overdue) $parts[] = $overdue.' melewati SLA';
+        $key = 'ticketing-'.$user->id.'-'.now()->format('YmdHi').'-'.$tickets->max('updated_at')->timestamp;
+        return collect([$this->item(
+            $key,
+            'Tiket Hotline menunggu penanganan',
+            implode(' · ', $parts ?: ['Beberapa tiket aktif.']),
+            $level,
+            'bx-support',
+            route('ticketing.dashboard'),
+            'Kelola tiket'
+        )]);
+    }
+
     public function unreadComplaintReplies(User $user): Collection
     {
         $read = NotificationRead::where('user_id', $user->id)
