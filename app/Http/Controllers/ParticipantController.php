@@ -5,8 +5,6 @@ namespace App\Http\Controllers;
 use App\Models\Training;
 use App\Models\Participant;
 use App\Models\User;
-use App\Http\Requests\CompleteProfileRequest;
-use App\Services\ProfileDataService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use App\Models\Folder;
@@ -17,6 +15,7 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 use Throwable;
+use App\Support\ProfileInstitution;
 
 class ParticipantController extends Controller
 {
@@ -51,16 +50,20 @@ class ParticipantController extends Controller
             ->where('user_id', $user->id)
             ->where('registration_status', 'approved')
             ->get()
-            ->filter(fn ($participant) =>
+            ->filter(
+                fn($participant) =>
                 $participant->is_core_training_complete
-                && $participant->is_post_evaluation_due
-                && !$participant->hasFilledL34Mandiri()
+                    && $participant->is_post_evaluation_due
+                    && !$participant->hasFilledL34Mandiri()
             )
-            ->sortBy(fn ($participant) => $participant->training?->tgl_sebar_l34)
+            ->sortBy(fn($participant) => $participant->training?->tgl_sebar_l34)
             ->values();
 
         return view('participant.dashboard', compact(
-            'user', 'totalFollowed', 'myJpThisYear', 'postEvaluationTrainings'
+            'user',
+            'totalFollowed',
+            'myJpThisYear',
+            'postEvaluationTrainings'
         ));
     }
 
@@ -81,17 +84,17 @@ class ParticipantController extends Controller
         $myTrainings = \App\Models\Training::with([
             'participants',
             'stages',
-            'schedules' => fn ($query) => $query
+            'schedules' => fn($query) => $query
                 ->with(['pengajar', 'bookings.asset'])
                 ->orderBy('date')
                 ->orderBy('start_time'),
         ])
-            ->whereHas('participants', function($q) use ($user) {
+            ->whereHas('participants', function ($q) use ($user) {
                 $q->where('user_id', $user->id);
             })
             ->orderByDesc('tgl_mulai')
             ->get()
-            ->filter(function($t) use ($user) {
+            ->filter(function ($t) use ($user) {
                 $participant = $t->participants->where('user_id', $user->id)->first();
                 $needsPostEvaluation = $participant->is_post_evaluation_due && !$participant->hasFilledL34Mandiri();
                 return !$participant->is_core_training_complete || $needsPostEvaluation;
@@ -119,7 +122,7 @@ class ParticipantController extends Controller
         if (!$this->canJoinNewTraining($enrollments)) {
             return redirect()->back()->with('error', 'Selesaikan pelatihan yang sedang diikuti, lengkapi tiga berkas, dan isi seluruh Evaluasi Level 1 sebelum mengikuti pelatihan baru.');
         }
-        
+
         // Cari pelatihan berdasarkan kode
         $training = \App\Models\Training::where('invitation_code', strtoupper($request->invitation_code))->first();
 
@@ -133,7 +136,8 @@ class ParticipantController extends Controller
 
     private function canJoinNewTraining($enrollments): bool
     {
-        return $enrollments->isEmpty() || $enrollments->every(fn ($participant) =>
+        return $enrollments->isEmpty() || $enrollments->every(
+            fn($participant) =>
             $participant->registration_status === 'rejected' || $participant->is_core_training_complete
         );
     }
@@ -147,74 +151,77 @@ class ParticipantController extends Controller
         abort_unless($user->role === 'participant', 403, 'Form registrasi ini hanya untuk akun pengguna publik.');
         $employmentStatuses = \App\Models\EmploymentStatus::where('is_active', true)->orderBy('sort_order')->get();
         $institutions = \App\Models\Institution::where('is_active', true)->orderBy('sort_order')->orderBy('name')->get();
-        return view('participant.complete_profile', compact('user', 'employmentStatuses', 'institutions'));
+        $municipalities = ProfileInstitution::municipalities($user);
+        return view('participant.complete_profile', compact('user', 'employmentStatuses', 'institutions', 'municipalities'));
     }
 
     /**
      * Simpan Pelengkapan Profil
      */
-    public function storeProfile(CompleteProfileRequest $request, ProfileDataService $profileData)
+    public function storeProfile(Request $request)
     {
-        $user = User::findOrFail(auth()->id());
+        $user = Auth::user();
         abort_unless($user->role === 'participant', 403, 'Form registrasi ini hanya untuk akun pengguna publik.');
 
-        $request->validate([
-            'user_type' => 'required|in:peserta,narasumber,mitra',
-            'nip_nik' => 'required|unique:users,nip_nik,' . $user->id,
+        $validated = $request->validate([
+            ...ProfileInstitution::rules($request, $user),
+            'nip' => ['required', 'digits:18', \Illuminate\Validation\Rule::unique('users', 'nip')->ignore($user->id), \Illuminate\Validation\Rule::unique('users', 'nip_nik')->ignore($user->id)],
+            'nik' => ['required', 'digits:16', \Illuminate\Validation\Rule::unique('users', 'nik')->ignore($user->id), \Illuminate\Validation\Rule::unique('users', 'nip_nik')->ignore($user->id)],
             'whatsapp' => 'required',
             'gender' => 'required',
             'birth_place' => 'required|string|max:255',
             'birth_date' => 'required|date|before_or_equal:today',
             'jabatan' => 'required',
             'golongan' => 'nullable|in:I/a,II/a,II/b,II/c,II/d,III/a,III/b,III/c,III/d,IV/a,IV/b,IV/c,V,VI,VII,VIII,IX,X,XI,XII,XIII,XIV',
-            'institution_id' => 'required|exists:institutions,id',
             'provinsi' => 'required',
             'kota' => 'required', // <--- Gunakan 'kota'
             'kecamatan' => 'required',
             'kelurahan' => 'required',
             'address' => 'required|string|max:1000',
             'employment_status_id' => 'required|exists:employment_statuses,id',
-            'latitude' => 'required|numeric|between:-90,90',
-            'longitude' => 'required|numeric|between:-180,180',
             'password' => [\Illuminate\Validation\Rule::requiredIf(fn () => (bool) $user->must_change_password), 'nullable', 'string', 'min:8', 'confirmed'],
         ]);
 
-        $institution = \App\Models\Institution::where('is_active', true)->findOrFail($request->institution_id);
         $employmentStatus = \App\Models\EmploymentStatus::where('is_active', true)->findOrFail($request->employment_status_id);
-        $requestedType = $user->must_complete_profile ? 'peserta' : $request->user_type;
-        $role = $requestedType === 'narasumber' ? 'pengajar' : 'participant';
+        $previousIdentity = $user->nip_nik;
+        $publicPrimary = $user->primaryRole() === 'participant';
+        $requestedType = !$publicPrimary && filled($user->user_type) ? $user->user_type : 'peserta';
+        $role = $publicPrimary ? 'participant' : $user->primaryRole();
         $typeStatus = in_array($requestedType, ['peserta', 'narasumber'], true) ? 'approved' : 'pending';
         $user->update([
             'user_type' => $requestedType,
             'user_type_status' => $typeStatus,
-            // Narasumber langsung aktif, sedangkan akun administratif tetap tidak tersedia di form publik.
+            // Peran tambahan hanya diberikan oleh admin, bukan melalui formulir publik.
             'role' => $role,
-            'bidang' => null,
-            'nip_nik' => $request->nip_nik,
+            'bidang' => $user->primaryRole() === 'participant' ? null : $user->getRawOriginal('bidang'),
+            'nip' => $request->nip,
+            'nik' => $request->nik,
+            'nip_nik' => $request->nip,
             'whatsapp' => $request->whatsapp,
             'gender' => $request->gender,
             'birth_place' => $request->birth_place,
             'birth_date' => $request->birth_date,
             'jabatan' => $request->jabatan,
             'golongan' => $request->golongan,
-            'institution_id' => $institution->id,
-            'instansi' => $institution->name,
+            ...ProfileInstitution::attributes($validated),
             'employment_status_id' => $employmentStatus->id,
             'status_kepegawaian' => $employmentStatus->name,
             'provinsi' => $request->provinsi,
             'kota' => $request->kota, // <--- Simpan ke kolom 'kota'
             'kecamatan' => $request->kecamatan,
             'kelurahan' => $request->kelurahan,
-            'address' => $request->address,
-            'latitude' => $request->latitude,
-            'longitude' => $request->longitude,
+            'address' => $validated['address'],
             'must_complete_profile' => false,
             'must_change_password' => false,
             ...($request->filled('password') ? ['password' => Hash::make($request->password)] : []),
         ]);
 
         // Sinkronisasi ke tabel participants
-        \App\Models\Participant::where('nip_nik', $user->nip_nik)->update([
+        \App\Models\Participant::where(function ($query) use ($user, $previousIdentity) {
+            $query->where('user_id', $user->id);
+            if (filled($previousIdentity)) $query->orWhere('nip_nik', $previousIdentity);
+        })->update([
+            'nip_nik' => $user->nip,
             'user_id' => $user->id,
             'name' => $user->name,
             'phone' => $user->whatsapp,
@@ -222,22 +229,13 @@ class ParticipantController extends Controller
             'jabatan' => $user->jabatan,
             'instansi' => $user->instansi,
             'provinsi' => $user->provinsi,
-            'kota' => $user->kota,
+            'kabupaten_kota' => $user->kota,
             'kecamatan' => $user->kecamatan,
             'kelurahan' => $user->kelurahan,
             'status_kepegawaian' => $user->status_kepegawaian,
         ]);
 
-        if ($requestedType === 'narasumber') {
-            return redirect()->route('pengajar.setup')
-                ->with('success', 'Akun Narasumber berhasil diaktifkan. Lengkapi data pengajar untuk melanjutkan.');
-        }
-
-        $message = $requestedType === 'peserta'
-            ? 'Profil peserta berhasil disimpan.'
-            : 'Profil berhasil disimpan. Pengajuan sebagai Mitra menunggu persetujuan admin.';
-
-        return redirect()->route('participant.dashboard')->with('success', $message);
+        return redirect()->route('participant.dashboard')->with('success', 'Profil berhasil disimpan.');
     }
 
     // Proses Daftar dengan Kode
@@ -256,25 +254,29 @@ class ParticipantController extends Controller
         try {
             DB::transaction(function () use ($request, $training, $user, $id, &$storedPaths) {
                 $participant = Participant::updateOrCreate([
-                'training_id' => $id,
-                'nip_nik' => $user->nip_nik,
+                    'training_id' => $id,
+                    'nip_nik' => $user->nip_nik,
                 ], [
-                'user_id'            => $user->id,
-                'registration_status' => 'pending',
-                'name'               => $user->name,
-                'gender'             => $user->gender,
-                'jabatan'            => $user->jabatan,
-                'instansi'           => $user->instansi,
-                'provinsi'           => $user->provinsi,
-                'kabupaten_kota'     => $user->kota,
-                'kecamatan'          => $user->kecamatan,
-                'kelurahan'          => $user->kelurahan,
-                'status_kepegawaian' => $user->status_kepegawaian,
+                    'user_id'            => $user->id,
+                    'registration_status' => 'pending',
+                    'name'               => $user->name,
+                    'gender'             => $user->gender,
+                    'jabatan'            => $user->jabatan,
+                    'instansi'           => $user->instansi,
+                    'provinsi'           => $user->provinsi,
+                    'kabupaten_kota'     => $user->kota,
+                    'kecamatan'          => $user->kecamatan,
+                    'kelurahan'          => $user->kelurahan,
+                    'status_kepegawaian' => $user->status_kepegawaian,
                 ]);
 
                 foreach (['biodata', 'surat_tugas', 'pas_foto'] as $type) {
                     $storedPaths[] = $this->storeRequirementFile(
-                        $request->file($type), $type, $training, $participant, $user
+                        $request->file($type),
+                        $type,
+                        $training,
+                        $participant,
+                        $user
                     );
                 }
             });
@@ -336,11 +338,11 @@ class ParticipantController extends Controller
     {
         $training = Training::with([
             'stages',
-            'schedules' => fn ($query) => $query
+            'schedules' => fn($query) => $query
                 ->with('pengajar')
                 ->orderBy('date')
                 ->orderBy('start_time'),
-            'participants' => fn ($query) => $query
+            'participants' => fn($query) => $query
                 ->with('user')
                 ->where('registration_status', 'approved')
                 ->orderBy('name'),
@@ -349,9 +351,9 @@ class ParticipantController extends Controller
 
         // Cari data peserta yang sinkron dengan User Login
         $participant = Participant::where('training_id', $id)
-            ->where(function($q) use ($user) {
+            ->where(function ($q) use ($user) {
                 $q->where('user_id', $user->id)
-                ->orWhere('nip_nik', $user->nip_nik);
+                    ->orWhere('nip_nik', $user->nip_nik);
             })->first();
 
         // 1. Jika data peserta tidak ditemukan sama sekali
@@ -371,13 +373,22 @@ class ParticipantController extends Controller
 
         // Ambil form evaluasi
         $formsL1 = \App\Models\EvaluationFormL1::with(['training','schedule.pengajar'])->where('training_id', $id)->get();
+        $finalQuiz = $training->finalQuiz;
+        $finalQuizAttempt = $finalQuiz?->attempts()->where('participant_id', $participant->id)->first();
+        $finalQuizScheduleMessage = $finalQuiz?->scheduleMessage();
+        $pretestQuiz = $training->pretestQuiz;
+        $pretestAttempt = $pretestQuiz?->attempts()->where('participant_id', $participant->id)->first();
+        $pretestScheduleMessage = $pretestQuiz?->scheduleMessage();
+        $finalQuizScore = $finalQuizAttempt && $finalQuizScheduleMessage === null
+            ? (float) ($participant->evaluationL2?->postest ?? $finalQuizAttempt->score)
+            : null;
         $participantAttendances = Attendance::with('schedule')
             ->where('participant_id', $participant->id)
-            ->whereHas('schedule', fn ($query) => $query->where('training_id', $training->id))
+            ->whereHas('schedule', fn($query) => $query->where('training_id', $training->id))
             ->get()
-            ->keyBy(fn ($attendance) => (string) $attendance->schedule->date);
+            ->keyBy(fn($attendance) => (string) $attendance->schedule->date);
         $attendanceDays = $training->schedules
-            ->groupBy(fn ($schedule) => (string) $schedule->date)
+            ->groupBy(fn($schedule) => (string) $schedule->date)
             ->map(function ($schedules, $date) use ($participantAttendances) {
                 return [
                     'date' => $date,
@@ -395,7 +406,7 @@ class ParticipantController extends Controller
         $identityCardSetting = \App\Models\TrainingIdentityCardSetting::where('training_id', $training->id)->first();
         $identityCard = \App\Models\ParticipantIdentityCard::where('participant_id', $participant->id)->first();
 
-        return view('participant.training_detail', compact('training', 'participant', 'formsL1', 'user', 'attendanceDays', 'participantCertificate', 'identityCardSetting', 'identityCard'));
+        return view('participant.training_detail', compact('training', 'participant', 'formsL1', 'user', 'attendanceDays', 'participantCertificate', 'identityCardSetting', 'identityCard', 'finalQuiz', 'finalQuizAttempt', 'finalQuizScore', 'finalQuizScheduleMessage', 'pretestQuiz', 'pretestAttempt', 'pretestScheduleMessage'));
     }
 
     public function myHistory(Request $request)
@@ -412,15 +423,15 @@ class ParticipantController extends Controller
             })
             ->when($search !== '', function ($query) use ($search) {
                 $query->whereHas('training', function ($training) use ($search) {
-                    $training->where('nama_pelatihan', 'like', '%'.$search.'%')
-                        ->orWhere('bidang', 'like', '%'.$search.'%')
-                        ->orWhere('model', 'like', '%'.$search.'%')
+                    $training->where('nama_pelatihan', 'like', '%' . $search . '%')
+                        ->orWhere('bidang', 'like', '%' . $search . '%')
+                        ->orWhere('model', 'like', '%' . $search . '%')
                         ->orWhereYear('tgl_mulai', is_numeric($search) ? (int) $search : 0);
                 });
             })
             ->get()
-            ->filter(fn ($participant) => $participant->is_core_training_complete)
-            ->sortByDesc(fn ($participant) => $participant->training?->tgl_selesai)
+            ->filter(fn($participant) => $participant->is_core_training_complete)
+            ->sortByDesc(fn($participant) => $participant->training?->tgl_selesai)
             ->values();
 
         $page = max(1, (int) $request->query('page', 1));
@@ -434,7 +445,7 @@ class ParticipantController extends Controller
         );
         $summary = [
             'trainings' => $historyItems->count(),
-            'certificates' => $historyItems->filter(fn ($participant) => filled($participant->certificate?->final_file_path) && filled($participant->certificate?->sent_at))->count(),
+            'certificates' => $historyItems->filter(fn($participant) => filled($participant->certificate?->final_file_path) && filled($participant->certificate?->sent_at))->count(),
             'latest_year' => $historyItems->first()?->training?->tgl_selesai
                 ? \Carbon\Carbon::parse($historyItems->first()->training->tgl_selesai)->year
                 : null,

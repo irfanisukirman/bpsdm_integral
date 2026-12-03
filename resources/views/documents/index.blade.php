@@ -2,20 +2,23 @@
 
 @section('title', 'Manajemen Dokumen')
 @section('content')
-<div class="container-xxl flex-grow-1 container-p-y">
+<div class="container-xxl flex-grow-1 container-p-y document-library">
     <div class="document-hero d-flex flex-column flex-lg-row justify-content-between align-items-lg-center mb-4 gap-3">
         <div>
-            <div class="text-uppercase small fw-bold text-primary mb-2"><i class="bx bx-folder-open me-1"></i>Ruang Dokumen INTEGRAL</div>
+            <div class="text-uppercase small fw-bold mb-2"><i class="bx bx-folder-open me-1"></i>Ruang Dokumen INTEGRAL</div>
             <h3 class="fw-bold mb-1">
                 Manajemen Dokumen
             @if(isset($currentBidang))
-                <span class="text-primary">— {{ $currentBidang }}</span>
+                <span>— {{ $currentBidang }}</span>
             @endif
             </h3>
-            <p class="text-muted mb-0">Kelola folder pelatihan, berkas administrasi, dan tautan berbagi dalam satu tempat.</p>
+            <p class="mb-0">Kelola folder pelatihan, berkas administrasi, dan tautan berbagi dalam satu tempat.</p>
         </div>
         
         <div class="d-flex flex-wrap gap-2">
+            @if(($currentFolder ?? null)?->training_id && in_array(auth()->user()->role,['superadmin','admin_bidang']))
+                <a href="{{ route('trainings.manage',$currentFolder->training_id) }}" class="btn btn-outline-secondary"><i class="bx bx-arrow-back me-1"></i>Kembali ke Pelatihan</a>
+            @endif
             <a href="{{ route('documents.archives') }}" class="btn btn-outline-dark"><i class="bx bx-archive me-1"></i>Arsip</a>
             @if(Auth::user()->role === 'superadmin' && !request()->query('folder') && isset($currentBidang))
                 <a href="{{route('documents.index')}}" class="btn btn-outline-secondary"><i class="bx bx-arrow-back me-1"></i>Daftar Bidang</a>
@@ -388,11 +391,16 @@
         font-size: 12px;
         color: #a1acb8;
     }
-    .document-hero {
+    .document-library .document-hero {
         padding: 1.5rem;
         border-radius: 1rem;
-        background: linear-gradient(135deg, rgba(105,108,255,.10), rgba(3,195,236,.06));
-        border: 1px solid rgba(105,108,255,.14);
+        background: linear-gradient(135deg, #075338, #146547) !important;
+        border: 1px solid #146547;
+        color: #fff !important;
+    }
+    .document-library .document-hero :is(h3, p) { color: #fff !important; }
+    .document-library :is(.folder-name, .document-file-name) {
+        color: var(--integral-text, #243c35);
     }
     .document-stat {
         border: 0;

@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use App\Support\UserRoles;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 
 class MonitoringResult extends Model
@@ -22,6 +24,23 @@ class MonitoringResult extends Model
         'verified_at' => 'datetime',
         'is_resolved' => 'boolean',
     ];
+
+    public function scopeFollowUpsVisibleTo(Builder $query, User $user): Builder
+    {
+        return $query->where('answer', 'tidak')
+            ->when(!in_array($user->role, UserRoles::GLOBAL_MONITORING, true), fn (Builder $query) => $query->where(
+                fn (Builder $scope) => $scope->where('follow_up_target', $user->bidang)
+                    ->orWhereHas('training', fn (Builder $training) => $training->where('bidang', $user->bidang))
+            ));
+    }
+
+    public function canVerify(User $user): bool
+    {
+        return in_array($user->role, UserRoles::GLOBAL_MONITORING, true)
+            || ($user->role === 'admin_bidang'
+                && $this->training?->bidang === $user->bidang
+                && $this->follow_up_target !== $user->bidang);
+    }
 
     public function training() {
         return $this->belongsTo(Training::class);

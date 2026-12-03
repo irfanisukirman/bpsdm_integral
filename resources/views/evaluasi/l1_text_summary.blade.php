@@ -3,7 +3,6 @@
 @section('title', 'Rangkuman Saran & Masukan Penyelenggara')
 
 @section('content')
-@php($aiDraft = session('ai_draft'))
 <div class="container-xxl flex-grow-1 container-p-y">
     <div class="d-flex flex-column flex-lg-row justify-content-between align-items-lg-center gap-3 mb-4">
         <div>
@@ -53,6 +52,13 @@
             </div>
         @endforeach
     </div>
+
+    @if($importedRecaps->isNotEmpty())
+        <h5 class="mb-3">Masukan dari Rekap Lama</h5>
+        @foreach($importedRecaps as $import)
+            @include('evaluasi.partials.imported-l1-recap', ['notesOnly' => true])
+        @endforeach
+    @endif
 
     @if($responses->isNotEmpty())
         <div class="card border-0 shadow-sm mb-4"><div class="card-body py-3">

@@ -3,6 +3,8 @@
 namespace App\Http\Controllers;
 
 use App\Models\MonitoringResult;
+use App\Models\Training;
+use App\Support\UserRoles;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
@@ -13,16 +15,18 @@ class FollowUpController extends Controller
     {
         $user = Auth::user();
         
-        $query = MonitoringResult::with(['training', 'question', 'stage', 'submitter', 'verifier'])
-            ->where('answer', 'tidak');
+        abort_unless(in_array($user->role, UserRoles::MONITORING, true), 403);
+        $query = MonitoringResult::followUpsVisibleTo($user)
+            ->with(['training', 'question', 'stage', 'submitter', 'verifier']);
 
-        if ($user->role !== 'superadmin') {
-            abort_unless($user->role === 'admin_bidang', 403);
-            $query->where(function ($scope) use ($user) {
-                $scope->where('follow_up_target', $user->bidang)
-                    ->orWhereHas('training', fn ($training) => $training->where('bidang', $user->bidang));
-            });
-        }
+        $trainings = Training::query()
+            ->when($user->role === 'admin_bidang', fn ($trainings) => $trainings->where(
+                fn ($scope) => $scope->where('bidang', $user->bidang)
+                    ->orWhereIn('id', (clone $query)->select('training_id'))
+            ))
+            ->latest()->get(['id', 'nama_pelatihan', 'angkatan', 'bidang']);
+        $selectedTraining = $trainings->firstWhere('id', request('training_id'));
+
         $query->when(request('training_id'), fn ($q, $trainingId) => $q->where('training_id', $trainingId))
             ->when(request('status'), fn ($q, $status) => $q->where('workflow_status', $status));
 
@@ -37,7 +41,7 @@ class FollowUpController extends Controller
             )->count(),
         ];
 
-        return view('monitoring.follow_up', compact('followUps', 'summary'));
+        return view('monitoring.follow_up', compact('followUps', 'summary', 'trainings', 'selectedTraining'));
     }
 
     public function resolve(Request $request, $id)
@@ -104,12 +108,7 @@ class FollowUpController extends Controller
         ]);
         $result = MonitoringResult::with('training')->findOrFail($id);
         $user = Auth::user();
-        $canVerify = $user->role === 'superadmin' || (
-            $user->role === 'admin_bidang' &&
-            $result->training?->bidang === $user->bidang &&
-            $result->follow_up_target !== $user->bidang
-        );
-        abort_unless($canVerify, 403);
+        abort_unless($result->canVerify($user), 403);
         abort_unless($result->workflow_status === 'submitted', 422, 'Tindak lanjut belum diajukan.');
 
         $approved = $data['decision'] === 'approve';

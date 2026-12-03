@@ -7,7 +7,7 @@
                 {{-- LOGO INTEGRAL --}}
                 <img src="{{ asset('assets/img/favicon/inte.png') }}" 
                      alt="Integral Logo" 
-                     style="width: 32px; filter: drop-shadow(0px 2px 4px rgba(105, 108, 255, 0.3));">
+                     style="width: 32px; filter: drop-shadow(0px 2px 4px rgba(0, 77, 41, 0.2));">
             </span>
             <span class="app-brand-text demo menu-text fw-bolder ms-2 text-uppercase" style="letter-spacing: 1px; font-size: 1.25rem;">Integral</span>
         </a>
@@ -15,86 +15,99 @@
         <a href="javascript:void(0);" class="layout-menu-toggle menu-link text-large ms-auto d-block d-xl-none">
             <i class="bx bx-chevron-left bx-sm align-middle"></i>
         </a>
+        <button type="button" id="desktop-sidebar-toggle" class="btn btn-icon rounded-circle d-none d-xl-inline-flex"
+            aria-controls="layout-menu" aria-expanded="true" aria-label="Ringkas sidebar" title="Ringkas sidebar">
+            <i class="bx bx-chevron-left" aria-hidden="true"></i>
+        </button>
     </div>
 
     <div class="menu-inner-shadow"></div>
 
     <ul class="menu-inner py-3">
-        <li class="menu-header small text-uppercase mt-0"><span class="menu-header-text">Menu Utama</span></li>
-        @if(Auth::user()->role === 'resepsionis')
-            <li class="menu-item {{ request()->routeIs('guest-book.*') ? 'active' : '' }}"><a href="{{route('guest-book.index')}}" class="menu-link"><i class="menu-icon bx bx-book-reader"></i><div class="fw-bold">Buku Tamu</div></a></li>
-        @endif        @if(Auth::user()->role === 'pengelola_magang')
-            <li class="menu-item {{ request()->routeIs('internships.*') ? 'active' : '' }}">
-                <a href="{{ route('internships.index') }}" class="menu-link"><i class="menu-icon bx bx-briefcase-alt-2"></i><div class="fw-bold">Presensi Magang/PKL</div></a>
-            </li>
-        @endif        @if(Auth::user()->role === 'penandatangan')
-            <li class="menu-item {{ request()->routeIs('electronic-signatures.*') ? 'active' : '' }}">
-                <a href="{{ route('electronic-signatures.index') }}" class="menu-link"><i class="menu-icon bx bx-pen"></i><div class="fw-bold">Tanda Tangan Elektronik</div>@if($menuNoticeCount('electronic_signatures'))<span class="badge bg-danger rounded-pill ms-auto menu-notification-badge">{{$menuNoticeCount('electronic_signatures')}}</span>@endif</a>
-            </li>
-        @endif
-        @if(in_array(Auth::user()->role, ['superadmin', 'admin_bidang', 'manajemen_mutu'], true))
-            <li class="menu-item {{ request()->routeIs('quality-management.*') ? 'active' : '' }}">
-                <a href="{{ route('quality-management.index') }}" class="menu-link"><i class="menu-icon bx bx-check-shield"></i><div class="fw-bold">Manajemen Mutu</div></a>
-            </li>
-        @endif
-        @if(Auth::user()->role === 'participant' && Auth::user()->activeDailyReportAssignment()->exists())
-            <li class="menu-item {{ request()->routeIs('daily-reports.*') ? 'active' : '' }}"><a href="{{route('daily-reports.index')}}" class="menu-link"><i class="menu-icon bx bx-notepad"></i><div class="fw-bold">Laporan Harian</div></a></li>
-        @endif
-        @if(Auth::user()->role === 'kasubag_pppk_pw')
-            <li class="menu-item {{ request()->routeIs('daily-report-management.reports') ? 'active' : '' }}"><a href="{{route('daily-report-management.reports')}}" class="menu-link"><i class="menu-icon bx bx-bar-chart-square"></i><div class="fw-bold">Monitoring Laporan</div></a></li>
-        @endif
-        @if(in_array(Auth::user()->role, ['superadmin', 'pengelola_keuangan'], true))
-            <li class="menu-item {{ request()->routeIs('finance.*') ? 'active' : '' }}"><a href="{{route('finance.index')}}" class="menu-link"><i class="menu-icon bx bx-wallet"></i><div class="fw-bold">Pengelolaan Keuangan</div></a></li>
+        @include('layouts.role-access')
+        @if(in_array(Auth::user()->role, ['superadmin', 'admin_bidang'], true))
+            <li class="menu-item {{ request()->routeIs('dashboard') ? 'active' : '' }}"><a href="{{ route('dashboard') }}" class="menu-link"><i class="menu-icon bx bx-home-circle"></i><div class="fw-bold">Dashboard Admin</div></a></li>
         @endif
         @if(in_array(Auth::user()->role, ['superadmin', 'admin_bidang', 'admin_aset'], true))
             <li class="menu-item {{ request()->routeIs('ai-assistant.*') ? 'active' : '' }}">
                 <a href="{{ route('ai-assistant.index') }}" class="menu-link"><i class="menu-icon bx bx-bot"></i><div class="fw-bold">Asisten AI</div></a>
             </li>
         @endif
+        @if(in_array(Auth::user()->role, ['superadmin', 'admin_bidang'], true))
+            <li class="menu-item {{ request()->routeIs('complaints.inbox') ? 'active' : '' }}">
+                <a href="{{ route('complaints.inbox') }}" class="menu-link" data-complaint-heartbeat="{{ route('complaints.heartbeat') }}">
+                    <i class="menu-icon bx bx-message-rounded-dots"></i><div>Kotak Masuk Pengaduan</div>
+                    @php $waitingComplaints = $navbarNotifications->firstWhere('id', 'complaint-waiting')['waiting'] ?? 0; @endphp
+                    <span class="badge bg-danger rounded-pill ms-auto menu-notification-badge" data-complaint-menu-count
+                        title="Tiket menunggu ditangani" @unless($waitingComplaints) hidden @endunless>{{ $waitingComplaints > 99 ? '99+' : $waitingComplaints }}</span>
+                </a>
+            </li>
+        @endif
+
+        <li class="menu-header small text-uppercase"><span class="menu-header-text">Menu Utama</span></li>
+
+        @if(Auth::user()->role === 'resepsionis')
+            <li class="menu-item {{ request()->routeIs('guest-book.*') ? 'active' : '' }}"><a href="{{route('guest-book.index')}}" class="menu-link"><i class="menu-icon bx bx-book-reader"></i><div>Buku Tamu</div></a></li>
+        @endif        @if(Auth::user()->role === 'pengelola_magang')
+            <li class="menu-item {{ request()->routeIs('internships.*') ? 'active' : '' }}">
+                <a href="{{ route('internships.index') }}" class="menu-link"><i class="menu-icon bx bx-briefcase-alt-2"></i><div>Presensi Magang/PKL</div></a>
+            </li>
+        @endif        @if(Auth::user()->role === 'penandatangan')
+            <li class="menu-item {{ request()->routeIs('electronic-signatures.*') ? 'active' : '' }}">
+                <a href="{{ route('electronic-signatures.index') }}" class="menu-link"><i class="menu-icon bx bx-pen"></i><div>Tanda Tangan Elektronik</div>@if($menuNoticeCount('electronic_signatures'))<span class="badge bg-danger rounded-pill ms-auto menu-notification-badge">{{$menuNoticeCount('electronic_signatures')}}</span>@endif</a>
+            </li>
+        @endif
+
+        @if(Auth::user()->role === 'participant' && Auth::user()->activeDailyReportAssignment()->exists())
+            <li class="menu-item {{ request()->routeIs('daily-reports.*') ? 'active' : '' }}"><a href="{{route('daily-reports.index')}}" class="menu-link"><i class="menu-icon bx bx-notepad"></i><div class="fw-bold">Laporan Harian</div></a></li>
+        @endif
+        @if(Auth::user()->role === 'kasubag_pppk_pw')
+            <li class="menu-item {{ request()->routeIs('daily-report-management.reports') ? 'active' : '' }}"><a href="{{route('daily-report-management.reports')}}" class="menu-link"><i class="menu-icon bx bx-bar-chart-square"></i><div class="fw-bold">Monitoring Laporan</div></a></li>
+        @endif
+
         @if(Auth::user()->role === 'admin_aset')
-            <li class="menu-item {{ request()->routeIs('assets.dashboard') ? 'active' : '' }}"><a href="{{ route('assets.dashboard') }}" class="menu-link"><i class="menu-icon bx bx-grid-alt"></i><div class="fw-bold">Dashboard Aset</div></a></li>
+            <li class="menu-item {{ request()->routeIs('assets.dashboard') ? 'active' : '' }}"><a href="{{ route('assets.dashboard') }}" class="menu-link"><i class="menu-icon bx bx-grid-alt"></i><div>Dashboard Aset</div></a></li>
         @elseif(in_array(Auth::user()->role, ['superadmin', 'admin_bidang']))
-            <li class="menu-item {{ request()->routeIs('dashboard') ? 'active' : '' }}"><a href="{{ route('dashboard') }}" class="menu-link"><i class="menu-icon bx bx-home-circle"></i><div class="fw-bold">Dashboard Admin</div></a></li>
+            {{-- Dashboard Admin sudah ditampilkan paling atas. --}}
         @elseif(Auth::user()->role === 'resepsionis')
             {{-- Menu Buku Tamu sudah ditampilkan di atas. --}}
         @elseif(Auth::user()->role === 'pengelola_magang')
             {{-- Menu pengelola magang sudah ditampilkan di atas. --}}
         @elseif(Auth::user()->role === 'pengelola_keuangan')
-            {{-- Menu keuangan sudah ditampilkan di atas. --}}
+            {{-- Menu keuangan ditampilkan pada kategori tersendiri. --}}
         @elseif(Auth::user()->role === 'manajemen_mutu')
-            {{-- Menu Manajemen Mutu sudah ditampilkan di atas. --}}
+            {{-- Menu Manajemen Mutu ditampilkan pada kategori tersendiri. --}}
+        @elseif(Auth::user()->role === 'tim_monitoring')
+            {{-- Dashboard Tim Monitoring ada di bagian Monitoring. --}}
         @elseif(Auth::user()->role === 'kasubag_pppk_pw')
             {{-- Menu monitoring laporan sudah ditampilkan di atas. --}}
         @elseif(Auth::user()->role === 'intern')
-            <li class="menu-item {{ request()->routeIs('internships.dashboard') ? 'active' : '' }}"><a href="{{ route('internships.dashboard') }}" class="menu-link"><i class="menu-icon bx bx-briefcase-alt-2"></i><div class="fw-bold">Dashboard Magang</div></a></li>
+            <li class="menu-item {{ request()->routeIs('internships.dashboard') ? 'active' : '' }}"><a href="{{ route('internships.dashboard') }}" class="menu-link"><i class="menu-icon bx bx-briefcase-alt-2"></i><div>Dashboard Magang</div></a></li>
         @elseif(Auth::user()->role === 'participant')
-            <li class="menu-item {{ request()->routeIs('participant.dashboard') ? 'active' : '' }}"><a href="{{ route('participant.dashboard') }}" class="menu-link"><i class="menu-icon bx bx-home-alt"></i><div class="fw-bold">Dashboard Saya</div></a></li>
+            <li class="menu-item {{ request()->routeIs('participant.dashboard') ? 'active' : '' }}"><a href="{{ route('participant.dashboard') }}" class="menu-link"><i class="menu-icon bx bx-home-alt"></i><div>Dashboard Saya</div></a></li>
         @elseif(Auth::user()->role === 'pengajar')
             <li class="menu-item {{ request()->routeIs('pengajar.index') || request()->routeIs('pengajar.manage') ? 'active' : '' }}">
-                <a href="{{ route('pengajar.index') }}" class="menu-link"><i class="menu-icon bx bx-home-alt"></i><div class="fw-bold">Dashboard Narasumber</div></a>
+                <a href="{{ route('pengajar.index') }}" class="menu-link"><i class="menu-icon bx bx-home-alt"></i><div>Dashboard Narasumber</div></a>
+            </li>
+            <li class="menu-item {{ request()->routeIs('pengajar.assessments.*') ? 'active' : '' }}">
+                <a href="{{ route('pengajar.assessments.index') }}" class="menu-link"><i class="menu-icon bx bx-edit"></i><div>Penilaian</div></a>
+            </li>
+            <li class="menu-item {{ request()->routeIs('pengajar.biodata') ? 'active' : '' }}">
+                <a href="{{ route('pengajar.biodata') }}" class="menu-link"><i class="menu-icon bx bx-id-card"></i><div>Biodata Narasumber</div></a>
             </li>
         @elseif(Auth::user()->role === 'mitra')
-            <li class="menu-item {{ request()->routeIs('mitra.dashboard') ? 'active' : '' }}"><a href="{{ route('mitra.dashboard') }}" class="menu-link"><i class="menu-icon bx bx-handshake"></i><div class="fw-bold">Pengajuan Mitra</div></a></li>
+            <li class="menu-item {{ request()->routeIs('mitra.dashboard') ? 'active' : '' }}"><a href="{{ route('mitra.dashboard') }}" class="menu-link"><i class="menu-icon bx bx-user-plus"></i><div class="fw-bold">Pengajuan Mitra</div></a></li>
         @elseif(Auth::user()->role === 'penandatangan')
             {{-- Dashboard akun penandatangan adalah Pusat Tanda Tangan Elektronik di atas. --}}
         @else
-            <li class="menu-item {{ request()->routeIs('dashboard') ? 'active' : '' }}"><a href="{{ route('dashboard') }}" class="menu-link"><i class="menu-icon bx bx-home-circle"></i><div class="fw-bold">Dashboard</div></a></li>
-        @endif
-
-        @if(Auth::user()->canAccessLaporan())
-            <li class="menu-header small text-uppercase"><span class="menu-header-text">Pelaporan</span></li>
-            <li class="menu-item {{ request()->routeIs('laporan.*') ? 'active' : '' }}">
-                <a href="{{ route('laporan.index') }}" class="menu-link">
-                    <i class="menu-icon bx bx-file"></i>
-                    <div class="fw-bold">Laporan</div>
-                </a>
-            </li>
+            <li class="menu-item {{ request()->routeIs('dashboard') ? 'active' : '' }}"><a href="{{ route('dashboard') }}" class="menu-link"><i class="menu-icon bx bx-home-circle"></i><div>Dashboard</div></a></li>
         @endif
 
         @if(in_array(Auth::user()->role, ['superadmin', 'admin_bidang']))
             <li class="menu-item {{ request()->is('trainings*') && !request()->is('*attendance*') && !request()->is('*monitoring*') && !request()->is('*evaluasi*') ? 'active' : '' }}">
                 <a href="{{ route('trainings.index') }}" class="menu-link"><i class="menu-icon bx bx-collection"></i><div>Daftar Pelatihan</div>@if($menuNoticeCount('trainings'))<span class="badge bg-danger rounded-pill ms-auto menu-notification-badge" title="Notifikasi baru">{{$menuNoticeCount('trainings')>99?'99+':$menuNoticeCount('trainings')}}</span>@endif</a>
             </li>
+
             <li class="menu-item {{ request()->routeIs('teacher-monitoring.*') ? 'active' : '' }}">
                 <a href="{{ route('teacher-monitoring.index') }}" class="menu-link"><i class="menu-icon bx bx-chalkboard"></i><div>Monitoring Pengajar</div></a>
             </li>
@@ -107,19 +120,96 @@
             </li>
         @endif
 
+        @if(!in_array(Auth::user()->role, ['superadmin', 'admin_bidang'], true))
+            <li class="menu-item {{ request()->routeIs('hotline.my') ? 'active' : '' }}">
+                <a href="{{ route('hotline.my') }}" class="menu-link"><i class="menu-icon bx bx-support"></i><div>Aduan Saya</div></a>
+            </li>
+        @endif
+
         @if(in_array(Auth::user()->role, ['superadmin', 'admin_bidang', 'admin_aset'], true))
             <li class="menu-item {{ request()->routeIs('daily-schedule.*') ? 'active' : '' }}">
                 <a href="{{ route('daily-schedule.index') }}" class="menu-link"><i class="menu-icon bx bx-calendar-check"></i><div>Monitoring Jadwal Harian</div></a>
             </li>
         @endif
 
-        @if(Auth::user()->role === 'superadmin' || (Auth::user()->role === 'admin_bidang' && Auth::user()->bidang === 'Bidang Sertifikasi Kompetensi & Pengelolaan Kelembagaan'))
-            <li class="menu-header small text-uppercase"><span class="menu-header-text">Panel SKPK</span></li>
+        @if(in_array(Auth::user()->role, ['superadmin', 'evaluator'], true) || (Auth::user()->role !== 'admin_bidang' && \Illuminate\Support\Facades\DB::table('post_evaluation_team_user')->where('user_id', Auth::id())->exists()))
+            <li class="menu-item {{ request()->routeIs('post-evaluation.*') ? 'active' : '' }}"><a href="{{ route('post-evaluation.index') }}" class="menu-link"><i class="menu-icon bx bx-bar-chart-alt-2"></i><div>Hasil Evaluasi Pasca Level 3 &amp; 4</div></a></li>
+        @endif
+
+        @if(in_array(Auth::user()->role, ['superadmin', 'admin_bidang'], true))
+            <li class="menu-item {{ request()->routeIs('alumni.index') ? 'active' : '' }}">
+                <a href="{{ route('alumni.index') }}" class="menu-link">
+                    <i class="menu-icon tf-icons bx bx-user-pin"></i>
+                    <div>Kelola Alumni</div>
+                </a>
+            </li>
+        @endif
+
+        @if(Auth::user()->canAccessLaporan())
+            <li class="menu-header small text-uppercase"><span class="menu-header-text">Pelaporan</span></li>
+            <li class="menu-item {{ request()->routeIs('laporan.*') ? 'active' : '' }}">
+                <a href="{{ route('laporan.index') }}" class="menu-link">
+                    <i class="menu-icon bx bx-file"></i>
+                    <div class="fw-bold">Laporan</div>
+                </a>
+            </li>
+        @endif
+
+        @if(in_array(Auth::user()->role, \App\Support\UserRoles::MONITORING, true))
+            <li class="menu-header small text-uppercase"><span class="menu-header-text">Monitoring & Tindak Lanjut</span></li>
+            <li class="menu-item {{ request()->routeIs('monitoring.dashboard') ? 'active' : '' }}">
+                <a href="{{ route('monitoring.dashboard') }}" class="menu-link">
+                    <i class="menu-icon bx bx-bar-chart-alt-2"></i><div>Dashboard Monitoring</div>
+                </a>
+            </li>
+            <li class="menu-item {{ request()->routeIs('monitoring.index', 'monitoring.fill') ? 'active' : '' }}">
+                <a href="{{ route('monitoring.index') }}" class="menu-link">
+                    <i class="menu-icon bx bx-search-alt"></i><div>Instrumen Monitoring</div>
+                </a>
+            </li>
+            <li class="menu-item {{ request()->routeIs('followup.*') ? 'active' : '' }}">
+                <a href="{{ route('followup.index') }}" class="menu-link">
+                    <i class="menu-icon tf-icons bx bx-task"></i>
+                    <div>Tindak Lanjut Monitoring</div>@if($menuNoticeCount('followup'))<span class="badge bg-danger rounded-pill ms-auto menu-notification-badge" title="Notifikasi baru">{{$menuNoticeCount('followup')>99?'99+':$menuNoticeCount('followup')}}</span>@endif
+                </a>
+            </li>
+            <li class="menu-item {{ request()->routeIs('monitoring.downloads', 'monitoring.download-options', 'monitoring.report-settings') ? 'active' : '' }}">
+                <a href="{{ route('monitoring.downloads') }}" class="menu-link">
+                    <i class="menu-icon bx bx-download"></i><div>Download Laporan Monitoring</div>
+                </a>
+            </li>
+        @endif
+
+
+
+
+
+
+
+        @if(in_array(Auth::user()->role, ['superadmin', 'pengelola_keuangan'], true))
+            <li class="menu-header small text-uppercase"><span class="menu-header-text">Keuangan</span></li>
+            <li class="menu-item {{ request()->routeIs('finance.*') ? 'active' : '' }}"><a href="{{route('finance.index')}}" class="menu-link"><i class="menu-icon bx bx-wallet"></i><div class="fw-bold">Pengelolaan Keuangan</div></a></li>
+        @endif
+
+        @if(in_array(Auth::user()->role, ['superadmin', 'admin_bidang'], true))
+            <li class="menu-header small text-uppercase">
+                <span class="menu-header-text">Persetujuan Elektronik</span>
+            </li>
+            <li class="menu-item {{ request()->routeIs('electronic-signatures.*') ? 'active' : '' }}">
+                <a href="{{ route('electronic-signatures.index') }}" class="menu-link">
+                    <i class="menu-icon tf-icons bx bx-pen"></i>
+                    <div>Tanda Tangan Elektronik</div>@if($menuNoticeCount('electronic_signatures'))<span class="badge bg-danger rounded-pill ms-auto menu-notification-badge" title="Dokumen menunggu tanda tangan">{{$menuNoticeCount('electronic_signatures')>99?'99+':$menuNoticeCount('electronic_signatures')}}</span>@endif
+                </a>
+            </li>
+        @endif
+
+        @if(Auth::user()->role === 'superadmin' || (Auth::user()->role === 'admin_bidang' && Auth::user()->bidang === \App\Models\Bidang::resolve('Bidang Sertifikasi Kompetensi & Pengelolaan Kelembagaan')))
+            <li class="menu-header small text-uppercase"><span class="menu-header-text">Sertifikasi &amp; Kerjasama</span></li>
             <li class="menu-item {{ request()->routeIs('certifications.*') ? 'active' : '' }}">
                 <a href="{{ route('certifications.index') }}" class="menu-link"><i class="menu-icon bx bx-certification"></i><div>Kelola Sertifikasi</div></a>
             </li>
             <li class="menu-item {{ request()->routeIs('cooperations.*') ? 'active' : '' }}">
-                <a href="{{ route('cooperations.index') }}" class="menu-link"><i class="menu-icon bx bx-handshake"></i><div>Kelola Kerja Sama</div></a>
+                <a href="{{ route('cooperations.index') }}" class="menu-link"><i class="menu-icon bx bx-group"></i><div>Kelola Kerja Sama</div></a>
             </li>
         @endif
 
@@ -154,28 +244,53 @@
                 </a>
             </li>
             @if(Auth::user()->role === 'superadmin' || in_array(Auth::user()->bidang, [
-                'Bidang Pengembangan Kompetensi Teknis Inti',
-                'Bidang Pengembangan Kompetensi Teknis Umum',
-                'Bidang Pengembangan Kompetensi Manajerial',
-                'Bidang Sertifikasi Kompetensi & Pengelolaan Kelembagaan'
+                \App\Models\Bidang::resolve('Bidang Pengembangan Kompetensi Teknis Inti'),
+                \App\Models\Bidang::resolve('Bidang Pengembangan Kompetensi Teknis Umum'),
+                \App\Models\Bidang::resolve('Bidang Pengembangan Kompetensi Manajerial'),
+                \App\Models\Bidang::resolve('Bidang Sertifikasi Kompetensi & Pengelolaan Kelembagaan')
             ], true))
                 <li class="menu-header small text-uppercase"><span class="menu-header-text">Kemitraan</span></li>
                 <li class="menu-item {{ request()->routeIs('mitra.admin.*') || (request()->routeIs('mitra.submissions.show') && Auth::user()->role !== 'mitra') ? 'active' : '' }}">
-                    <a href="{{ route('mitra.admin.index') }}" class="menu-link"><i class="menu-icon bx bx-handshake"></i><div>Pengajuan Mitra</div>@if($menuNoticeCount('partners'))<span class="badge bg-danger rounded-pill ms-auto menu-notification-badge" title="Notifikasi baru">{{$menuNoticeCount('partners')>99?'99+':$menuNoticeCount('partners')}}</span>@endif</a>
+                    <a href="{{ route('mitra.admin.index') }}" class="menu-link"><i class="menu-icon bx bx-user-plus"></i><div>Pengajuan Mitra</div>@if($menuNoticeCount('partners'))<span class="badge bg-danger rounded-pill ms-auto menu-notification-badge" title="Notifikasi baru">{{$menuNoticeCount('partners')>99?'99+':$menuNoticeCount('partners')}}</span>@endif</a>
                 </li>
             @endif
-            <li class="menu-header small text-uppercase"><span class="menu-header-text">Monitoring & Tindak Lanjut</span></li>
-            <li class="menu-item {{ request()->routeIs('followup.*') ? 'active' : '' }}">
-                <a href="{{ route('followup.index') }}" class="menu-link">
-                    <i class="menu-icon tf-icons bx bx-task"></i>
-                    <div>Rekomendasi Monitoring</div>@if($menuNoticeCount('followup'))<span class="badge bg-danger rounded-pill ms-auto menu-notification-badge" title="Notifikasi baru">{{$menuNoticeCount('followup')>99?'99+':$menuNoticeCount('followup')}}</span>@endif
+        @endif
+
+        @if(in_array(Auth::user()->role, ['superadmin', 'admin_bidang', 'manajemen_mutu'], true))
+            <li class="menu-header small text-uppercase"><span class="menu-header-text">Manajemen Mutu &amp; Dokumen</span></li>
+            <li class="menu-item {{ request()->routeIs('quality-management.*') ? 'active' : '' }}">
+                <a href="{{ route('quality-management.index') }}" class="menu-link"><i class="menu-icon bx bx-check-shield"></i><div class="fw-bold">Manajemen Mutu</div></a>
+            </li>
+            @if(in_array(Auth::user()->role, ['superadmin', 'admin_bidang'], true))
+            <li class="menu-item {{ request()->is('documents*') ? 'active' : '' }}">
+                <a href="{{ route('documents.index') }}" class="menu-link">
+                    <i class="menu-icon tf-icons bx bx-folder"></i>
+                    <div>Manajemen Dokumen</div>@if($menuNoticeCount('documents'))<span class="badge bg-danger rounded-pill ms-auto menu-notification-badge" title="Notifikasi baru">{{$menuNoticeCount('documents')>99?'99+':$menuNoticeCount('documents')}}</span>@endif
                 </a>
             </li>
+            @endif
+        @endif
 
+        @if(Auth::user()->role === 'superadmin' || Auth::user()->role === 'admin_bidang')
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+            @if(Auth::user()->role === 'superadmin')
             <li class="menu-header small text-uppercase">
-                <span class="menu-header-text">Kelola Instrumen</span>
+                <span class="menu-header-text">Pengaturan Sistem</span>
             </li>
-
             <li class="menu-item {{ request()->is('monitoring-indicators*') || request()->is('questions*') ? 'active open' : '' }}">
                 <a href="javascript:void(0);" class="menu-link menu-toggle">
                     <i class="menu-icon tf-icons bx bx-book-content"></i>
@@ -195,42 +310,7 @@
                 </ul>
             </li>
 
-            <li class="menu-header small text-uppercase">
-                <span class="menu-header-text">Kelola Dokumen</span>
-            </li>
-
-            <li class="menu-item {{ request()->is('documents*') ? 'active' : '' }}">
-                <a href="{{ route('documents.index') }}" class="menu-link">
-                    <i class="menu-icon tf-icons bx bx-folder"></i>
-                    <div>Manajemen Dokumen</div>@if($menuNoticeCount('documents'))<span class="badge bg-danger rounded-pill ms-auto menu-notification-badge" title="Notifikasi baru">{{$menuNoticeCount('documents')>99?'99+':$menuNoticeCount('documents')}}</span>@endif
-                </a>
-            </li>
-
-            <li class="menu-header small text-uppercase">
-                <span class="menu-header-text">Persetujuan Elektronik</span>
-            </li>
-            <li class="menu-item {{ request()->routeIs('electronic-signatures.*') ? 'active' : '' }}">
-                <a href="{{ route('electronic-signatures.index') }}" class="menu-link">
-                    <i class="menu-icon tf-icons bx bx-pen"></i>
-                    <div>Tanda Tangan Elektronik</div>@if($menuNoticeCount('electronic_signatures'))<span class="badge bg-danger rounded-pill ms-auto menu-notification-badge" title="Dokumen menunggu tanda tangan">{{$menuNoticeCount('electronic_signatures')>99?'99+':$menuNoticeCount('electronic_signatures')}}</span>@endif
-                </a>
-            </li>
-
-            <li class="menu-header small text-uppercase">
-                <span class="menu-header-text">Manajemen Alumni</span>
-            </li>
-
-            <li class="menu-item {{ request()->routeIs('alumni.index') ? 'active' : '' }}">
-                <a href="{{ route('alumni.index') }}" class="menu-link">
-                    <i class="menu-icon tf-icons bx bx-user-pin"></i>
-                    <div>Kelola Alumni</div>
-                </a>
-            </li>
-
-            @if(Auth::user()->role === 'superadmin')
-            <li class="menu-header small text-uppercase">
-                <span class="menu-header-text">Pengaturan Sistem</span>
-            </li>
+            <li class="menu-item {{ request()->routeIs('settings.bidang.*') ? 'active' : '' }}"><a href="{{ route('settings.bidang.index') }}" class="menu-link"><i class="menu-icon tf-icons bx bx-buildings"></i><div>Kelola Bidang</div></a></li>
             <li class="menu-item {{ request()->routeIs('settings.login-help.*') ? 'active' : '' }}">
                 <a href="{{ route('settings.login-help.edit') }}" class="menu-link">
                     <i class="menu-icon tf-icons bx bx-help-circle"></i>
@@ -281,9 +361,34 @@
 
         @if(in_array(Auth::user()->role, ['superadmin', 'admin_bidang']))
             <li class="menu-header small text-uppercase"><span class="menu-header-text">Kelola Layanan</span></li>
-            <li class="menu-item {{ request()->routeIs('ticketing.*') ? 'active' : '' }}">
+            <li class="menu-item {{ request()->routeIs('ticketing.*') && !request()->routeIs('ticketing.master.*') ? 'active' : '' }}">
                 <a href="{{ route('ticketing.dashboard') }}" class="menu-link"><i class="menu-icon tf-icons bx bx-support"></i><div>Manajemen Layanan</div>@if($menuNoticeCount('ticketing'))<span class="badge bg-danger rounded-pill ms-auto menu-notification-badge" title="Tiket menunggu tindakan">{{$menuNoticeCount('ticketing')>99?'99+':$menuNoticeCount('ticketing')}}</span>@endif</a>
             </li>
+            @if(Auth::user()->role === 'superadmin')
+            <li class="menu-item {{ request()->routeIs('ticketing.master.*') ? 'active open' : '' }}">
+                <a href="javascript:void(0);" class="menu-link menu-toggle">
+                    <i class="menu-icon tf-icons bx bx-cog"></i>
+                    <div>Master Data</div>
+                </a>
+                <ul class="menu-sub">
+                    <li class="menu-item {{ request()->routeIs('ticketing.master.categories*') ? 'active' : '' }}">
+                        <a href="{{ route('ticketing.master.categories') }}" class="menu-link"><div>Kategori Aduan</div></a>
+                    </li>
+                    <li class="menu-item {{ request()->routeIs('ticketing.master.services*') ? 'active' : '' }}">
+                        <a href="{{ route('ticketing.master.services') }}" class="menu-link"><div>Layanan</div></a>
+                    </li>
+                    <li class="menu-item {{ request()->routeIs('ticketing.master.bidang*') ? 'active' : '' }}">
+                        <a href="{{ route('ticketing.master.bidang') }}" class="menu-link"><div>Bidang</div></a>
+                    </li>
+                    <li class="menu-item {{ request()->routeIs('ticketing.master.routing*') ? 'active' : '' }}">
+                        <a href="{{ route('ticketing.master.routing') }}" class="menu-link"><div>Routing</div></a>
+                    </li>
+                    <li class="menu-item {{ request()->routeIs('ticketing.master.sla*') ? 'active' : '' }}">
+                        <a href="{{ route('ticketing.master.sla') }}" class="menu-link"><div>SLA</div></a>
+                    </li>
+                </ul>
+            </li>
+            @endif
         @endif
         <li class="menu-spacer" aria-hidden="true"></li>
 
@@ -301,8 +406,8 @@
         box-shadow: 0 .15rem .45rem rgba(255, 62, 29, .3);
     }
     .menu-item.active > .menu-link .menu-notification-badge { border-color: rgba(255,255,255,.65); }
-    /* Transisi menu */
-    .menu-vertical .menu-item .menu-link {
+    /* Transisi menu (hanya menu level-1, biarkan sub-menu memakai indent bawaan template) */
+    .menu-vertical > .menu-inner > .menu-item > .menu-link {
         transition: all 0.2s ease-in-out;
         border-radius: 0.375rem;
         margin: 0.15rem 1rem;
@@ -310,37 +415,15 @@
     }
 
     /* Efek Hover */
-    .menu-vertical .menu-item:not(.active):not(.open) .menu-link:hover {
+    .menu-vertical > .menu-inner > .menu-item:not(.active):not(.open) > .menu-link:hover {
         background-color: rgba(105, 108, 255, 0.08) !important;
         transform: translateX(5px);
         color: #696cff !important;
     }
 
-    .menu-vertical .menu-item:not(.active):not(.open) .menu-link:hover i {
+    .menu-vertical > .menu-inner > .menu-item:not(.active):not(.open) > .menu-link:hover i {
         color: #696cff !important;
         transform: scale(1.1);
-    }
-
-    /* Mempercantik Menu Header */
-    .menu-header {
-        min-height: auto !important;
-        margin: 1.35rem 1rem 0.55rem !important;
-        padding: 0.52rem 0.75rem !important;
-        border-left: 3px solid #8fa8ff;
-        border-radius: 0.5rem;
-    }
-
-    .menu-header:first-child {
-        margin-top: 0 !important;
-    }
-
-    .menu-header-text {
-        color: #5d73c7 !important;
-        font-weight: 800 !important;
-        font-size: 0.67rem;
-        line-height: 1.25;
-        letter-spacing: 0.75px;
-        white-space: normal;
     }
 
     /* Badge Active Glow */
@@ -352,6 +435,19 @@
 
     .menu-vertical .menu-item.active > .menu-link i {
         color: #fff !important;
+    }
+
+    .menu-vertical .menu-item.active > .menu-link {
+        font-weight: 700 !important;
+    }
+
+    /* Active sub-menu: ringan — bold ungu + aksen garis, tanpa gradien berat */
+    .menu-vertical .menu-sub .menu-item.active > .menu-link {
+        background: transparent !important;
+        color: #696cff !important;
+        font-weight: 700 !important;
+        box-shadow: none !important;
+        border-left: 3px solid #696cff;
     }
 
     /* Animasi Dropdown */

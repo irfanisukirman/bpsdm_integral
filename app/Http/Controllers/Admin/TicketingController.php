@@ -28,10 +28,7 @@ class TicketingController extends Controller {
   $q=$this->getScopeQuery();
   $stats=[
    'total'=>(clone $q)->count(),
-   'baru'=>(clone $q)->where('status','BARU')->count(),
-   'diproses'=>(clone $q)->where('status','DIPROSES')->count(),
-   'menunggu'=>(clone $q)->where('status','MENUNGGU_PENGGUNA')->count(),
-   'resolved'=>(clone $q)->where('status','RESOLVED')->count(),
+   'open'=>(clone $q)->where('status','!=','CLOSED')->count(),
    'closed'=>(clone $q)->where('status','CLOSED')->count(),
   ];
   $tickets=(clone $q)->with('assignee')->latest()->get();
@@ -51,11 +48,36 @@ class TicketingController extends Controller {
   })->values();
   $categoryData=$tickets->groupBy('category')->map(fn($g)=>$g->count())->sortDesc();
   $bidangData=$tickets->groupBy('bidang')->map(fn($g)=>$g->count())->sortDesc();
-  return view('admin.ticketing.dashboard',compact('stats','monthlyData','categoryData','bidangData'));
+  $availability=\App\Models\HotlineAvailabilitySetting::current();
+  return view('admin.ticketing.dashboard',compact('stats','monthlyData','categoryData','bidangData','availability'));
+ }
+ public function updateAvailability(Request $request){
+  abort_unless(Auth::user()->role==='superadmin',403,'Hanya superadmin yang dapat mengubah status ketersediaan hotline.');
+  $validated=$request->validate([
+   'mode'=>'required|in:auto,manual_online,manual_offline',
+   'opens_at'=>['nullable','date_format:H:i'],
+   'closes_at'=>['nullable','date_format:H:i'],
+   'workdays'=>'nullable|array',
+   'workdays.*'=>'integer|between:0,6',
+   'note'=>'nullable|string|max:255',
+  ]);
+  $setting=\App\Models\HotlineAvailabilitySetting::current();
+  $setting->update([
+   'mode'=>$validated['mode'],
+   'opens_at'=>$validated['opens_at']?:null,
+   'closes_at'=>$validated['closes_at']?:null,
+   'workdays'=>(array)($validated['workdays']??\App\Models\HotlineAvailabilitySetting::DEFAULT_WORKDAYS),
+   'note'=>$validated['note']?:null,
+   'updated_by'=>Auth::id(),
+  ]);
+  return back()->with('success','Status ketersediaan Hotline berhasil diperbarui.');
  }
  public function index(Request $request){
   $q=$this->getScopeQuery()->with('assignee');
-  if($request->filled('status'))$q->where('status',$request->status);
+  if($request->filled('status')){
+   if($request->status==='closed'){$q->where('status','CLOSED');}
+   elseif($request->status==='open'){$q->where('status','!=','CLOSED');}
+  }
   if($request->filled('service'))$q->where('service',$request->service);
   if($request->filled('category'))$q->where('category',$request->category);
   if($request->filled('bidang')&&Auth::user()->role==='superadmin')$q->where('bidang',$request->bidang);
@@ -64,30 +86,42 @@ class TicketingController extends Controller {
   if($request->filled('date_from'))$q->whereDate('created_at','>=',$request->date_from);
   if($request->filled('date_to'))$q->whereDate('created_at','<=',$request->date_to);
   $tickets=$q->latest()->paginate(20)->withQueryString();
-  $statuses=['BARU','DIPROSES','MENUNGGU_PENGGUNA','RESOLVED','CLOSED'];
   $services=\App\Models\TicketService::where('is_active',true)->get();
   $categories=\App\Models\TicketCategory::where('is_active',true)->get();
   $bidangs=\App\Models\TicketBidang::where('is_active',true)->get();
   $pics=$this->getPics();
-  return view('admin.ticketing.index',compact('tickets','statuses','services','categories','bidangs','pics'));
+  return view('admin.ticketing.index',compact('tickets','services','categories','bidangs','pics'));
  }
- public function show(Ticket $ticket){
-  $this->authorizeTicketAccess($ticket);
-  $ticket->load(['assignee','creator','messages.sender','statusHistories.changedBy']);
-  $userMessages=$ticket->messages()->where('is_internal',false)->orderBy('created_at')->get();
-  $internalMessages=Auth::user()->role==='superadmin'||$ticket->bidang===Auth::user()->bidang
-   ?$ticket->messages()->where('is_internal',true)->orderBy('created_at')->get():collect();
-  $bidangs=\App\Models\TicketBidang::where('is_active',true)->get();
-  $pics=$this->getPics();
-  $canManage=Auth::user()->role==='superadmin'||(Auth::user()->role==='admin_bidang'&&$ticket->bidang===Auth::user()->bidang);
-  return view('admin.ticketing.show',compact('ticket','userMessages','internalMessages','bidangs','pics','canManage'));
- }
+public function show(Ticket $ticket){
+   $this->authorizeTicketAccess($ticket);
+   $ticket->load(['assignee','creator','messages.sender','statusHistories.changedBy']);
+   $userMessages=$ticket->messages()->where('is_internal',false)->orderBy('created_at')->get();
+   $internalMessages=Auth::user()->role==='superadmin'||$ticket->bidang===Auth::user()->bidang
+    ?$ticket->messages()->where('is_internal',true)->orderBy('created_at')->get():collect();
+   $bidangs=\App\Models\TicketBidang::where('is_active',true)->get();
+   $pics=$this->getPics();
+   $canManage=Auth::user()->role==='superadmin'||(Auth::user()->role==='admin_bidang'&&$ticket->bidang===Auth::user()->bidang);
+   return view('admin.ticketing.show',compact('ticket','userMessages','internalMessages','bidangs','pics','canManage'));
+  }
+  public function messages(Ticket $ticket){
+   $this->authorizeTicketAccess($ticket);
+   $user=Auth::user();
+   $userMessages=$ticket->messages()->where('is_internal',false)->orderBy('created_at')->get();
+   $internalMessages=($user->role==='superadmin'||$ticket->bidang===$user->bidang)
+    ?$ticket->messages()->where('is_internal',true)->orderBy('created_at')->get():collect();
+   $allMessages=$userMessages->concat($internalMessages)->sortBy('created_at');
+   return response()->json([
+    'count'=>$allMessages->count(),
+    'last_id'=>$allMessages->last()?->id,
+    'html'=>view('admin.ticketing.partials.messages',['messages'=>$allMessages,'user'=>$user])->render(),
+   ]);
+  }
 public function updateStatus(Request $request,Ticket $ticket){
    $this->authorizeTicketAccess($ticket);
    if($ticket->status==='CLOSED'){
     return back()->with('error','Tiket CLOSED bersifat final dan tidak dapat diubah.');
    }
-   $validated=$request->validate(['status'=>'required|in:DIPROSES,MENUNGGU_PENGGUNA,RESOLVED,CLOSED','note'=>'nullable|string|max:500']);
+   $validated=$request->validate(['status'=>'required|in:CLOSED','note'=>'nullable|string|max:500']);
    TicketingService::changeStatus($ticket,$validated['status'],Auth::user()->name,Auth::id(),$validated['note']??null);
    return back()->with('success','Status tiket berhasil diperbarui.');
   }
@@ -134,7 +168,7 @@ public function reply(Request $request,Ticket $ticket){
    $sheet->setCellValueByColumnAndRow(5,$row,$t->email);
    $sheet->setCellValueByColumnAndRow(6,$row,$t->service);
    $sheet->setCellValueByColumnAndRow(7,$row,$t->category);
-   $sheet->setCellValueByColumnAndRow(8,$row,$t->status_label);
+   $sheet->setCellValueByColumnAndRow(8,$row,$t->status==='CLOSED'?'Sudah Ditutup':'Dalam Proses');
    $sheet->setCellValueByColumnAndRow(9,$row,$t->bidang);
    $sheet->setCellValueByColumnAndRow(10,$row,$t->assignee?->name??'-');
    $sheet->setCellValueByColumnAndRow(11,$row,$t->sla_indicator);
@@ -152,7 +186,10 @@ public function reply(Request $request,Ticket $ticket){
   return $pdf->download('tickets_'.date('Y-m-d').'.pdf');
  }
  private function applyFilters($q,$request){
-  if($request->filled('status'))$q->where('status',$request->status);
+  if($request->filled('status')){
+   if($request->status==='closed'){$q->where('status','CLOSED');}
+   elseif($request->status==='open'){$q->where('status','!=','CLOSED');}
+  }
   if($request->filled('service'))$q->where('service',$request->service);
   if($request->filled('category'))$q->where('category',$request->category);
   if($request->filled('date_from'))$q->whereDate('created_at','>=',$request->date_from);

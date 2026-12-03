@@ -8,7 +8,9 @@ use Maatwebsite\Excel\Concerns\WithHeadingRow;
 
 class QuestionImport implements ToModel, WithHeadingRow
 {
-    public function __construct(private readonly string $defaultBidang)
+    public const HEADINGS = ['bidang', 'metode', 'program_evaluasi', 'level_peran', 'sub_kategori', 'tipe_jawaban', 'pertanyaan', 'pilihan_jawaban'];
+
+    public function __construct(private readonly ?string $defaultBidang, private readonly array $allowedBidang = [])
     {
     }
 
@@ -17,6 +19,10 @@ class QuestionImport implements ToModel, WithHeadingRow
         $questionText = trim((string) ($row['pertanyaan'] ?? ''));
         if ($questionText === '') {
             return null;
+        }
+        $bidang = $this->defaultBidang ?? trim((string) ($row['bidang'] ?? ''));
+        if ($this->defaultBidang === null && !in_array($bidang, $this->allowedBidang, true)) {
+            throw new \InvalidArgumentException('Bidang pada file Excel tidak tersedia: '.($bidang ?: '(kosong)').'.');
         }
 
         $categoryMap = [
@@ -43,16 +49,32 @@ class QuestionImport implements ToModel, WithHeadingRow
         }
 
         $options = null;
-        if (filled($row['pilihan_jawaban'] ?? null)) {
-            $options = array_values(array_filter(array_map('trim', explode(',', (string) $row['pilihan_jawaban']))));
+        if (in_array($type, ['dropdown', 'checkbox'], true)) {
+            $rawOptions = $row['pilihan_jawaban'] ?? null;
+            if (blank($rawOptions)) {
+                $rawOptions = $row['jawaban'] ?? '';
+            }
+            $decoded = json_decode((string) $rawOptions, true);
+            $options = is_array($decoded) && array_is_list($decoded) && collect($decoded)->every(fn ($option) => is_string($option))
+                ? $decoded
+                : array_values(array_filter(
+                    array_map('trim', preg_split('/[|,;\r\n]+/u', (string) $rawOptions)),
+                    fn ($option) => $option !== '' && $option !== '-'
+                ));
+            if ($options === []) {
+                throw new \InvalidArgumentException('Pertanyaan "'.mb_substr($questionText, 0, 80).'" bertipe '.$type.' wajib memiliki pilihan pada kolom pilihan_jawaban atau jawaban.');
+            }
         }
 
-        $programInput = strtoupper(trim((string) ($row['program_evaluasi'] ?? 'PKTI/PKTU')));
-        $program = $programInput === 'SEMUA' ? 'semua' : $programInput;
-        if (!in_array($program, ['semua', 'CPNS', 'PKP', 'PKA', 'PKN', 'PKTI/PKTU'], true)) {
-            throw new \InvalidArgumentException('Program evaluasi wajib semua, CPNS, PKP, PKA, PKN, atau PKTI/PKTU.');
+        $programInput = strtoupper(trim((string) ($row['program_evaluasi'] ?? 'Teknis')));
+        $program = \App\Support\EvaluationProgram::normalize($programInput);
+        if (!in_array($program, ['semua', 'LATSAR', 'PKP', 'PKA', 'PKN', 'Teknis', 'Manajerial'], true)) {
+            throw new \InvalidArgumentException('Program evaluasi wajib semua, LATSAR, PKP, PKA, PKN, Manajerial, atau Teknis.');
         }
 
+        if ($category === 'l34_rekan' && \App\Support\EvaluationProgram::isManagerial($program)) {
+            throw new \InvalidArgumentException('LATSAR, PKP, PKA, dan PKN hanya menggunakan penilaian mandiri dan atasan.');
+        }
         $metode = mb_strtolower(trim((string) ($row['metode'] ?? 'semua')));
         if (!$isLevel34 && !in_array($metode, ['semua', 'klasikal', 'full learning', 'blended'], true)) {
             throw new \InvalidArgumentException('Metode Level 1 wajib semua, klasikal, full learning, atau blended.');
@@ -75,9 +97,9 @@ class QuestionImport implements ToModel, WithHeadingRow
         }
 
         return new Question([
-            'training_type' => $this->defaultBidang,
-            'bidang' => $this->defaultBidang,
-            'program_evaluasi' => $isLevel34 ? $program : 'PKTI/PKTU',
+            'training_type' => $bidang,
+            'bidang' => $bidang,
+            'program_evaluasi' => $program,
             'metode' => $metode,
             'category' => $category,
             'sub_category' => $subCategory,

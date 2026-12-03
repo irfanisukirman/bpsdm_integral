@@ -33,7 +33,7 @@
                 <div class="number">{{ $ticket->ticket_number }}</div>
             </div>
             <p><strong>Balasan dari tim kami:</strong></p>
-            <div class="reply-box" style="white-space:pre-wrap;">{{ $message->message }}</div>
+            <div class="reply-box" style="white-space:pre-wrap;">{{ $response->message }}</div>
             <p>Silakan balas melalui tautan tracking di bawah ini:</p>
             <p style="text-align:center;margin:24px 0;">
                 <a class="btn" href="{{ url('hotline/tracking/'.$ticket->tracking_token) }}">Balas Tiket</a>

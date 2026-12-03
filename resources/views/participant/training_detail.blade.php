@@ -11,7 +11,11 @@
     $documentsComplete = $completedDocuments === 3;
     $l1Complete = $participant->hasCompletedAllL1();
     $isFilledL34 = $participant->hasFilledL34Mandiri();
-    $evaluationComplete = $l1Complete && $isFilledL34;
+    $level2HasQuestions = $training->level2Questions() !== [];
+    $finalQuizRequired = $participant->registration_status === 'approved'
+        && $level2HasQuestions && ($finalQuiz?->is_visible || $finalQuiz?->is_public);
+    $finalQuizPending = $finalQuizRequired && !$finalQuizAttempt;
+    $evaluationComplete = $l1Complete && $isFilledL34 && !$finalQuizPending;
     $certificateComplete = filled($participantCertificate?->final_file_path) && filled($participantCertificate?->sent_at);
     $forumUnread = app(\App\Services\NotificationCenter::class)->unreadCountForTraining(auth()->user(), $training);
 @endphp
@@ -75,7 +79,9 @@
                     <li class="nav-item">
                         <button type="button" class="nav-link {{ $activeTab === 'evaluasi' ? 'active' : '' }}" role="tab" data-tab="evaluasi" data-bs-toggle="tab" data-bs-target="#navs-pills-evaluasi">
                             <i class="bx bx-bar-chart-alt-2 me-1"></i> Evaluasi
-                            @if($evaluationComplete)
+                            @if($finalQuizPending)
+                                <span class="badge bg-warning text-dark ms-1">Kuis Wajib</span>
+                            @elseif($evaluationComplete)
                                 <i class="bx bxs-check-circle text-success ms-1"></i>
                             @else
                                 <span class="badge badge-dot bg-danger ms-1"></span>
@@ -145,7 +151,7 @@
                                             </div>
                                         </div>
                                     @endif
-                                    @if($training->link_lms)
+                                    @if($training->learning_published && $participant->registration_status === 'approved')
                                         <div class="mt-4 p-4 border rounded bg-label-info animate__animated animate__fadeIn">
                                             <div class="d-flex align-items-start">
                                                 <div class="avatar bg-info p-2 rounded me-3">
@@ -153,9 +159,9 @@
                                                 </div>
                                                 <div>
                                                     <h6 class="mb-1 fw-bold text-dark">Akses Ruang Belajar Digital</h6>
-                                                    <p class="small text-muted mb-3">Silakan klik tombol di bawah untuk masuk ke platform LMS Pelatihan.</p>
-                                                    <a href="{{ $training->link_lms }}" target="_blank" class="btn btn-info shadow">
-                                                        <i class="bx bx-rocket me-1"></i> MASUK KE LMS / AKSES PELATIHIAN
+                                                    <p class="small text-muted mb-3">Buka materi, kerjakan aktivitas, dan lihat progres pembelajaran.</p>
+                                                    <a href="{{ route('participant.learning.room', $training) }}" class="btn btn-primary">
+                                                        <i class="bx bx-book-open me-1"></i>Masuk Ruang Belajar
                                                     </a>
                                                 </div>
                                             </div>
@@ -163,7 +169,7 @@
                                     @else
                                         <div class="mt-4 p-3 border rounded bg-light">
                                             <p class="small text-muted mb-0 italic">
-                                                <i class="bx bx-info-circle me-1"></i> Tautan akses kelas online belum tersedia. Silakan hubungi admin atau tunggu hingga pelatihan dimulai.
+                                                <i class="bx bx-info-circle me-1"></i> Ruang Belajar belum tersedia untuk Anda.
                                             </p>
                                         </div>
                                     @endif
@@ -369,6 +375,59 @@
 
                     {{-- TAB: EVALUASI --}}
                     <div class="tab-pane fade {{ $activeTab === 'evaluasi' ? 'show active' : '' }}" id="navs-pills-evaluasi" role="tabpanel">
+                        @if($participant->registration_status === 'approved' && ($pretestAttempt || ($level2HasQuestions && ($pretestQuiz?->is_visible || $pretestQuiz?->is_public))))
+                            <section class="card border mb-4">
+                                <div class="card-body d-flex flex-wrap justify-content-between align-items-center gap-3">
+                                    <div>
+                                        <h6 class="text-primary fw-bold mb-1">Pretest · {{ $pretestQuiz->title }}</h6>
+                                        @if($pretestAttempt)<span class="badge bg-label-success mb-2">Sudah dikerjakan</span>@endif
+                                        @if($pretestScheduleMessage)
+                                            <p class="small text-muted mb-0">{{ $pretestScheduleMessage }}</p>
+                                        @elseif(!$pretestAttempt)
+                                            <p class="small text-muted mb-0">Ukur kemampuan awal Anda sebelum pelatihan.</p>
+                                        @endif
+                                    </div>
+                                    @unless($pretestScheduleMessage)
+                                        @if($pretestAttempt || $pretestQuiz->is_visible)
+                                            <a href="{{ route('participant.pretest.show', $training) }}" class="btn btn-outline-primary">{{ $pretestAttempt ? 'Lihat Nilai Pretest' : 'Mulai Pretest' }}</a>
+                                        @else
+                                            <a href="{{ route('public.final-quiz.show', $training->level2PublicToken()) }}" class="btn btn-outline-primary">Mulai Pretest</a>
+                                        @endif
+                                    @endunless
+                                </div>
+                            </section>
+                        @endif
+                        @if($participant->registration_status === 'approved' && ($finalQuizAttempt || $finalQuizRequired))
+                            <section class="card border {{ $finalQuizPending ? 'border-warning' : '' }} mb-4">
+                                <div class="card-body d-flex flex-wrap justify-content-between align-items-center gap-3">
+                                    <div>
+                                        <h6 class="text-primary fw-bold mb-1">Posttest · {{ $finalQuiz->title }}</h6>
+                                        @if($finalQuizPending)
+                                            <p class="fw-semibold mb-1"><i class="bx bx-error-circle me-1" aria-hidden="true"></i>Kuis Akhir wajib diselesaikan untuk melengkapi evaluasi pelatihan.</p>
+                                        @elseif($finalQuizAttempt)
+                                            <span class="badge bg-label-success mb-2">Sudah dikerjakan</span>
+                                        @endif
+                                        @if($finalQuizScheduleMessage)
+                                            <p class="small text-muted mb-0">{{ $finalQuizScheduleMessage }}</p>
+                                            @if($finalQuizPending && $finalQuiz->closes_at?->isPast())
+                                                <p class="small text-muted mb-0">Hubungi penyelenggara jika Anda belum sempat mengirim jawaban.</p>
+                                            @endif
+                                        @elseif($finalQuizAttempt)
+                                            <p class="mb-0">Nilai akhir <strong>{{ number_format($finalQuizScore, 2, ',', '.') }}</strong> · {{ $finalQuizAttempt->passes($finalQuizScore) ? 'Lulus' : 'Belum Lulus' }}</p>
+                                        @else
+                                            <p class="small text-muted mb-0">Standar kelulusan {{ $finalQuiz->pass_score }}/100. Satu kali pengiriman.</p>
+                                        @endif
+                                    </div>
+                                    @if(!$finalQuizScheduleMessage)
+                                        @if($finalQuizAttempt || $finalQuiz->is_visible)
+                                            <a href="{{ route('participant.final-quiz.show', $training) }}" class="btn btn-primary">{{ $finalQuizAttempt ? 'Lihat Nilai' : 'Mulai Kuis Akhir' }}</a>
+                                        @else
+                                            <a href="{{ route('public.final-quiz.show', $training->level2PublicToken()) }}" class="btn btn-primary">Mulai Kuis Akhir</a>
+                                        @endif
+                                    @endif
+                                </div>
+                            </section>
+                        @endif
     
                         {{-- BAGIAN A: LEVEL 1 (REAKSI) --}}
                         <div class="card shadow-none border mb-4">
@@ -420,7 +479,7 @@
                             <div class="card-body">
                                 <h6 class="fw-bold text-primary mb-3"><i class="bx bx-line-chart me-2"></i>B. Evaluasi Pasca Pelatihan (Level 3 & 4)</h6>
                                 
-                                @if($training->sisa_hari_sebar <= 0)
+                                @if($isFilledL34 || $training->isL34Open())
                                     {{-- Waktu sebar sudah tiba --}}
                                     <div class="p-4 rounded border {{ $isFilledL34 ? 'bg-label-info border-info' : 'bg-label-danger border-danger' }}">
                                         <div class="d-flex align-items-center justify-content-between flex-wrap gap-2">
@@ -448,7 +507,11 @@
                                     <div class="bg-light p-4 rounded text-muted border border-dashed text-center">
                                         <i class="bx bx-lock-alt h2 d-block mb-2"></i>
                                         <p class="mb-0">Kuesioner Dampak (L3 & L4) belum tersedia.</p>
-                                        <small>Akan dibuka otomatis pada: <strong>{{ $training->tgl_sebar_l34->translatedFormat('d F Y') }}</strong></small>
+                                        @if($training->tgl_sebar_l34)
+                                            <small>Dibuka mulai <strong>{{ $training->tgl_sebar_l34->translatedFormat('d F Y') }}</strong></small>
+                                        @else
+                                            <small>Jadwal pengisian belum ditetapkan.</small>
+                                        @endif
                                     </div>
                                 @endif
                             </div>

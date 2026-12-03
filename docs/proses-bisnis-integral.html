@@ -1,0 +1,953 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Proses Bisnis Integral | BPSDM Provinsi Jawa Barat</title>
+<style>
+  :root{color-scheme:light;--ink:#182a24;--muted:#465e53;--green:#076741;--deep:#09392c;--soft:#e9f6ed;--line:#cddfd4;--paper:#fff;--amber:#fff3da}
+  *{box-sizing:border-box} html{scroll-behavior:smooth;scroll-padding-top:4.5rem} body{margin:0;background:#f4f8f5;color:var(--ink);font:1rem/1.55 system-ui,sans-serif}
+  a{color:var(--green);text-underline-offset:.16em} button,select,input{font:inherit} button,select{cursor:pointer} :focus-visible{outline:3px solid #268b61;outline-offset:3px}
+  header{padding:clamp(2rem,7vw,6rem) max(4vw,calc((100vw - 80rem)/2));background:linear-gradient(120deg,#09392c,#09663f);color:white}
+  header p{max-width:65ch;color:#e0f6e8} header small{font-weight:650;letter-spacing:.08em} h1{font-size:clamp(2.15rem,6vw,4.4rem);line-height:1.04;max-width:17ch;margin:.6rem 0 1rem} h2{font-size:clamp(1.55rem,4vw,2.15rem);line-height:1.15} h3{line-height:1.25} code{font-size:.86em;overflow-wrap:anywhere}
+  nav{position:sticky;top:0;z-index:2;display:flex;gap:.3rem;padding:.55rem max(3vw,calc((100vw - 80rem)/2));overflow:auto;background:#fff;border-bottom:1px solid var(--line);white-space:nowrap}
+  nav a{padding:.42rem .63rem;text-decoration:none;font-weight:600} nav a:hover{background:var(--soft);border-radius:.4rem}
+  main{max-width:83rem;margin:auto;padding:0 clamp(.8rem,3vw,2rem) 3rem} main>section{margin-top:2.8rem} .intro,.muted{color:var(--muted)} .intro{max-width:86ch}
+  .panel,.process{background:var(--paper);border:1px solid var(--line);border-radius:.9rem;padding:clamp(1rem,3vw,1.65rem);margin:1rem 0}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,19rem),1fr));gap:1rem}.grid .panel{margin:0} .grid h3,.process h3{margin-top:0}
+  .table-region{overflow:auto;border:1px solid var(--line);border-radius:.75rem} table{width:100%;border-collapse:collapse;background:#fff} th,td{text-align:left;vertical-align:top;padding:.65rem .85rem;border-bottom:1px solid #e6eee8} thead th{background:var(--soft);color:var(--deep);white-space:nowrap} tbody tr:last-child>*{border-bottom:0}
+  .controls{display:flex;align-items:end;flex-wrap:wrap;gap:.75rem;margin:1rem 0}.controls label{display:grid;gap:.3rem;font-weight:650}.controls input,.controls select,button{padding:.45rem .7rem;border:1px solid #9cb7a8;border-radius:.45rem;background:white;color:var(--ink)} .controls input{min-width:min(20rem,80vw)}
+  .label{display:inline-block;padding:.18rem .6rem;background:var(--soft);color:var(--deep);border-radius:1rem;font-size:.85rem;font-weight:650}.sources{font-size:.9rem;color:var(--muted);overflow-wrap:anywhere}
+  details.diagram{margin:1rem 0} summary{cursor:pointer;font-weight:650;color:var(--green)} figure{margin:1rem 0} figcaption{font-size:.85rem;color:var(--muted);margin-top:.45rem}
+  .flow{display:grid;gap:.65rem;margin:.8rem 0;max-width:68rem}.flow-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:center;column-gap:1rem}
+  .flow-node{position:relative;min-width:0;padding:.55rem .75rem;border:1px solid #a1c3ae;border-radius:.55rem;background:#f1f9f3;text-align:center}
+  .flow-row:not(:last-child) .flow-node:after{content:"↓";position:absolute;color:var(--green);left:50%;top:100%;line-height:.7rem;font-weight:800}.flow-node.decision{border-style:dashed;background:#e5f5ea}.branch{padding:.35rem .65rem;background:var(--amber);border-radius:.45rem;font-size:.87rem}.flow-end .flow-node{background:#d5efdf;font-weight:650}.branch strong{color:#694712}
+  .usecase-figure svg{width:100%;min-width:34rem;height:auto;display:block}.diagram-scroll{overflow:auto}.usecase-figure{margin:.8rem 0}.uc-group h3{margin-bottom:.4rem}.data-list{display:grid;grid-template-columns:auto 1fr;gap:.45rem .85rem;margin:1rem 0}.data-list dt{font-weight:700}.data-list dd{margin:0}
+  .route-count{min-height:1.5em}.route-table td:first-child{white-space:nowrap}.notice{padding:1rem;border-left:4px solid var(--green);background:var(--soft)} footer{padding:1rem 0;color:var(--muted)} [hidden]{display:none!important}
+  @media(max-width:600px){.flow-row{grid-template-columns:1fr;gap:.22rem}.flow-row:not(:last-child) .flow-node:after{display:none}.flow-row:not(:last-child):after{content:"↓";text-align:center;color:var(--green);height:.8rem}.data-list{grid-template-columns:1fr;gap:.15rem}.data-list dd{margin-bottom:.55rem}}
+  @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+  @media print{body{background:white;font-size:10pt} header{background:white;color:#111;padding:1rem 0} header p{color:#333} nav,.controls,.no-print,#rute{display:none!important} main{max-width:none;padding:0}.process{break-inside:avoid}.panel,th,.flow-node,.branch{print-color-adjust:exact} a{color:inherit} .diagram-scroll{overflow:visible}.usecase-figure svg{min-width:0}}
+</style>
+</head>
+<body>
+<header>
+  <small>BPSDM PROVINSI JAWA BARAT · 27 NOVEMBER 2026</small>
+  <h1>Proses Bisnis Integral</h1>
+  <p>Peta proses, diagram use case, dan skenario operasional aplikasi Integral. Dokumen mencakup siklus pelatihan, evaluasi Kirkpatrick, layanan publik, serta administrasi dan layanan penunjang.</p>
+</header>
+<nav aria-label="Daftar isi dokumen">
+  <a href="#peta">Peta proses</a><a href="#aktor">Aktor</a><a href="#usecase">Use case</a><a href="#alur">Flowchart</a><a href="#data">Data &amp; kontrol</a><a href="#rute">Indeks rute</a><a href="#rujukan">Rujukan</a>
+</nav>
+<main>
+<section id="peta">
+  <h2>Peta proses bisnis</h2>
+  <p class="intro">Rujukan ini menggambarkan proses yang ditemukan pada rute, pengendali, model, dan panduan repo. Urutan pada peta adalah alur operasional umum. Jadwal, publikasi, kewenangan, dan konfigurasi setiap pelatihan menentukan langkah yang tersedia.</p>
+  <div class="grid">
+    <article class="panel"><h3>Proses inti</h3><p>Siapkan pelatihan dan roster → laksanakan jadwal dan presensi → nilai pembelajaran dan pengalaman peserta → susun hasil, sertifikat, dan arsip → ukur penerapan serta dampak pascapelatihan.</p><a href="#pb-02">Buka flowchart pelatihan</a></article>
+    <article class="panel"><h3>Layanan publik</h3><p>Penerima layanan masuk melalui akun atau tautan yang sesuai untuk pengaduan, reservasi fasilitas, buku tamu, presensi kegiatan, magang, sertifikasi, dan pengisian evaluasi.</p><a href="#pb-10">Buka flowchart layanan</a></article>
+    <article class="panel"><h3>Proses penunjang</h3><p>Pemilik proses mengelola dokumen, penandatanganan, mutu, keuangan, kerja sama, akun, master data, dan pelaporan sesuai peran serta cakupan unit.</p><a href="#pb-15">Buka flowchart penunjang</a></article>
+  </div>
+  <div class="panel"><h3>Alur utama pelatihan</h3><div id="overviewFlow"></div></div>
+</section>
+<section id="aktor">
+  <h2>Aktor dan kewenangan</h2>
+  <p class="intro">Aktor eksternal dapat bertindak sebagai responden atau pemohon melalui alur publik tertentu. Akun internal dapat memiliki penugasan ganda jika diberikan, dan peran aktif menentukan konteks akses. Matriks ini menunjukkan fungsi utama setiap peran.</p>
+  <div class="table-region" role="region" aria-label="Matriks aktor" tabindex="0">
+    <table><thead><tr><th scope="col">Aktor</th><th scope="col">Peran atau jenis akses</th><th scope="col">Tanggung jawab utama</th></tr></thead><tbody id="actorRows"></tbody></table>
+  </div>
+</section>
+<section id="usecase">
+  <h2>Diagram dan katalog use case</h2>
+  <p class="intro">Diagram memperlihatkan aktor utama dan use case di dalam batas Integral. Garis menunjukkan interaksi utama. Rincian prasyarat, langkah, keputusan, hasil, dan rute ada pada flowchart yang ditautkan.</p>
+  <div class="controls"><label>Kelompok diagram<select id="usecaseGroup"></select></label></div>
+  <div class="panel" id="usecaseDiagram"></div>
+  <div class="table-region" role="region" aria-label="Katalog use case" tabindex="0">
+    <table><thead><tr><th scope="col">ID</th><th scope="col">Use case</th><th scope="col">Aktor utama</th><th scope="col">Hasil</th></tr></thead><tbody id="usecaseRows"></tbody></table>
+  </div>
+</section>
+<section id="alur">
+  <h2>Flowchart per proses</h2>
+  <p class="intro">Kotak hijau menunjukkan langkah atau hasil proses. Kotak bergaris putus-putus menandai keputusan dengan kondisi dan jalur alternatif di sampingnya.</p>
+  <div class="controls"><label>Cari proses<input id="processSearch" type="search" placeholder="Misalnya token, sertifikat, atau keuangan"></label><button id="expandFlows" type="button">Buka semua diagram</button><button id="printDoc" type="button">Cetak / simpan PDF</button></div>
+  <p id="processCount" class="muted" role="status"></p>
+  <div id="processList"></div>
+</section>
+<section id="data">
+  <h2>Data, kontrol, dan integrasi</h2>
+  <div class="table-region" role="region" aria-label="Data lintas proses" tabindex="0"><table>
+    <thead><tr><th scope="col">Objek data</th><th scope="col">Hubungan dan sumber</th><th scope="col">Kontrol penting</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">Akun dan profil</th><td>Akun, penugasan peran, unit, identitas, instansi, status kepegawaian, dan alamat tinggal.</td><td>Peran aktif, cakupan bidang, persetujuan jenis pengguna, serta akses pemilik profil.</td></tr>
+      <tr><th scope="row">Pelatihan dan peserta</th><td>Pelatihan berelasi dengan peserta, jadwal, pengajar, presensi, dokumen, evaluasi, dan sertifikat.</td><td>Filtrasi akses pelatihan, persetujuan peserta, dan validasi identitas untuk alur tertentu.</td></tr>
+      <tr><th scope="row">L1 dan L3/L4</th><td>Bank instrumen → respons peserta atau evaluator → skor dan ringkasan; rekap impor ditangani lewat alur masing-masing.</td><td>Instrumen yang relevan, jadwal, peran penilai, kaitan respons dengan pelatihan, dan perlindungan hasil individu.</td></tr>
+      <tr><th scope="row">L2</th><td>Satu bank soal per pelatihan → dua konfigurasi kuis → percobaan dan token per peserta per jenis → nilai Pretest dan Posttest.</td><td>Satu tautan publik per pelatihan. Token memilih jenis kuis. Skor memakai kunci asli walau tampilan diacak. Satu pengiriman per jenis, kecuali direset Superadmin.</td></tr>
+      <tr><th scope="row">Hasil pasca</th><td>Survei dan wawancara terhubung ke pelatihan, alumni, tim, penilai, dan bukti yang diunggah.</td><td>Publikasi terpisah dari input internal. Ekspose publik menggunakan hasil yang sudah dipublikasikan.</td></tr>
+      <tr><th scope="row">Arsip dan penerbitan</th><td>Folder, file, riwayat versi, rekaman pelatihan, laporan, sertifikat, dan dokumen bertanda tangan.</td><td>Akses folder dan versi, tahapan penerbitan, serta tautan berbagi atau verifikasi pada alur yang mendukung.</td></tr>
+      <tr><th scope="row">Fasilitas dan layanan</th><td>Aset, agenda, pengajuan internal, booking publik, pembayaran, tamu, tiket, dan respons presensi.</td><td>Aturan ketersediaan, verifikasi pembayaran, keterkaitan pemilik, dan pembatasan per pengelola.</td></tr>
+    </tbody>
+  </table></div>
+  <div class="grid" style="margin-top:1rem">
+    <article class="panel"><h3>Integrasi eksternal</h3><p>Google OAuth untuk jalur masuk Google. BSrE dan JCT terhubung melalui layanan tanda tangan elektronik sesuai kategori dokumen dan konfigurasi. Fitur AI tersedia pada alur tertentu untuk penyusunan analisis atau narasi yang dapat ditinjau pengelola.</p></article>
+    <article class="panel"><h3>Berbagi dan akses publik</h3><p>Kode pelatihan, tautan publik, token peserta, token tiket, dan QR menjalankan fungsi berbeda. Verifikasi mengikuti konteks layanan. Tautan publik tidak memberikan akses ke menu pengelola.</p></article>
+    <article class="panel"><h3>Pelaporan lintas modul</h3><p>Dashboard menyajikan ringkasan dari data operasional yang tersedia. Ekspor Excel, Word, PDF, atau ZIP bergantung pada fitur. Laporan dapat ditinjau pada tingkat peserta, program, bidang, atau tahun sesuai menu.</p></article>
+  </div>
+</section>
+<section id="rute">
+  <h2>Indeks rute aplikasi</h2>
+  <p class="intro">Daftar ini diambil dari registrasi rute Laravel pada workspace. Rute menunjukkan titik masuk teknis. Akses aktual masih ditentukan oleh middleware dan pemeriksaan pada pengendali.</p>
+  <div class="controls"><label>Cari URI, nama, atau aksi<input type="search" id="routeSearch" placeholder="Misalnya evall2, sertifikat, atau /users"></label><label>Metode<select id="routeMethod"><option value="">Semua metode</option></select></label></div>
+  <p id="routeCount" class="route-count muted" role="status"></p>
+  <div class="table-region" role="region" aria-label="Daftar rute aplikasi" tabindex="0"><table><thead><tr><th scope="col">Metode</th><th scope="col">URI</th><th scope="col">Nama rute</th><th scope="col">Aksi</th></tr></thead><tbody id="routeRows"></tbody></table></div>
+  <div class="controls"><button type="button" id="moreRoutes" hidden>Tampilkan lebih banyak</button></div>
+</section>
+<section id="rujukan">
+  <h2>Rujukan implementasi</h2>
+  <ul>
+    <li>Registrasi rute, peran aktif, dan menu aplikasi. <a href="../routes/web.php">routes/web.php</a> · <a href="../app/Models/User.php">User.php</a> · <a href="../app/Providers/AppServiceProvider.php">AppServiceProvider.php</a> · <a href="../resources/views/layouts/sidebar.blade.php">Sidebar</a></li>
+    <li>Pengendali proses pada <a href="../app/Http/Controllers/">app/Http/Controllers</a> dan logika lintas modul pada <a href="../app/Services/">app/Services</a>. Tautan pengendali tersedia di setiap flowchart.</li>
+    <li>Panduan modul yang lebih rinci. <a href="proses-bisnis-evaluasi-level-1-2-3-4.html">Probis Evaluasi Level 1–4</a> · <a href="proses-bisnis-monitoring-tindak-lanjut.md">Monitoring dan Tindak Lanjut</a> · <a href="panduan-hasil-evaluasi-pasca.md">Hasil Evaluasi Pasca</a> · <a href="arsip-dokumen-pelatihan.md">Arsip Dokumen Pelatihan</a></li>
+  </ul>
+  <p class="notice">Dokumen ini adalah pemetaan implementasi aplikasi. Pembagian tugas formal, target waktu layanan, dan kebijakan persetujuan di luar Integral perlu dirujuk pada SOP instansi.</p>
+</section>
+<footer>Integral · Dokumentasi proses bisnis dan use case</footer>
+</main>
+<noscript><p class="notice">Aktifkan JavaScript untuk membuka diagram, filter, dan indeks rute. Dokumen ini dapat berjalan secara offline.</p></noscript>
+<script id="route-data" type="application/json">
+[
+["GET|HEAD","/","landing","LandingController@index"],
+["GET|HEAD","/absen/harian/{training_id}/{date}","public.attendance.daily","AttendanceController@publicShowDaily"],
+["POST","/absen/harian/{training_id}/{date}","public.attendance.store_daily","AttendanceController@publicStoreDaily"],
+["GET|HEAD","/absen/{schedule_id}","public.attendance.show","AttendanceController@publicShow"],
+["PUT","/activity-report/photos/{documentation}","training-activity-report.photos.update","TrainingActivityReportController@updatePhoto"],
+["DELETE","/activity-report/photos/{documentation}","training-activity-report.photos.destroy","TrainingActivityReportController@destroyPhoto"],
+["GET|HEAD","/activity-report/photos/{documentation}","training-activity-report.photos.view","TrainingActivityReportController@viewPhoto"],
+["GET|HEAD","/activity-report/versions/{version}/{format}","training-activity-report.versions.download","TrainingActivityReportController@downloadVersion"],
+["GET|HEAD","/agendas","agendas.index","AgendaController@index"],
+["POST","/agendas","agendas.store","AgendaController@store"],
+["GET|HEAD","/agendas-availability","agendas.availability","AgendaController@availability"],
+["GET|HEAD","/agendas/create","agendas.create","AgendaController@create"],
+["PUT","/agendas/{agenda}","agendas.update","AgendaController@update"],
+["DELETE","/agendas/{agenda}","agendas.destroy","AgendaController@destroy"],
+["GET|HEAD","/agendas/{agenda}/edit","agendas.edit","AgendaController@edit"],
+["POST","/akses-peran","roles.switch","UserRoleController@switch"],
+["GET|HEAD","/alumni","alumni.index","AlumniController@index"],
+["GET|HEAD","/alumni-statistics/export","alumni.export","AlumniController@exportExcel"],
+["GET|HEAD","/asisten-ai","ai-assistant.index","InternalAiAssistantController@index"],
+["GET|HEAD","/assets/dashboard","assets.dashboard","AssetController@dashboard"],
+["GET|HEAD","/assets/kelola","assets.index","AssetController@index"],
+["POST","/assets/kelola","assets.store","AssetController@store"],
+["GET|HEAD","/assets/monitoring","assets.monitoring","AssetController@monitoring"],
+["GET|HEAD","/assets/persetujuan","asset-loans.index","AssetLoanRequestController@index"],
+["PUT","/assets/persetujuan/{loan}","asset-loans.review","AssetLoanRequestController@review"],
+["GET|HEAD","/assets/persetujuan/{loan}/surat","asset-loans.document","AssetLoanRequestController@document"],
+["GET|HEAD","/assets/reservasi","asset-rentals.admin.index","AssetRentalController@adminIndex"],
+["PUT","/assets/reservasi/pengaturan","asset-rentals.settings.update","AssetRentalController@updateSettings"],
+["PUT","/assets/reservasi/{reservation}","asset-rentals.admin.review","AssetRentalController@review"],
+["DELETE","/assets/reservasi/{reservation}","asset-rentals.admin.destroy","AssetRentalController@destroy"],
+["GET|HEAD","/assets/reservasi/{reservation}/bukti","asset-rentals.admin.payment-proof","AssetRentalController@paymentProof"],
+["PUT","/assets/{asset}","assets.update","AssetController@update"],
+["DELETE","/assets/{asset}","assets.destroy","AssetController@destroy"],
+["GET|HEAD","/attendance","attendance.all","AttendanceController@indexAll"],
+["GET|HEAD","/attendance/detail/{id}/{date}","attendance.detail.daily","AttendanceController@showDetailDaily"],
+["GET|HEAD","/attendance/detail/{schedule_id}","attendance.detail","AttendanceController@showDetail"],
+["GET|HEAD","/attendance/excel-all/{id}","attendance.excel.all","AttendanceController@downloadExcelAll"],
+["GET|HEAD","/attendance/pdf-all/{id}","attendance.pdf.all","AttendanceController@downloadPdfAll"],
+["GET|HEAD","/attendance/pdf-harian/{id}/{date}","attendance.pdf.daily","AttendanceController@downloadPdfDaily"],
+["GET|HEAD","/attendance/pdf/{schedule_id}","attendance.pdf","AttendanceController@downloadPdf"],
+["PUT","/attendance/set-time-date/{training_id}","attendance.set-time-date","AttendanceController@setTimeByDate"],
+["PUT","/attendance/set-time/{schedule_id}","attendance.set-time","AttendanceController@setTime"],
+["GET|HEAD","/auth/google","auth.google","Auth\\LoginController@redirectToGoogle"],
+["GET|HEAD","/auth/google/callback","auth.google.callback","Auth\\LoginController@handleGoogleCallback"],
+["GET|HEAD","/bantuan-pengaduan","complaints.guest.create","ComplaintController@guestCreate"],
+["POST","/bantuan-pengaduan","complaints.guest.store","ComplaintController@guestStore"],
+["GET|HEAD","/bantuan-pengaduan/ketersediaan","complaints.guest.availability","ComplaintController@availability"],
+["GET|HEAD","/bantuan-pengaduan/lacak","complaints.guest.track","ComplaintController@track"],
+["POST","/bantuan-pengaduan/lacak","complaints.guest.lookup","ComplaintController@lookup"],
+["GET|HEAD","/bantuan-pengaduan/tiket/{token}","complaints.guest.show","ComplaintController@guestShow"],
+["POST","/bantuan-pengaduan/tiket/{token}","complaints.guest.reply","ComplaintController@guestReply"],
+["GET|HEAD","/bantuan-pengaduan/tiket/{token}/lampiran/{message}","complaints.guest.attachment","ComplaintController@guestDownload"],
+["GET|HEAD","/bantuan-pengaduan/tiket/{token}/pembaruan","complaints.guest.updates","ComplaintController@guestUpdates"],
+["GET|HEAD","/buku-tamu","guest-book.index","GuestBookController@index"],
+["GET|HEAD","/buku-tamu/export/excel","guest-book.export.excel","GuestBookController@exportExcel"],
+["GET|HEAD","/buku-tamu/export/pdf","guest-book.export.pdf","GuestBookController@exportPdf"],
+["PUT","/buku-tamu/kunjungan/{visit}/bidang","guest-book.target-bidang","GuestBookController@updateTargetBidang"],
+["PUT","/buku-tamu/kunjungan/{visit}/keluar","guest-book.checkout","GuestBookController@checkout"],
+["POST","/buku-tamu/lokasi","guest-book.locations.store","GuestBookController@storeLocation"],
+["GET|HEAD","/buku-tamu/lokasi/{location}/qr","guest-book.qr","GuestBookController@qr"],
+["PUT","/buku-tamu/lokasi/{location}/status","guest-book.locations.toggle","GuestBookController@toggleLocation"],
+["GET|HEAD","/buku-tamu/pengaturan/akun","guest-book.accounts","GuestBookController@accounts"],
+["POST","/buku-tamu/pengaturan/akun","guest-book.accounts.store","GuestBookController@storeAccount"],
+["PUT","/buku-tamu/pengaturan/akun/{user}/password","guest-book.accounts.reset","GuestBookController@resetAccount"],
+["GET|HEAD","/buku-tamu/publik/{token}","guest-book.public.show","PublicGuestBookController@show"],
+["POST","/buku-tamu/publik/{token}","guest-book.public.store","PublicGuestBookController@store"],
+["GET|HEAD","/buku-tamu/publik/{token}/selesai/{code}","guest-book.public.success","PublicGuestBookController@success"],
+["DELETE","/certification-participants/{participant}","certifications.participants.destroy","CertificationController@destroyParticipant"],
+["PUT","/certification-participants/{participant}/result","certifications.participants.result","CertificationController@updateResult"],
+["GET|HEAD","/certifications","certifications.index","CertificationController@index"],
+["POST","/certifications","certifications.store","CertificationController@storeEvent"],
+["GET|HEAD","/certifications/export","certifications.export","CertificationController@export"],
+["GET|HEAD","/certifications/template","certifications.template","CertificationController@template"],
+["POST","/certifications/types","certifications.types.store","CertificationController@storeType"],
+["DELETE","/certifications/types/{type}","certifications.types.destroy","CertificationController@destroyType"],
+["PUT","/certifications/{event}","certifications.update","CertificationController@updateEvent"],
+["DELETE","/certifications/{event}","certifications.destroy","CertificationController@destroyEvent"],
+["GET|HEAD","/certifications/{event}","certifications.show","CertificationController@show"],
+["POST","/certifications/{event}/minutes","certifications.minutes","CertificationController@uploadMinutes"],
+["DELETE","/certifications/{event}/participants","certifications.participants.destroy-all","CertificationController@destroyAllParticipants"],
+["POST","/certifications/{event}/participants/import","certifications.import","CertificationController@import"],
+["PUT","/certifications/{event}/participants/pass-all","certifications.participants.pass-all","CertificationController@passAllParticipants"],
+["GET|HEAD","/complete-profile","participant.profile.complete","ParticipantController@completeProfile"],
+["POST","/complete-profile","participant.profile.store","ParticipantController@storeProfile"],
+["GET|HEAD","/control-l34","control_l34.index","PostEvalControlController@index"],
+["GET|HEAD","/dashboard","dashboard","DashboardController@index"],
+["GET|HEAD","/documents","documents.index","DocumentController@index"],
+["GET|HEAD","/documents/archives","documents.archives","DocumentController@archives"],
+["GET|HEAD","/documents/file-versions/{version}/download","documents.file-versions.download","DocumentController@downloadVersion"],
+["POST","/documents/file-versions/{version}/restore","documents.file-versions.restore","DocumentController@restoreVersion"],
+["GET|HEAD","/documents/file/{file}/versions","documents.file.versions","DocumentController@fileVersions"],
+["DELETE","/documents/file/{id}","documents.file.destroy","DocumentController@destroyFile"],
+["GET|HEAD","/documents/file/{id}/download","documents.file.download","DocumentController@downloadFile"],
+["GET|HEAD","/documents/file/{id}/view","documents.file.view","DocumentController@viewFile"],
+["POST","/documents/folder","documents.folder.create","DocumentController@createFolder"],
+["PUT","/documents/folder/{folder}/archive","documents.folder.archive","DocumentController@archiveFolder"],
+["PUT","/documents/folder/{folder}/restore","documents.folder.restore","DocumentController@restoreFolder"],
+["GET|HEAD","/documents/folder/{folder}/sharing","documents.folder.sharing","DocumentController@sharing"],
+["POST","/documents/folder/{folder}/sharing","documents.folder.sharing.store","DocumentController@shareWithUser"],
+["DELETE","/documents/folder/{folder}/sharing/{user}","documents.folder.sharing.destroy","DocumentController@revokeShare"],
+["DELETE","/documents/folder/{id}","documents.folder.destroy","DocumentController@destroyFolder"],
+["PUT","/documents/folder/{id}/privacy","documents.folder.privacy","DocumentController@togglePrivacy"],
+["GET|HEAD","/documents/share-users/search","documents.share-users.search","DocumentController@searchShareUsers"],
+["POST","/documents/upload","documents.upload","DocumentController@uploadFiles"],
+["GET|HEAD","/evaluasi-dampak/form/{training_id}/{role}","public.l34.form","EvaluationLevel34Controller@publicForm"],
+["GET|HEAD","/evaluasi-dampak/gateway/{training_id}","public.l34.gateway","EvaluationLevel34Controller@publicGateway"],
+["POST","/evaluasi-dampak/store/{training_id}/{role}","public.l34.store","EvaluationLevel34Controller@publicStore"],
+["GET|HEAD","/evaluasi-l1/export/{form_id}","evall1.export","EvaluationLevel1Controller@exportExcel"],
+["DELETE","/evaluasi-l1/form/{id}","evall1.destroyForm","EvaluationLevel1Controller@destroyForm"],
+["GET|HEAD","/evaluasi-l1/form/{training_id}","public.evall1.form","EvaluationLevel1Controller@publicForm"],
+["POST","/evaluasi-l1/store/{training_id}","public.evall1.store","EvaluationLevel1Controller@publicStore"],
+["GET|HEAD","/evaluasi-l34/download-template","evall34.template","EvaluationLevel34Controller@downloadTemplate"],
+["GET|HEAD","/evaluasi/l1","evaluasi.l1","EvaluationLevel1Controller@indexAll"],
+["GET|HEAD","/evaluasi/l2","evaluasi.l2","EvaluationLevel2Controller@indexAll"],
+["GET|HEAD","/evaluasi/l34","evaluasi.l34","EvaluationLevel34Controller@indexAll"],
+["GET|HEAD","/follow-up","followup.index","FollowUpController@index"],
+["PUT","/follow-up/{id}/resolve","followup.resolve","FollowUpController@resolve"],
+["PUT","/follow-up/{id}/start","followup.start","FollowUpController@start"],
+["PUT","/follow-up/{id}/verify","followup.verify","FollowUpController@verify"],
+["GET|HEAD","/hasil-evaluasi-pasca","post-evaluation.index","PostEvaluationController@index"],
+["GET|HEAD","/hasil-evaluasi-pasca/{training}","post-evaluation.show","PostEvaluationController@show"],
+["GET|HEAD","/hasil-evaluasi-pasca/{training}/bukti/{evidence}","post-evaluation.evidence","PostEvaluationController@evidence"],
+["GET|HEAD","/hasil-evaluasi-pasca/{training}/ekspose","post-evaluation.expose","PostEvaluationController@expose"],
+["POST","/hasil-evaluasi-pasca/{training}/ekspose/ai","post-evaluation.ai.generate","PostEvaluationController@generateExposeAi"],
+["GET|HEAD","/hasil-evaluasi-pasca/{training}/ekspose/narasi","post-evaluation.narrative.edit","PostEvaluationController@editNarrative"],
+["PUT","/hasil-evaluasi-pasca/{training}/ekspose/narasi","post-evaluation.narrative.update","PostEvaluationController@saveNarrative"],
+["POST","/hasil-evaluasi-pasca/{training}/evaluator","post-evaluation.evaluator.store","PostEvaluationController@createEvaluator"],
+["POST","/hasil-evaluasi-pasca/{training}/import/pratinjau","post-evaluation.import.preview","PostEvaluationImportController@preview"],
+["POST","/hasil-evaluasi-pasca/{training}/import/{import}","post-evaluation.import.store","PostEvaluationImportController@store"],
+["GET|HEAD","/hasil-evaluasi-pasca/{training}/laporan","post-evaluation.pdf","PostEvaluationController@expose"],
+["POST","/hasil-evaluasi-pasca/{training}/pembagian","post-evaluation.assign","PostEvaluationController@assign"],
+["POST","/hasil-evaluasi-pasca/{training}/pembagian-otomatis","post-evaluation.assign.auto","PostEvaluationController@autoAssign"],
+["POST","/hasil-evaluasi-pasca/{training}/pindah-evaluator","post-evaluation.evaluator.move","PostEvaluationController@moveEvaluator"],
+["POST","/hasil-evaluasi-pasca/{training}/publikasi","post-evaluation.publish","PostEvaluationController@publish"],
+["POST","/hasil-evaluasi-pasca/{training}/tim","post-evaluation.team","PostEvaluationController@team"],
+["POST","/hasil-evaluasi-pasca/{training}/tim-evaluator","post-evaluation.evaluator.add","PostEvaluationController@addEvaluators"],
+["DELETE","/hasil-evaluasi-pasca/{training}/tim/{team}","post-evaluation.teams.delete","PostEvaluationController@deleteTeam"],
+["GET|HEAD","/hasil-evaluasi-pasca/{training}/wawancara/{participant}","post-evaluation.interview","PostEvaluationController@edit"],
+["PUT","/hasil-evaluasi-pasca/{training}/wawancara/{participant}","post-evaluation.interview.save","PostEvaluationController@save"],
+["GET|HEAD","/hasil-pasca/{token}","post-evaluation.public","PostEvaluationController@publicResult"],
+["GET|HEAD","/hasil-pasca/{token}/ekspose","post-evaluation.public.expose","PostEvaluationController@publicResult"],
+["GET|HEAD","/hasil-pasca/{token}/pdf","post-evaluation.public.pdf","PostEvaluationController@publicResult"],
+["GET|HEAD","/isi-proper/{training}","post-evaluation.proper.public","PostEvaluationController@properForm"],
+["POST","/isi-proper/{training}","post-evaluation.proper.store","PostEvaluationController@submitProper"],
+["POST","/isi-proper/{training}/verifikasi","post-evaluation.proper.verify","PostEvaluationController@verifyProper"],
+["GET|HEAD","/jadwal-pengajar","teacher-schedules.index","TrainingController@teacherSchedulesGlobal"],
+["GET|HEAD","/jadwal-pengajar/export","teacher-schedules.export","TrainingController@exportTeacherSchedulesGlobal"],
+["GET|HEAD","/jadwalharian/{token?}","public.daily-schedule","PublicDailyScheduleController@index"],
+["GET|HEAD","/kelola-pppk-pw","daily-report-management.index","DailyReportManagementController@index"],
+["POST","/kelola-pppk-pw","daily-report-management.store","DailyReportManagementController@storeAssignment"],
+["POST","/kelola-pppk-pw/import","daily-report-management.import","DailyReportManagementController@import"],
+["GET|HEAD","/kelola-pppk-pw/template","daily-report-management.template","DailyReportManagementController@template"],
+["GET|HEAD","/kerja-sama","cooperations.index","CooperationRecordController@index"],
+["POST","/kerja-sama","cooperations.store","CooperationRecordController@store"],
+["GET|HEAD","/kerja-sama-export","cooperations.export","CooperationRecordController@export"],
+["PUT","/kerja-sama/{cooperation}","cooperations.update","CooperationRecordController@update"],
+["DELETE","/kerja-sama/{cooperation}","cooperations.destroy","CooperationRecordController@destroy"],
+["GET|HEAD","/kerja-sama/{cooperation}/download","cooperations.download","CooperationRecordController@download"],
+["GET|HEAD","/keuangan","finance.index","FinanceController@index"],
+["POST","/keuangan/anggaran","finance.budget.store","FinanceController@storeBudget"],
+["PUT","/keuangan/anggaran/{budget}","finance.budget.update","FinanceController@updateBudget"],
+["DELETE","/keuangan/anggaran/{budget}","finance.budget.destroy","FinanceController@destroyBudget"],
+["GET|HEAD","/keuangan/export","finance.export","FinanceController@export"],
+["POST","/keuangan/gu","finance.gu.store","FinanceController@storeGu"],
+["DELETE","/keuangan/gu/{gu}","finance.gu.destroy","FinanceController@destroyGu"],
+["POST","/keuangan/pengajar/{schedule}","finance.teacher.store","FinanceController@storeTeacherPayment"],
+["POST","/keuangan/realisasi-langsung","finance.realize.direct","FinanceController@storeDirectRealization"],
+["POST","/keuangan/transaksi","finance.transactions.store","FinanceController@storeTransaction"],
+["DELETE","/keuangan/transaksi/{transaction}","finance.transactions.destroy","FinanceController@destroyTransaction"],
+["GET|HEAD","/keuangan/transaksi/{transaction}/bukti","finance.evidence","FinanceController@downloadEvidence"],
+["PUT","/keuangan/transaksi/{transaction}/realisasi","finance.realize","FinanceController@realizeTransaction"],
+["PUT","/keuangan/transaksi/{transaction}/status","finance.status","FinanceController@updateStatus"],
+["GET|HEAD","/kuis-akhir/{quiz}","public.final-quiz.show","EvaluationLevel2Controller@publicQuiz"],
+["POST","/kuis-akhir/{quiz}/jawaban","public.final-quiz.submit","EvaluationLevel2Controller@submitPublicQuiz"],
+["POST","/kuis-akhir/{quiz}/konfirmasi","public.final-quiz.confirm","EvaluationLevel2Controller@confirmPublicParticipant"],
+["POST","/kuis-akhir/{quiz}/verifikasi","public.final-quiz.verify","EvaluationLevel2Controller@verifyPublicQuiz"],
+["GET|HEAD","/laporan-harian","daily-reports.index","DailyReportController@index"],
+["POST","/laporan-harian","daily-reports.store","DailyReportController@store"],
+["GET|HEAD","/laporan-harian/buat","daily-reports.create","DailyReportController@edit"],
+["GET|HEAD","/laporan-harian/pdf-bulanan","daily-reports.monthly-pdf","DailyReportController@monthlyPdf"],
+["GET|HEAD","/laporan-harian/{report}","daily-reports.show","DailyReportController@show"],
+["GET|HEAD","/laporan-harian/{report}/edit","daily-reports.edit","DailyReportController@edit"],
+["GET|HEAD","/login","login","Auth\\LoginController@showLoginForm"],
+["POST","/login","","Auth\\LoginController@login"],
+["POST","/logout","logout","Auth\\LoginController@logout"],
+["GET|HEAD","/logout","","Closure"],
+["GET|HEAD","/magang/daftar/{token}","internships.public.register","PublicInternshipController@register"],
+["POST","/magang/daftar/{token}","internships.public.store","PublicInternshipController@store"],
+["GET|HEAD","/magang/dashboard","internships.dashboard","InternshipDashboardController@index"],
+["POST","/magang/presensi/ketidakhadiran","internships.attendance.absence","InternshipDashboardController@absence"],
+["POST","/magang/presensi/masuk","internships.attendance.check-in","InternshipDashboardController@checkIn"],
+["POST","/magang/presensi/pulang","internships.attendance.check-out","InternshipDashboardController@checkOut"],
+["GET|HEAD","/magang/sertifikat","internships.certificate.download","InternshipDashboardController@downloadCertificate"],
+["GET|HEAD","/manajemen-mutu","quality-management.index","QualityManagementController@index"],
+["GET|HEAD","/manajemen-mutu/{training}","quality-management.show","QualityManagementController@show"],
+["POST","/manajemen-mutu/{training}/dokumen/{key}","quality-management.upload","QualityManagementController@upload"],
+["PATCH","/manajemen-mutu/{training}/dokumen/{key}/status","quality-management.requirement","QualityManagementController@updateRequirement"],
+["GET|HEAD","/manajemen-mutu/{training}/dokumen/{record}/lihat","quality-management.view","QualityManagementController@view"],
+["GET|HEAD","/manajemen-mutu/{training}/dokumen/{record}/unduh","quality-management.download","QualityManagementController@download"],
+["GET|HEAD","/mitra","mitra.dashboard","PartnerSubmissionController@index"],
+["GET|HEAD","/mitra/dokumen/{document}/download","mitra.documents.download","PartnerSubmissionController@download"],
+["POST","/mitra/pengajuan","mitra.submissions.store","PartnerSubmissionController@store"],
+["GET|HEAD","/mitra/pengajuan/create/{type}","mitra.submissions.create","PartnerSubmissionController@create"],
+["GET|HEAD","/mitra/pengajuan/{submission}","mitra.submissions.show","PartnerSubmissionController@show"],
+["PUT","/mitra/pengajuan/{submission}","mitra.submissions.update","PartnerSubmissionController@update"],
+["GET|HEAD","/mitra/pengajuan/{submission}/comments","mitra.submissions.comments","PartnerSubmissionController@comments"],
+["POST","/mitra/pengajuan/{submission}/comments","mitra.submissions.comment","PartnerSubmissionController@comment"],
+["POST","/mitra/pengajuan/{submission}/documents","mitra.submissions.upload","PartnerSubmissionController@upload"],
+["PUT","/mitra/pengajuan/{submission}/submit","mitra.submissions.submit","PartnerSubmissionController@submit"],
+["GET|HEAD","/monitoring","monitoring.index","MonitoringController@index"],
+["GET|HEAD","/monitoring-indicators","indicators.index","MonitoringIndicatorController@index"],
+["POST","/monitoring-indicators","indicators.store","MonitoringIndicatorController@store"],
+["GET|HEAD","/monitoring-indicators/export","indicators.export","MonitoringIndicatorController@export"],
+["POST","/monitoring-indicators/import","indicators.import","MonitoringIndicatorController@import"],
+["GET|HEAD","/monitoring-indicators/template","indicators.template","MonitoringIndicatorController@downloadTemplate"],
+["PUT","/monitoring-indicators/{id}","indicators.update","MonitoringIndicatorController@update"],
+["DELETE","/monitoring-indicators/{id}","indicators.destroy","MonitoringIndicatorController@destroy"],
+["GET|HEAD","/monitoring-laporan-harian","daily-report-management.reports","DailyReportManagementController@reports"],
+["GET|HEAD","/monitoring-laporan-harian/{month}","daily-report-management.month","DailyReportManagementController@month"],
+["GET|HEAD","/monitoring-laporan-harian/{month}/zip","daily-report-management.monthly-zip","DailyReportManagementController@monthlyZip"],
+["GET|HEAD","/monitoring-pengajar","teacher-monitoring.index","TrainingController@teacherMonitoring"],
+["GET|HEAD","/monitoring-pengajar/export","teacher-monitoring.export","TrainingController@exportTeacherMonitoring"],
+["GET|HEAD","/monitoring/dashboard","monitoring.dashboard","MonitoringController@dashboard"],
+["GET|HEAD","/monitoring/jadwal-harian","daily-schedule.index","AssetController@dailySchedule"],
+["GET|HEAD","/monitoring/laporan","monitoring.downloads","MonitoringController@index"],
+["GET|HEAD","/monitoring/laporan/{id}","monitoring.download-options","MonitoringController@downloadOptions"],
+["GET|HEAD","/monitoring/{id}/export-laporan","monitoring.export.laporan","MonitoringController@exportLaporan"],
+["GET|HEAD","/monitoring/{id}/export-rekap","monitoring.export.rekap","MonitoringController@exportCeklis"],
+["GET|HEAD","/monitoring/{id}/export-tindak-lanjut","monitoring.export.tindaklanjut","MonitoringController@exportTindakLanjut"],
+["GET|HEAD","/monitoring/{id}/fill","monitoring.fill","MonitoringController@create"],
+["GET|HEAD","/monitoring/{id}/laporan/pengaturan","monitoring.report-settings","MonitoringController@reportSettings"],
+["POST","/monitoring/{id}/laporan/pengaturan","monitoring.report-settings.save","MonitoringController@saveReportSettings"],
+["POST","/monitoring/{id}/store","monitoring.store","MonitoringController@store"],
+["POST","/monitoring/{id}/store-final","monitoring.store_final","MonitoringController@storeFinalSummary"],
+["GET|HEAD","/notifications","notifications.index","NotificationController@index"],
+["GET|HEAD","/notifications/asset-loans/{loan}/{status}","notifications.asset-loan.open","NotificationController@openAssetLoan"],
+["GET|HEAD","/participant-certificates/{certificate}/download","participant-certificates.download","TrainingCertificateController@downloadFinal"],
+["POST","/participant-certificates/{certificate}/send","training-certificates.send","TrainingCertificateController@send"],
+["GET|HEAD","/participant/dashboard","participant.dashboard","ParticipantController@index"],
+["GET|HEAD","/participant/history","participant.history","ParticipantController@myHistory"],
+["POST","/participant/join-training","participant.training.join_by_code","ParticipantController@enrollByCode"],
+["GET|HEAD","/participant/training/{id}/detail","participant.training.show","ParticipantController@showTrainingDetail"],
+["POST","/participant/training/{id}/detail/upload","participant.training.upload","ParticipantController@uploadRequirement"],
+["GET|HEAD","/participant/training/{training}/identity-card","participant.identity-card.edit","TrainingIdentityCardController@editor"],
+["GET|HEAD","/participant/training/{training}/identity-card/image/{format}","participant.identity-card.image","TrainingIdentityCardController@image"],
+["GET|HEAD","/participant/training/{training}/identity-card/pdf","participant.identity-card.pdf","TrainingIdentityCardController@pdf"],
+["PUT","/participant/training/{training}/identity-card/photo","participant.identity-card.photo","TrainingIdentityCardController@updatePhoto"],
+["GET|HEAD","/participant/training/{training}/kuis-akhir","participant.final-quiz.show","EvaluationLevel2Controller@quiz"],
+["POST","/participant/training/{training}/kuis-akhir","participant.final-quiz.submit","EvaluationLevel2Controller@submit"],
+["GET|HEAD","/participant/training/{training}/pretest","participant.pretest.show","EvaluationLevel2Controller@quiz"],
+["POST","/participant/training/{training}/pretest","participant.pretest.submit","EvaluationLevel2Controller@submit"],
+["GET|HEAD","/participant/trainings","participant.trainings","ParticipantController@availableTrainings"],
+["GET|HEAD","/participants/download-template","participants.template","TrainingController@downloadTemplate"],
+["PUT","/participants/{id}","participants.update","TrainingController@updateParticipant"],
+["DELETE","/participants/{id}","participants.destroy","TrainingController@destroyParticipant"],
+["PUT","/participants/{id}/approve","participants.approve","TrainingController@approveParticipant"],
+["PUT","/participants/{id}/reject","participants.reject","TrainingController@rejectParticipant"],
+["GET|HEAD","/password/confirm","password.confirm","Auth\\ConfirmPasswordController@showConfirmForm"],
+["POST","/password/confirm","","Auth\\ConfirmPasswordController@confirm"],
+["POST","/password/email","password.email","Auth\\ForgotPasswordController@sendResetLinkEmail"],
+["GET|HEAD","/password/reset","password.request","Auth\\ForgotPasswordController@showLinkRequestForm"],
+["POST","/password/reset","password.update","Auth\\ResetPasswordController@reset"],
+["GET|HEAD","/password/reset/{token}","password.reset","Auth\\ResetPasswordController@showResetForm"],
+["GET|HEAD","/pengaduan","complaints.index","ComplaintController@index"],
+["POST","/pengaduan","complaints.store","ComplaintController@store"],
+["GET|HEAD","/pengaduan/balasan-baru","complaints.unread-replies","ComplaintController@unreadReplies"],
+["GET|HEAD","/pengaduan/buat","complaints.create","ComplaintController@create"],
+["POST","/pengaduan/kehadiran-admin","complaints.heartbeat","ComplaintController@heartbeat"],
+["GET|HEAD","/pengaduan/ketersediaan","complaints.availability","ComplaintController@availability"],
+["GET|HEAD","/pengaduan/masuk","complaints.inbox","ComplaintController@index"],
+["GET|HEAD","/pengaduan/masuk/ekspor","complaints.export","ComplaintController@export"],
+["GET|HEAD","/pengaduan/{ticket}","complaints.show","ComplaintController@show"],
+["DELETE","/pengaduan/{ticket}","complaints.destroy","ComplaintController@destroy"],
+["POST","/pengaduan/{ticket}/balas","complaints.reply","ComplaintController@reply"],
+["GET|HEAD","/pengaduan/{ticket}/lampiran/{message}","complaints.attachment","ComplaintController@download"],
+["GET|HEAD","/pengaduan/{ticket}/pembaruan","complaints.updates","ComplaintController@updates"],
+["PATCH","/pengaduan/{ticket}/selesai","complaints.resolve","ComplaintController@resolve"],
+["PATCH","/pengaduan/{ticket}/teruskan","complaints.forward","ComplaintController@forward"],
+["GET|HEAD","/pengajar","pengajar.index","PengajarController@index"],
+["GET|HEAD","/pengajar/jadwal-mengajar","pengajar.schedule","TrainingController@pengajarSchedules"],
+["GET|HEAD","/pengajar/pelatihan/{training}","pengajar.manage","PengajarController@manage"],
+["POST","/pengajar/pelatihan/{training}/kelengkapan","pengajar.requirements.upload","PengajarController@uploadRequirements"],
+["PUT","/pengajar/profil","pengajar.profile.update","PengajarController@updateProfile"],
+["GET|HEAD","/pengajar/riwayat-pelatihan","pengajar.history","TrainingController@pengajarHistory"],
+["POST","/pengajar/sesi/{schedule}/dokumen","pengajar.session.upload","PengajarController@uploadSession"],
+["GET|HEAD","/pengajar/setup-profil","pengajar.setup","PengajarSetupController@index"],
+["POST","/pengajar/setup-profil","pengajar.setup.store","PengajarSetupController@store"],
+["GET|HEAD","/pengajuan-mitra","mitra.admin.index","PartnerSubmissionController@adminIndex"],
+["DELETE","/pengajuan-mitra/{submission}","mitra.admin.destroy","PartnerSubmissionController@destroy"],
+["PUT","/pengajuan-mitra/{submission}/finalize","mitra.admin.finalize","PartnerSubmissionController@finalize"],
+["PUT","/pengajuan-mitra/{submission}/reopen","mitra.admin.reopen","PartnerSubmissionController@reopen"],
+["GET|HEAD","/pengaturan/bantuan-login","settings.login-help.edit","LoginHelpSettingController@edit"],
+["PUT","/pengaturan/bantuan-login","settings.login-help.update","LoginHelpSettingController@update"],
+["GET|HEAD","/pengaturan/bidang","settings.bidang.index","BidangSettingController@index"],
+["PUT","/pengaturan/bidang/{bidang}","settings.bidang.update","BidangSettingController@update"],
+["DELETE","/pengaturan/bidang/{bidang}","settings.bidang.destroy","BidangSettingController@destroy"],
+["POST","/pengaturan/instansi","workforce-masters.institutions.store","WorkforceMasterController@storeInstitution"],
+["POST","/pengaturan/instansi-import","workforce-masters.institutions.import","WorkforceMasterController@importInstitutions"],
+["GET|HEAD","/pengaturan/instansi-template","workforce-masters.institutions.template","WorkforceMasterController@institutionTemplate"],
+["PUT","/pengaturan/instansi/{institution}","workforce-masters.institutions.update","WorkforceMasterController@updateInstitution"],
+["DELETE","/pengaturan/instansi/{institution}","workforce-masters.institutions.destroy","WorkforceMasterController@destroyInstitution"],
+["POST","/pengaturan/kabupaten-kota","workforce-masters.municipalities.store","WorkforceMasterController@storeMunicipality"],
+["PUT","/pengaturan/kabupaten-kota/{municipality}","workforce-masters.municipalities.update","WorkforceMasterController@updateMunicipality"],
+["GET|HEAD","/pengaturan/master-kepegawaian","workforce-masters.index","WorkforceMasterController@index"],
+["POST","/pengaturan/status-kepegawaian","workforce-masters.statuses.store","WorkforceMasterController@storeStatus"],
+["PUT","/pengaturan/status-kepegawaian/{status}","workforce-masters.statuses.update","WorkforceMasterController@updateStatus"],
+["DELETE","/pengaturan/status-kepegawaian/{status}","workforce-masters.statuses.destroy","WorkforceMasterController@destroyStatus"],
+["GET|HEAD","/presensi-kegiatan","activity-attendance.index","ActivityAttendanceController@index"],
+["POST","/presensi-kegiatan","activity-attendance.store","ActivityAttendanceController@store"],
+["GET|HEAD","/presensi-kegiatan/answers/{answer}/download","activity-attendance.answers.download","ActivityAttendanceController@download"],
+["GET|HEAD","/presensi-kegiatan/create","activity-attendance.create","ActivityAttendanceController@create"],
+["GET|HEAD","/presensi-kegiatan/publik/{token}","activity-attendance.public.show","PublicActivityAttendanceController@show"],
+["POST","/presensi-kegiatan/publik/{token}","activity-attendance.public.store","PublicActivityAttendanceController@store"],
+["GET|HEAD","/presensi-kegiatan/publik/{token}/selesai/{responseToken}","activity-attendance.public.success","PublicActivityAttendanceController@success"],
+["PUT","/presensi-kegiatan/questions/{question}","activity-attendance.questions.update","ActivityAttendanceController@updateQuestion"],
+["DELETE","/presensi-kegiatan/questions/{question}","activity-attendance.questions.destroy","ActivityAttendanceController@destroyQuestion"],
+["GET|HEAD","/presensi-kegiatan/responses/{response}","activity-attendance.responses.show","ActivityAttendanceController@response"],
+["PUT","/presensi-kegiatan/{activityAttendance}","activity-attendance.update","ActivityAttendanceController@update"],
+["DELETE","/presensi-kegiatan/{activityAttendance}","activity-attendance.destroy","ActivityAttendanceController@destroy"],
+["GET|HEAD","/presensi-kegiatan/{activityAttendance}/attachments","activity-attendance.attachments","ActivityAttendanceController@downloadAttachments"],
+["POST","/presensi-kegiatan/{activityAttendance}/duplicate","activity-attendance.duplicate","ActivityAttendanceController@duplicate"],
+["GET|HEAD","/presensi-kegiatan/{activityAttendance}/edit","activity-attendance.edit","ActivityAttendanceController@edit"],
+["GET|HEAD","/presensi-kegiatan/{activityAttendance}/export-excel","activity-attendance.export.excel","ActivityAttendanceController@exportExcel"],
+["GET|HEAD","/presensi-kegiatan/{activityAttendance}/export-pdf","activity-attendance.export.pdf","ActivityAttendanceController@exportPdf"],
+["GET|HEAD","/presensi-kegiatan/{activityAttendance}/qr-code","activity-attendance.qr","ActivityAttendanceController@qrCode"],
+["POST","/presensi-kegiatan/{activityAttendance}/questions","activity-attendance.questions.store","ActivityAttendanceController@storeQuestion"],
+["POST","/presensi-kegiatan/{activityAttendance}/questions/reorder","activity-attendance.questions.reorder","ActivityAttendanceController@reorderQuestions"],
+["GET|HEAD","/presensi-kegiatan/{activityAttendance}/responses","activity-attendance.responses","ActivityAttendanceController@responses"],
+["GET|HEAD","/presensi-magang","internships.index","InternshipController@index"],
+["POST","/presensi-magang","internships.store","InternshipController@store"],
+["GET|HEAD","/presensi-magang/ketidakhadiran/{attendance}/bukti","internships.absences.evidence","InternshipController@downloadEvidence"],
+["GET|HEAD","/presensi-magang/pengelola/akun","internships.managers.index","InternshipController@managerAccounts"],
+["POST","/presensi-magang/pengelola/akun","internships.managers.store","InternshipController@storeManagerAccount"],
+["DELETE","/presensi-magang/pengelola/akun/{user}","internships.managers.destroy","InternshipController@destroyManagerAccount"],
+["PUT","/presensi-magang/pengelola/akun/{user}/password","internships.managers.password","InternshipController@resetManagerPassword"],
+["PUT","/presensi-magang/peserta/{participant}","internships.participants.update","InternshipController@updateParticipant"],
+["POST","/presensi-magang/peserta/{participant}/absenkan","internships.participants.mark-present","InternshipController@adminMarkPresent"],
+["PUT","/presensi-magang/peserta/{participant}/approve","internships.participants.approve","InternshipController@approve"],
+["PUT","/presensi-magang/peserta/{participant}/password","internships.participants.password","InternshipController@resetParticipantPassword"],
+["PUT","/presensi-magang/peserta/{participant}/predikat","internships.participants.grade","InternshipController@updateParticipantGrade"],
+["GET|HEAD","/presensi-magang/peserta/{participant}/presensi","internships.participants.attendance","InternshipController@participantAttendance"],
+["GET|HEAD","/presensi-magang/peserta/{participant}/presensi/export","internships.participants.attendance.export","InternshipController@exportParticipantAttendance"],
+["PUT","/presensi-magang/peserta/{participant}/reject","internships.participants.reject","InternshipController@reject"],
+["GET|HEAD","/presensi-magang/template-sertifikat/unduh","internships.certificates.template","InternshipController@downloadCertificateTemplate"],
+["GET|HEAD","/presensi-magang/{program}","internships.show","InternshipController@show"],
+["PUT","/presensi-magang/{program}","internships.update","InternshipController@update"],
+["GET|HEAD","/presensi-magang/{program}/rekap/export","internships.recap.export","InternshipController@exportProgramRecap"],
+["PUT","/presensi-magang/{program}/sertifikat","internships.certificates.settings","InternshipController@updateCertificateSettings"],
+["POST","/presensi-magang/{program}/sertifikat/generate","internships.certificates.generate","InternshipController@generateCertificates"],
+["POST","/presensi-magang/{program}/sertifikat/kirim","internships.certificates.send-ready","InternshipController@sendReadyCertificates"],
+["GET|HEAD","/profile","profile.edit","ProfileController@edit"],
+["GET|HEAD","/profile/address-search","profile.address-search","ProfileController@searchAddress"],
+["PUT","/profile/password","profile.password","ProfileController@updatePassword"],
+["PUT","/profile/update","profile.update","ProfileController@update"],
+["GET|HEAD","/questions","questions.index","QuestionController@index"],
+["POST","/questions","questions.store","QuestionController@store"],
+["GET|HEAD","/questions/create","questions.create","QuestionController@create"],
+["DELETE","/questions/delete-bundle","questions.destroy-bundle","QuestionController@destroyBundle"],
+["DELETE","/questions/delete-selected","questions.destroy-selected","QuestionController@destroySelected"],
+["GET|HEAD","/questions/download-template","questions.template","QuestionController@downloadTemplate"],
+["POST","/questions/duplicate-bundle","questions.duplicate-bundle","QuestionController@duplicateBundle"],
+["GET|HEAD","/questions/export","questions.export","QuestionController@exportAll"],
+["POST","/questions/import","questions.import","QuestionController@import"],
+["GET|HEAD","/questions/{question}","questions.show","QuestionController@show"],
+["PUT|PATCH","/questions/{question}","questions.update","QuestionController@update"],
+["DELETE","/questions/{question}","questions.destroy","QuestionController@destroy"],
+["PUT","/questions/{question}","questions.update","QuestionController@update"],
+["POST","/questions/{question}/duplicate","questions.duplicate","QuestionController@duplicateQuestion"],
+["GET|HEAD","/questions/{question}/edit","questions.edit","QuestionController@edit"],
+["GET|HEAD","/reservasi-fasilitas","public.asset-rentals.index","AssetRentalController@catalog"],
+["POST","/reservasi-fasilitas/lacak","public.asset-rentals.lookup","AssetRentalController@lookup"],
+["GET|HEAD","/reservasi-fasilitas/{asset}","public.asset-rentals.show","AssetRentalController@show"],
+["POST","/reservasi-fasilitas/{asset}","public.asset-rentals.store","AssetRentalController@store"],
+["GET|HEAD","/reservasi/status/{token}","public.asset-rentals.status","AssetRentalController@status"],
+["GET|HEAD","/reservasi/status/{token}/kwitansi","public.asset-rentals.receipt","AssetRentalController@receipt"],
+["POST","/reservasi/status/{token}/pembayaran","public.asset-rentals.payment","AssetRentalController@uploadPayment"],
+["GET|HEAD","/schedules/download-template","schedules.template","TrainingController@downloadScheduleTemplate"],
+["PUT","/schedules/{id}","schedules.update","TrainingController@updateSchedule"],
+["DELETE","/schedules/{id}","schedules.destroy","TrainingController@destroySchedule"],
+["GET|HEAD","/search","global.search","SearchController@index"],
+["GET|HEAD","/sertifikasi/biodata/{token}","certifications.public","PublicCertificationBiodataController@index"],
+["POST","/sertifikasi/biodata/{token}","certifications.public.verify","PublicCertificationBiodataController@verify"],
+["GET|HEAD","/sertifikasi/biodata/{token}/{participantToken}","certifications.public.form","PublicCertificationBiodataController@form"],
+["POST","/sertifikasi/biodata/{token}/{participantToken}","certifications.public.submit","PublicCertificationBiodataController@submit"],
+["GET|HEAD","/sertifikasi/narasumber/{token}","certifications.speakers.public","PublicCertificationSpeakerController@form"],
+["POST","/sertifikasi/narasumber/{token}","certifications.speakers.public.submit","PublicCertificationSpeakerController@submit"],
+["GET|HEAD","/sertifikasi/sertifikat/{token}","certifications.certificates.public","PublicCertificationCertificateController@index"],
+["POST","/sertifikasi/sertifikat/{token}","certifications.certificates.public.verify","PublicCertificationCertificateController@verify"],
+["GET|HEAD","/sertifikasi/sertifikat/{token}/{participantToken}","certifications.certificates.public.form","PublicCertificationCertificateController@form"],
+["POST","/sertifikasi/sertifikat/{token}/{participantToken}","certifications.certificates.public.submit","PublicCertificationCertificateController@submit"],
+["GET|HEAD","/share/folder/{token}","documents.public","DocumentController@share"],
+["GET|HEAD","/share/folder/{token}/file/{file}/excel","documents.public.excel","DocumentController@previewSharedExcel"],
+["GET|HEAD","/share/folder/{token}/file/{file}/preview","documents.public.file","DocumentController@previewSharedFile"],
+["GET|HEAD","/tanda-tangan-elektronik","electronic-signatures.index","ElectronicSignatureController@index"],
+["POST","/tanda-tangan-elektronik","electronic-signatures.store","ElectronicSignatureController@store"],
+["POST","/tanda-tangan-elektronik/actions/{action}/sign","electronic-signatures.sign","ElectronicSignatureController@sign"],
+["GET|HEAD","/tanda-tangan-elektronik/akun","electronic-signatures.accounts","ElectronicSignatureController@accounts"],
+["POST","/tanda-tangan-elektronik/akun","electronic-signatures.accounts.store","ElectronicSignatureController@storeAccount"],
+["DELETE","/tanda-tangan-elektronik/akun/{user}","electronic-signatures.accounts.destroy","ElectronicSignatureController@destroyAccount"],
+["PUT","/tanda-tangan-elektronik/akun/{user}/password","electronic-signatures.accounts.password","ElectronicSignatureController@updateAccountPassword"],
+["GET|HEAD","/tanda-tangan-elektronik/create","electronic-signatures.create","ElectronicSignatureController@create"],
+["GET|HEAD","/tanda-tangan-elektronik/documents/{document}/download","electronic-signatures.download","ElectronicSignatureController@download"],
+["POST","/tanda-tangan-elektronik/documents/{document}/retry-jct","electronic-signatures.jct.retry","ElectronicSignatureController@retryJctSync"],
+["GET|HEAD","/tanda-tangan-elektronik/dokumen-lain","electronic-signatures.documents","Closure"],
+["POST","/tanda-tangan-elektronik/dokumen-lain","electronic-signatures.documents.store","ElectronicSignatureController@storeDocuments"],
+["GET|HEAD","/tanda-tangan-elektronik/dokumen-lain/create","electronic-signatures.documents.create","ElectronicSignatureController@createDocuments"],
+["GET|HEAD","/tanda-tangan-elektronik/integral","electronic-signatures.integral","Closure"],
+["POST","/tanda-tangan-elektronik/integral","electronic-signatures.integral.store","ElectronicSignatureController@storeIntegral"],
+["GET|HEAD","/tanda-tangan-elektronik/integral/create","electronic-signatures.integral.create","ElectronicSignatureController@createIntegral"],
+["GET|HEAD","/tanda-tangan-elektronik/jct","electronic-signatures.jct","Closure"],
+["POST","/tanda-tangan-elektronik/jct","electronic-signatures.jct.store","ElectronicSignatureController@storeJct"],
+["GET|HEAD","/tanda-tangan-elektronik/jct/create","electronic-signatures.jct.create","ElectronicSignatureController@createJct"],
+["POST","/tanda-tangan-elektronik/jct/download","electronic-signatures.jct.download","ElectronicSignatureController@jctDownloadSingle"],
+["POST","/tanda-tangan-elektronik/jct/download-info","electronic-signatures.jct.download-info","ElectronicSignatureController@jctDownloadInfo"],
+["GET|HEAD","/tanda-tangan-elektronik/{electronicSignature}","electronic-signatures.show","ElectronicSignatureController@show"],
+["DELETE","/tanda-tangan-elektronik/{electronicSignature}","electronic-signatures.destroy","ElectronicSignatureController@destroyRequest"],
+["GET|HEAD","/tanda-tangan-elektronik/{electronicSignature}/download-zip","electronic-signatures.download-zip","ElectronicSignatureController@downloadZip"],
+["GET|HEAD","/trainings","trainings.index","TrainingController@index"],
+["POST","/trainings","trainings.store","TrainingController@store"],
+["GET|HEAD","/trainings/create","trainings.create","TrainingController@create"],
+["GET|HEAD","/trainings/export-summary","trainings.export-summary","TrainingController@exportAnnualSummary"],
+["GET|HEAD","/trainings/{id}/attendance","attendance.index","AttendanceController@index"],
+["GET|HEAD","/trainings/{id}/evaluasi-l1","evall1.index","EvaluationLevel1Controller@index"],
+["POST","/trainings/{id}/evaluasi-l1/create-form","evall1.storeForm","EvaluationLevel1Controller@storeForm"],
+["DELETE","/trainings/{id}/evaluasi-l1/destroy","evall1.destroy","EvaluationLevel1Controller@destroyForm"],
+["GET|HEAD","/trainings/{id}/evaluasi-l1/progres","evall1.progres","EvaluationLevel1Controller@showProgres"],
+["GET|HEAD","/trainings/{id}/evaluasi-l1/rangkuman-penyelenggara","evall1.organizer-summary","EvaluationLevel1Controller@organizerTextSummary"],
+["PUT","/trainings/{id}/evaluasi-l1/rangkuman-penyelenggara","evall1.organizer-summary.store","EvaluationLevel1Controller@storeOrganizerTextSummary"],
+["POST","/trainings/{id}/evaluasi-l1/rangkuman-penyelenggara/ai","evall1.organizer-summary.ai","EvaluationLevel1Controller@generateOrganizerTextSummary"],
+["GET|HEAD","/trainings/{id}/evaluasi-l12/dashboard","evall12.dashboard","EvaluationLevel12ReportController@dashboard"],
+["POST","/trainings/{id}/evaluasi-l12/dashboard/ai","evall12.dashboard.ai","EvaluationLevel12ReportController@generateAiAnalysis"],
+["GET|HEAD","/trainings/{id}/evaluasi-l34","evall34.index","EvaluationLevel34Controller@index"],
+["GET|HEAD","/trainings/{id}/evaluasi-l34/dashboard","evall34.dashboard","EvaluationLevel34Controller@dashboard"],
+["POST","/trainings/{id}/evaluasi-l34/dashboard/ai","evall34.dashboard.ai","EvaluationLevel34Controller@generateAiAnalysis"],
+["POST","/trainings/{id}/evaluasi-l34/report-signatories","evall34.report-signatories","EvaluationLevel34Controller@saveReportSignatories"],
+["GET|HEAD","/trainings/{id}/execution-notes","trainings.execution-notes.index","TrainingController@executionNotes"],
+["POST","/trainings/{id}/execution-notes","trainings.execution-notes.store","TrainingController@storeExecutionNote"],
+["PUT","/trainings/{id}/execution-notes/{noteId}","trainings.execution-notes.update","TrainingController@updateExecutionNote"],
+["DELETE","/trainings/{id}/execution-notes/{noteId}","trainings.execution-notes.destroy","TrainingController@deleteExecutionNote"],
+["GET|HEAD","/trainings/{id}/export-evaluation","trainings.export_evaluation","TrainingController@exportEvaluation"],
+["GET|HEAD","/trainings/{id}/export-invitation-l34","evall34.export_invitation","EvaluationLevel34Controller@exportInvitation"],
+["GET|HEAD","/trainings/{id}/export-l34","evall34.export","EvaluationLevel34Controller@exportExcel"],
+["GET|HEAD","/trainings/{id}/export-participants-data","participants.export_data","TrainingController@exportParticipants"],
+["GET|HEAD","/trainings/{id}/export-word-l12","evall12.export_word","EvaluationLevel12ReportController@exportWord"],
+["GET|HEAD","/trainings/{id}/export-word-l34","evall34.export_word","EvaluationLevel34Controller@exportWord"],
+["GET|HEAD","/trainings/{id}/manage","trainings.manage","TrainingController@manage"],
+["GET|HEAD","/trainings/{id}/new-code","trainings.new_code","TrainingController@generateNewCode"],
+["POST","/trainings/{id}/organizer-documents","trainings.organizer-documents.store","TrainingController@uploadOrganizerDocument"],
+["GET|HEAD","/trainings/{id}/participants","trainings.participants","TrainingController@showParticipants"],
+["PUT","/trainings/{id}/participants/approve-bulk","participants.approve-bulk","TrainingController@approveParticipantsBulk"],
+["POST","/trainings/{id}/participants/import","participants.import","TrainingController@importParticipants"],
+["GET|HEAD","/trainings/{id}/participants/import-result","participants.import-result","TrainingController@downloadParticipantImportResult"],
+["POST","/trainings/{id}/participants/manual","participants.store","TrainingController@storeParticipant"],
+["GET|HEAD","/trainings/{id}/schedules","trainings.schedules","TrainingController@showSchedules"],
+["POST","/trainings/{id}/schedules","schedules.store","TrainingController@storeSchedule"],
+["POST","/trainings/{id}/schedules/import","schedules.import","TrainingController@importSchedules"],
+["GET|HEAD","/trainings/{id}/schedules/pdf","schedules.pdf","TrainingController@downloadSchedulePdf"],
+["PUT","/trainings/{id}/set-lms","trainings.set_lms","TrainingController@setLmsLink"],
+["GET|HEAD","/trainings/{training}","trainings.show","TrainingController@show"],
+["PUT|PATCH","/trainings/{training}","trainings.update","TrainingController@update"],
+["DELETE","/trainings/{training}","trainings.destroy","TrainingController@destroy"],
+["GET|HEAD","/trainings/{training}/activity-report","training-activity-report.index","TrainingActivityReportController@index"],
+["PUT","/trainings/{training}/activity-report","training-activity-report.update","TrainingActivityReportController@update"],
+["POST","/trainings/{training}/activity-report/ai-draft","training-activity-report.ai-draft","TrainingActivityReportController@generateAiDraft"],
+["POST","/trainings/{training}/activity-report/generate","training-activity-report.generate","TrainingActivityReportController@generate"],
+["POST","/trainings/{training}/activity-report/photos","training-activity-report.photos.store","TrainingActivityReportController@storePhotos"],
+["POST","/trainings/{training}/activity-report/template","training-activity-report.template.upload","TrainingActivityReportController@uploadTemplate"],
+["DELETE","/trainings/{training}/activity-report/template","training-activity-report.template.reset","TrainingActivityReportController@resetTemplate"],
+["GET|HEAD","/trainings/{training}/activity-report/template","training-activity-report.template.download","TrainingActivityReportController@downloadTemplate"],
+["GET|HEAD","/trainings/{training}/certificates","training-certificates.index","TrainingCertificateController@index"],
+["POST","/trainings/{training}/certificates/generate","training-certificates.generate","TrainingCertificateController@generate"],
+["GET|HEAD","/trainings/{training}/certificates/preview","training-certificates.preview","TrainingCertificateController@preview"],
+["POST","/trainings/{training}/certificates/send-ready","training-certificates.send-ready","TrainingCertificateController@sendReady"],
+["POST","/trainings/{training}/certificates/setting","training-certificates.setting","TrainingCertificateController@storeSetting"],
+["GET|HEAD","/trainings/{training}/documents","documents.training","DocumentController@trainingFolder"],
+["GET|HEAD","/trainings/{training}/edit","trainings.edit","TrainingController@edit"],
+["GET|HEAD","/trainings/{training}/evaluasi-l1/rekap-lama","evall1.recap-import.index","LevelOneRecapImportController@index"],
+["POST","/trainings/{training}/evaluasi-l1/rekap-lama/pratinjau","evall1.recap-import.preview","LevelOneRecapImportController@preview"],
+["GET|HEAD","/trainings/{training}/evaluasi-l1/rekap-lama/{import}/download","evall1.recap-import.download","LevelOneRecapImportController@download"],
+["POST","/trainings/{training}/evaluasi-l1/rekap-lama/{token}","evall1.recap-import.store","LevelOneRecapImportController@store"],
+["GET|HEAD","/trainings/{training}/evaluasi-l2","evall2.index","EvaluationLevel2Controller@index"],
+["PUT","/trainings/{training}/evaluasi-l2/kuis","evall2.quiz.settings","EvaluationLevel2Controller@settings"],
+["PUT","/trainings/{training}/evaluasi-l2/nilai/{participant}","evall2.quiz.score","EvaluationLevel2Controller@correctScore"],
+["GET|HEAD","/trainings/{training}/evaluasi-l2/pengaturan-soal","evall2.quiz.manage","EvaluationLevel2Controller@questionSettings"],
+["DELETE","/trainings/{training}/evaluasi-l2/pengisian/{participant}/{attempt}","evall2.quiz.attempt.reset","EvaluationLevel2Controller@resetAttempt"],
+["PUT","/trainings/{training}/evaluasi-l2/pretest/kuis","evall2.pretest.settings","EvaluationLevel2Controller@settings"],
+["GET|HEAD","/trainings/{training}/evaluasi-l2/pretest/pengaturan-soal","evall2.pretest.manage","EvaluationLevel2Controller@questionSettings"],
+["DELETE","/trainings/{training}/evaluasi-l2/pretest/pengisian/{participant}/{attempt}","evall2.pretest.attempt.reset","EvaluationLevel2Controller@resetAttempt"],
+["POST","/trainings/{training}/evaluasi-l2/pretest/soal","evall2.pretest.questions.store","EvaluationLevel2Controller@saveQuestion"],
+["POST","/trainings/{training}/evaluasi-l2/pretest/soal/impor","evall2.pretest.questions.import","EvaluationLevel2Controller@importQuestions"],
+["GET|HEAD","/trainings/{training}/evaluasi-l2/pretest/soal/template","evall2.pretest.questions.template","EvaluationLevel2Controller@questionTemplate"],
+["PUT","/trainings/{training}/evaluasi-l2/pretest/soal/{question}","evall2.pretest.questions.update","EvaluationLevel2Controller@saveQuestion"],
+["DELETE","/trainings/{training}/evaluasi-l2/pretest/soal/{question}","evall2.pretest.questions.destroy","EvaluationLevel2Controller@deleteQuestion"],
+["POST","/trainings/{training}/evaluasi-l2/pretest/token/unduh-semua","evall2.pretest.tokens.download","EvaluationLevel2Controller@downloadAllParticipantTokens"],
+["PUT","/trainings/{training}/evaluasi-l2/pretest/token/{participant}","evall2.pretest.token.rotate","EvaluationLevel2Controller@rotateParticipantToken"],
+["POST","/trainings/{training}/evaluasi-l2/pretest/token/{participant}/lihat","evall2.pretest.token.show","EvaluationLevel2Controller@showParticipantToken"],
+["POST","/trainings/{training}/evaluasi-l2/soal","evall2.quiz.questions.store","EvaluationLevel2Controller@saveQuestion"],
+["POST","/trainings/{training}/evaluasi-l2/soal/impor","evall2.quiz.questions.import","EvaluationLevel2Controller@importQuestions"],
+["GET|HEAD","/trainings/{training}/evaluasi-l2/soal/template","evall2.quiz.questions.template","EvaluationLevel2Controller@questionTemplate"],
+["PUT","/trainings/{training}/evaluasi-l2/soal/{question}","evall2.quiz.questions.update","EvaluationLevel2Controller@saveQuestion"],
+["DELETE","/trainings/{training}/evaluasi-l2/soal/{question}","evall2.quiz.questions.destroy","EvaluationLevel2Controller@deleteQuestion"],
+["POST","/trainings/{training}/evaluasi-l2/token/unduh-semua","evall2.quiz.tokens.download","EvaluationLevel2Controller@downloadAllParticipantTokens"],
+["PUT","/trainings/{training}/evaluasi-l2/token/{participant}","evall2.quiz.token.rotate","EvaluationLevel2Controller@rotateParticipantToken"],
+["POST","/trainings/{training}/evaluasi-l2/token/{participant}/lihat","evall2.quiz.token.show","EvaluationLevel2Controller@showParticipantToken"],
+["GET|HEAD","/trainings/{training}/forum","training.forum.index","TrainingForumController@index"],
+["GET|HEAD","/trainings/{training}/forum/messages","training.forum.messages","TrainingForumController@messages"],
+["POST","/trainings/{training}/forum/messages","training.forum.store","TrainingForumController@store"],
+["DELETE","/trainings/{training}/forum/messages/{message}","training.forum.destroy","TrainingForumController@destroy"],
+["GET|HEAD","/trainings/{training}/identity-card","training-id-cards.settings","TrainingIdentityCardController@settings"],
+["PUT","/trainings/{training}/identity-card","training-id-cards.settings.update","TrainingIdentityCardController@updateSettings"],
+["PUT","/trainings/{training}/jadwal-evaluasi/{level}","trainings.evaluation-opening-date","TrainingController@updateEvaluationOpeningDate"],
+["GET|HEAD","/users","users.index","UserController@index"],
+["POST","/users","users.store","UserController@store"],
+["GET|HEAD","/users/create","users.create","UserController@create"],
+["POST","/users/rekap-peserta/export","users.recap.export","UserController@exportParticipantRecap"],
+["GET|HEAD","/users/{user}","users.show","UserController@show"],
+["PUT|PATCH","/users/{user}","users.update","UserController@update"],
+["DELETE","/users/{user}","users.destroy","UserController@destroy"],
+["PUT","/users/{user}/approve-type","users.approve-type","UserController@approveUserType"],
+["GET|HEAD","/users/{user}/edit","users.edit","UserController@edit"],
+["PUT","/users/{user}/reset-password","users.reset-password","UserController@resetPassword"],
+["PUT","/users/{user}/roles","users.roles.update","UserRoleController@update"],
+["GET|HEAD","/verifikasi-tte/{token}","electronic-signatures.verify","ElectronicSignatureController@verify"],
+["GET|HEAD","/verifikasi-tte/{token}/unduh","electronic-signatures.verify.download","ElectronicSignatureController@verifyDownload"]
+]
+</script>
+<script>
+const actors = {
+  admin:['Superadmin','superadmin','Mengelola akun, penugasan peran, master, bank instrumen, dan tindakan administratif khusus.'],
+  bidang:['Admin Bidang','admin_bidang','Mengelola pelatihan dan layanan pada bidang yang menjadi tanggung jawabnya.'],
+  participant:['Peserta / Alumni','participant','Melengkapi profil, mengikuti pelatihan, mencatat aktivitas, dan mengisi evaluasi.'],
+  teacher:['Pengajar / Narasumber','pengajar','Mengelola profil pengajar, melihat jadwal, dan melengkapi dokumen penugasan atau sesi.'],
+  respondent:['Atasan / Rekan','Responden eksternal','Memberi penilaian pascapelatihan sesuai peran dan program evaluasi.'],
+  evaluator:['Evaluator / Pewawancara','evaluator atau anggota tim yang ditugaskan','Melakukan wawancara dan mengelola bukti pada peserta yang menjadi penugasannya.'],
+  guest:['Pengunjung / Pemohon','Akses publik','Mengisi layanan publik melalui formulir, QR, atau tautan yang disediakan dan melacak layanan yang mendukung.'],
+  partner:['Mitra','mitra','Mengajukan kerja sama atau pelatihan, menanggapi reviu, dan bertukar dokumen.'],
+  asset:['Pengelola Aset','admin_aset','Menangani aset, pinjaman, agenda fasilitas, reservasi publik, dan verifikasi pembayaran reservasi.'],
+  reception:['Resepsionis','resepsionis','Menangani pencatatan tamu dan akses operasional buku tamu.'],
+  internship:['Pengelola Magang','pengelola_magang','Mengelola program magang dalam lingkup penugasan, peserta, presensi, dan sertifikat.'],
+  intern:['Peserta Magang','intern','Mengakses kegiatan magang, presensi, dan sertifikat yang tersedia.'],
+  finance:['Pengelola Keuangan','pengelola_keuangan','Mengelola data transaksi dan bukti pendukung pada modul keuangan.'],
+  quality:['Pengelola Mutu','manajemen_mutu','Memeriksa kelengkapan dokumen dan status persyaratan mutu pelatihan.'],
+  signer:['Penandatangan','penandatangan','Menangani dokumen sesuai penugasan dan akses tanda tangan elektronik.'],
+  daily:['Pengelola PPPK PW','kasubag_pppk_pw','Memantau penugasan dan kelengkapan laporan harian.']
+};
+
+const groups = ['Akun dan pelatihan','Evaluasi dan mutu','Layanan dan program','Administrasi dan pelaporan'];
+// id, kelompok, use case, aktor, pemicu, alur [langkah, kondisi utama, jalur alternatif], keluaran, pengendali, URI
+const processes = [
+  ['01',0,'Masuk dan lengkapi profil',['guest','participant','teacher','admin'],
+    'Pengguna membuka Integral atau mengikuti alur masuk yang tersedia.',
+    [['Masuk dengan kredensial aplikasi atau Google'],['Akun valid dan berhak masuk?','Ya','Jika gagal, gunakan pemulihan atau kanal bantuan sesuai kondisi.'],['Selesaikan profil atau setup pengajar bila diminta'],['Pilih konteks peran jika akun punya penugasan tambahan'],['Buka dashboard sesuai peran']],
+    'Sesi akun aktif, profil tersimpan, dan menu mengikuti peran.',
+    ['Auth/LoginController','ParticipantController','PengajarSetupController','ProfileController','UserRoleController'],['/login','/auth/google','/complete-profile','/profile']],
+  ['02',0,'Siapkan pelatihan dan daftar peserta',['admin','bidang','participant'],
+    'Pengelola membuat program pelatihan dan menentukan identitas pelaksanaan serta bidang.',
+    [['Isi data pelatihan, angkatan, metode, tanggal, JP, dan informasi anggaran'],['Siapkan roster melalui impor atau pendaftaran peserta'],['Pendaftaran memenuhi syarat?','Disetujui','Pendaftaran tetap menunggu atau ditolak. Perbaiki data bila diperlukan.'],['Lengkapi berkas peserta dan dokumen penyelenggara'],['Publikasikan informasi kegiatan yang diperlukan']],
+    'Pelatihan, peserta yang disetujui, dan kelengkapan yang bisa dipantau.',
+    ['TrainingController','ParticipantController','WorkforceMasterController'],['/trainings','/trainings/{id}/manage','/trainings/{id}/participants','/participant/trainings']],
+  ['03',0,'Susun jadwal dan laksanakan pelatihan',['bidang','teacher','participant','admin'],
+    'Pelatihan telah disiapkan dan pengelola memasukkan jadwal serta penugasan.',
+    [['Buat atau impor jadwal dan tentukan pengajar'],['Pengajar membuka jadwal dan melengkapi dokumen sesuai penugasan'],['Bagikan agenda dan akses LMS atau Zoom bila tersedia'],['Peserta mengikuti sesi dan mengisi presensi sesi atau harian'],['Presensi bisa dipadankan?','Ya','Ketidaksesuaian dapat ditelusuri melalui detail peserta atau presensi.'],['Pengelola melihat rekap dan mengunduh laporan presensi']],
+    'Jadwal, dokumen sesi, dan rekap kehadiran tercatat.',
+    ['TrainingController','PengajarController','AttendanceController','TrainingForumController'],['/trainings/{id}/schedules','/pengajar/jadwal-mengajar','/absen/{schedule_id}','/trainings/{id}/attendance','/trainings/{training}/forum']],
+  ['04',0,'Terbitkan ID card dan sertifikat pelatihan',['bidang','participant','signer','admin'],
+    'Peserta tercatat pada pelatihan. Pengelola mengatur desain atau penerbitan dokumen.',
+    [['Atur desain ID card dan siapkan foto peserta'],['Peserta membuka editor dan mengunduh ID card jika aktif'],['Pengelola mengecek daftar dan menyiapkan sertifikat pelatihan'],['Sertifikat sudah final dan dikirim?','Ya','Peserta menunggu penerbitan. Pengelola meninjau status dokumen.'],['Peserta mengunduh sertifikat melalui akun']],
+    'ID card siap pakai dan sertifikat tersedia sesuai status penerbitan.',
+    ['TrainingIdentityCardController','TrainingCertificateController','ElectronicSignatureController'],['/trainings/{training}/identity-card','/trainings/{training}/certificates','/participant-certificates/{certificate}/download']],
+  ['05',1,'Jalankan evaluasi Level 1',['bidang','participant','admin'],
+    'Form evaluasi penyelenggara atau narasumber tersedia untuk pelatihan.',
+    [['Siapkan instrumen dan atur tanggal buka evaluasi'],['Peserta memilih evaluasi penyelenggara atau narasumber yang tersedia'],['Kanal dan jadwal memenuhi ketentuan?','Ya','Tampilkan kendala akses atau jadwal.'],['Simpan respons langsung atau impor rekap historis yang sesuai'],['Lihat progres, rangkuman, dan hasil ekspor']],
+    'Skor reaksi dan masukan peserta tercatat untuk evaluasi pelaksanaan.',
+    ['EvaluationLevel1Controller','LevelOneRecapImportController','EvaluationLevel12ReportController'],['/trainings/{id}/evaluasi-l1','/evaluasi-l1/form/{training_id}','/trainings/{id}/evaluasi-l1/progres']],
+  ['06',1,'Jalankan Pretest dan Posttest Level 2',['bidang','participant','guest','admin'],
+    'Bank soal bersama telah diisi manual atau lewat Excel. Admin mengatur jenis kuis, jadwal, akses, dan pengacakan.',
+    [['Peserta membuka kuis melalui akun atau tautan publik bersama'],['Jika publik, verifikasi NIP/NIK, token, dan konfirmasi identitas'],['Jenis kuis aktif dan belum pernah dikirim?','Ya','Tampilkan status jadwal, token, atau pengisian yang sudah tercatat.'],['Peserta menjawab dan mengonfirmasi pengiriman'],['Sistem menghitung nilai dan menyimpan ke Pretest atau Posttest'],['Pengelola melihat hasil dan selisih; Superadmin dapat melakukan tindakan khusus']],
+    'Nilai Pretest dan Posttest tersimpan terpisah. Kelulusan dinilai dari Posttest.',
+    ['EvaluationLevel2Controller','ParticipantController'],['/trainings/{training}/evaluasi-l2','/trainings/{training}/evaluasi-l2/pengaturan-soal','/kuis-akhir/{quiz}']],
+  ['07',1,'Kumpulkan evaluasi Level 3 dan 4',['bidang','participant','respondent','admin'],
+    'Jadwal evaluasi pascapelatihan dibuka dan instrumen sesuai program tersedia.',
+    [['Buka kanal pengisian sesuai pelatihan dan program'],['Pilih peran penilai yang tersedia: mandiri, atasan, atau rekan'],['Peran dan identitas memenuhi aturan?','Ya','Tolak akses peran yang tidak diizinkan atau pengisian yang tidak sah.'],['Simpan respons dan skor per peserta serta peran'],['Pantau responden dan unduh hasil evaluasi']],
+    'Respons perilaku dan dampak dari peran penilai yang relevan.',
+    ['EvaluationLevel34Controller','PostEvalControlController'],['/evaluasi-dampak/gateway/{training_id}','/evaluasi-dampak/form/{training_id}/{role}','/trainings/{id}/evaluasi-l34/dashboard']],
+  ['08',1,'Olah hasil pasca dan wawancara',['evaluator','participant','admin'],
+    'Survei pasca tersedia, atau Superadmin menyiapkan impor hasil dan penugasan wawancara. Akses evaluator dibatasi pada tim atau pelatihan yang ditugaskan.',
+    [['Ambil hasil survei dari Integral atau pratinjau impor'],['Validasi pasangan peserta dan isi sebelum menyimpan impor'],['Bentuk tim, tetapkan evaluator, dan bagikan peserta wawancara'],['Wawancara tersedia?','Ya','Ringkasan tetap menggunakan hasil survei yang ada.'],['Simpan hasil wawancara dan bukti sesuai penugasan'],['Tinjau ringkasan tahunan atau ekspose, lalu publikasikan bila siap']],
+    'Ringkasan survei, hasil keberlanjutan wawancara, dan publikasi agregat jika diterbitkan.',
+    ['PostEvaluationController','PostEvaluationImportController'],['/hasil-evaluasi-pasca','/hasil-evaluasi-pasca/{training}','/isi-proper/{training}','/hasil-pasca/{token}']],
+  ['09',1,'Monitoring, tindak lanjut, dan mutu',['bidang','admin','quality'],
+    'Pelatihan dan indikator monitoring tersedia; dokumen mutu dihimpun sesuai persyaratan.',
+    [['Isi instrumen monitoring dan catatan penyelenggaraan'],['Rekap temuan dan susun tindak lanjut'],['Cek dokumen dan status persyaratan mutu'],['Ada temuan atau kelengkapan tertunda?','Lengkapi tindak lanjut','Jika lengkap, lanjutkan ke laporan.'],['Unduh laporan monitoring, ceklis, atau dokumen tindak lanjut']],
+    'Temuan, tindak lanjut, dan status kelengkapan dapat dipantau.',
+    ['MonitoringController','MonitoringIndicatorController','FollowUpController','QualityManagementController'],['/monitoring','/follow-up','/monitoring-indicators','/manajemen-mutu']],
+  ['10',2,'Tangani pengaduan dan bantuan login',['guest','participant','bidang','admin'],
+    'Pengguna mengirim pengaduan dari kanal publik atau akun.',
+    [['Isi laporan dan lampiran bila diperlukan'],['Sistem membuat tiket dan akses pelacakan'],['Petugas meninjau kategori dan isi tiket'],['Perlu informasi tambahan?','Minta atau beri balasan pada tiket','Jika cukup, petugas melanjutkan penyelesaian.'],['Pelapor melacak status dan balasan dengan akun atau akses tiket']],
+    'Riwayat komunikasi, status pengaduan, dan rekap petugas.',
+    ['ComplaintController','LoginHelpSettingController'],['/bantuan-pengaduan','/bantuan-pengaduan/lacak','/pengaduan','/pengaduan/masuk']],
+  ['11',2,'Kelola fasilitas, pinjaman, dan reservasi',['guest','asset','bidang','admin'],
+    'Pemohon membutuhkan aset atau fasilitas untuk tanggal dan waktu tertentu.',
+    [['Lihat agenda, katalog, atau aset yang tersedia'],['Kirim permohonan internal atau booking publik'],['Jadwal tersedia dan persyaratan sesuai?','Ya','Perbaiki permohonan atau pilih waktu lain.'],['Pengelola memeriksa permohonan atau bukti bayar sesuai jalur'],['Pemohon meninjau status dan dokumen transaksi yang tersedia']],
+    'Aset dan jadwal tercatat. Pinjaman mempunyai status persetujuan, sedangkan reservasi publik memiliki status booking dan pembayaran.',
+    ['AssetController','AssetLoanRequestController','AssetRentalController','AgendaController','PublicDailyScheduleController'],['/assets/kelola','/assets/persetujuan','/assets/reservasi','/reservasi-fasilitas','/agendas','/jadwalharian/{token?}']],
+  ['12',2,'Catat tamu dan presensi kegiatan',['guest','reception','bidang','admin'],
+    'Pengelola menyediakan buku tamu atau formulir presensi kegiatan publik.',
+    [['Konfigurasi lokasi buku tamu atau kegiatan dan pertanyaannya'],['Bagikan tautan atau QR sesuai layanan'],['Tamu atau peserta mengisi identitas dan respons'],['Data lengkap dan akses berlaku?','Ya','Form menampilkan validasi atau menolak tautan yang tidak berlaku.'],['Simpan respons dan buka rekap atau ekspor bagi pengelola']],
+    'Daftar kunjungan atau kehadiran kegiatan beserta respons yang dapat ditelusuri.',
+    ['GuestBookController','PublicGuestBookController','ActivityAttendanceController','PublicActivityAttendanceController'],['/buku-tamu','/buku-tamu/publik/{token}','/presensi-kegiatan','/presensi-kegiatan/publik/{token}']],
+  ['13',2,'Kelola program magang',['internship','intern','guest','admin'],
+    'Pengelola menyiapkan program magang dan akses pendaftaran.',
+    [['Buat program dan bagikan akses pendaftaran'],['Peserta mengisi data pendaftaran'],['Peserta terdaftar dan kegiatan berjalan?','Ya','Pengelola meninjau kepesertaan atau kelengkapan.'],['Catat presensi atau ketidakhadiran dan bukti'],['Rekap presensi dan siapkan sertifikat yang tersedia']],
+    'Daftar peserta, catatan presensi, rekap program, dan sertifikat magang.',
+    ['InternshipController','PublicInternshipController','InternshipDashboardController'],['/presensi-magang','/magang/daftar/{token}','/magang/dashboard','/magang/sertifikat']],
+  ['14',2,'Kelola kegiatan sertifikasi',['bidang','admin','guest'],
+    'Pengelola sertifikasi membuat kegiatan dan membuka pengumpulan data.',
+    [['Kelola kegiatan sertifikasi dan peserta'],['Bagikan akses biodata peserta atau narasumber yang sesuai'],['Validasi dan rekap isian melalui pengelola'],['Sertifikat tersedia untuk peserta terkait?','Ya','Peserta menunggu pengelola menyiapkan dokumen.'],['Peserta membuka tautan sertifikat dan mengakses dokumennya']],
+    'Data kegiatan sertifikasi, biodata, rekap, dan akses dokumen peserta.',
+    ['CertificationController','PublicCertificationBiodataController','PublicCertificationSpeakerController','PublicCertificationCertificateController'],['/certifications','/sertifikasi/biodata/{token}','/sertifikasi/narasumber/{token}','/sertifikasi/sertifikat/{token}']],
+  ['15',3,'Proses pengajuan mitra dan kerja sama',['partner','bidang','admin'],
+    'Mitra menyiapkan pengajuan pelatihan atau kerja sama, atau pengelola mencatat kerja sama yang dikelola.',
+    [['Mitra mengisi pengajuan dan mengunggah dokumen'],['Kirim ke bidang tujuan dan tinjau melalui kotak masuk pengelola'],['Pengajuan siap difinalkan?','Ya','Minta revisi, lanjutkan reviu, atau tolak sesuai hasil pemeriksaan.'],['Tetapkan dokumen final dan simpan ke Manajemen Dokumen'],['Kelola catatan kerja sama dan ekspor bila diperlukan']],
+    'Jejak reviu, dokumen versi final, dan rekap kerja sama pada modul yang relevan.',
+    ['PartnerSubmissionController','CooperationRecordController'],['/mitra','/pengajuan-mitra','/kerja-sama']],
+  ['16',3,'Kelola dokumen, arsip, dan berbagi',['bidang','admin','guest'],
+    'Unit perlu menyimpan, mengarsipkan, atau membagikan dokumen.',
+    [['Buat atau buka folder dan unggah dokumen'],['Perbarui berkas sebagai versi baru bila diperlukan'],['Bagikan kepada pengguna atau gunakan tautan berbagi yang diizinkan'],['Penerima memiliki akses?','Ya','Pratinjau dan unduhan ditolak bila akses tidak sesuai.'],['Kelola versi dan arsip terkait pelatihan']],
+    'Dokumen dan riwayat versi tersimpan serta bisa diakses sesuai pengaturan.',
+    ['DocumentController'],['/documents','/documents/archives','/trainings/{training}/documents','/share/folder/{token}']],
+  ['17',3,'Tanda tangani dan verifikasi dokumen',['signer','bidang','admin','guest'],
+    'Dokumen Integral, sertifikat JCT, atau dokumen lain siap diproses.',
+    [['Pilih kategori dan siapkan dokumen'],['Tentukan akses penandatangan dan jalankan proses TTE yang tersedia'],['Layanan tanda tangan berhasil?','Ya','Pengelola meninjau status atau kendala layanan.'],['Simpan dokumen hasil dan sediakan unduhan'],['Pihak berkepentingan memeriksa dokumen melalui verifikasi publik']],
+    'Dokumen bertanda tangan dan akses verifikasi yang sesuai.',
+    ['ElectronicSignatureController'],['/tanda-tangan-elektronik','/tanda-tangan-elektronik/integral','/tanda-tangan-elektronik/jct','/verifikasi-tte/{token}']],
+  ['18',3,'Catat keuangan dan bukti transaksi',['finance','admin'],
+    'Pengelola perlu mencatat transaksi dan bukti pendukung.',
+    [['Pilih bidang dan tahun, lalu siapkan subkegiatan serta kodering'],['Catat pengeluaran, honor pengajar, atau alokasi GU sesuai jalurnya'],['Kodering, sisa anggaran, dan kelengkapan sesuai?','Ya','Perbaiki rincian atau dokumen. Honor pengajar bergantung pada kelengkapan yang diperiksa.'],['Verifikasi transaksi dan catat realisasi atau bukti pembayaran sesuai proses'],['Tinjau prognosis, realisasi, dan ekspor']],
+    'Catatan anggaran, transaksi, bukti, dan rekap keuangan tersedia bagi peran terkait.',
+    ['FinanceController'],['/keuangan','/keuangan/export','/keuangan/transaksi/{transaction}/bukti']],
+  ['19',3,'Kelola laporan harian dan monitoring PPPK PW',['participant','daily','admin'],
+    'Pengguna memiliki penugasan laporan harian dan pengelola memantau kelengkapannya.',
+    [['Pengelola menyiapkan penugasan dan data anggota'],['Pengguna membuat atau menyunting laporan harian'],['Laporan tercatat untuk periode yang ditinjau?','Ya','Pengelola melihat ketidaklengkapan pada rekap monitoring.'],['Tinjau detail dan unduh PDF atau ZIP sesuai menu']],
+    'Catatan aktivitas harian, monitoring periode, dan dokumen rekap.',
+    ['DailyReportController','DailyReportManagementController'],['/laporan-harian','/monitoring-laporan-harian','/kelola-pppk-pw']],
+  ['20',3,'Kelola pengguna, master, dan bank instrumen',['admin','bidang'],
+    'Pengelola berwenang memperbarui data acuan atau penugasan akun.',
+    [['Superadmin mengelola pengguna, peran, persetujuan jenis akun, dan bidang'],['Superadmin mengelola master instansi, kabupaten/kota, dan status kepegawaian'],['Superadmin mengelola instrumen evaluasi dan indikator monitoring'],['Impor atau ekspor diperlukan?','Gunakan format yang sesuai','Kelola entri langsung melalui formulir yang tersedia.'],['Pengelola bidang menggunakan data acuan dalam pelatihan sesuai akses']],
+    'Akun, data master, dan instrumen tersedia untuk modul yang menggunakannya.',
+    ['UserController','UserRoleController','BidangSettingController','WorkforceMasterController','QuestionController','MonitoringIndicatorController'],['/users','/pengaturan/bidang','/pengaturan/master-kepegawaian','/questions','/monitoring-indicators']],
+  ['21',3,'Susun laporan, dashboard, dan rekap',['admin','bidang','teacher'],
+    'Data program, peserta, presensi, evaluasi, dan dokumen sudah terkumpul sesuai kebutuhan.',
+    [['Pilih cakupan laporan, pelatihan, tahun, atau bidang'],['Kumpulkan data dari sumber modul terkait'],['Ada data yang belum tersedia?','Gunakan data yang tersedia','Ringkasan dapat dilanjutkan dengan data yang lengkap.'],['Tinjau dashboard, laporan kegiatan, atau rekap peserta/alumni'],['Ekspor sesuai jenis dokumen dan peran']],
+    'Ringkasan dan dokumen yang dapat digunakan untuk pelaporan. Rekap peserta di Kelola User dibatasi bagi peran yang berwenang.',
+    ['DashboardController','TrainingActivityReportController','EvaluationLevel12ReportController','AlumniController','UserController'],['/dashboard','/trainings/export-summary','/trainings/{training}/activity-report','/alumni','/users?tab=rekap-peserta']],
+  ['22',3,'Gunakan notifikasi, forum, dan pencarian',['participant','teacher','bidang','asset','admin'],
+    'Pengguna membuka fitur komunikasi, meninjau informasi yang menunggu perhatian, atau mencari data.',
+    [['Buka notifikasi, pencarian, atau forum sesuai kebutuhan'],['Ada akses ke pelatihan atau data yang dipilih?','Ya','Sistem membatasi data atau tindakan sesuai cakupan akun.'],['Baca notifikasi atau kirim pesan di forum pelatihan'],['Jika peran diizinkan, buka Asisten AI untuk informasi yang tersedia']],
+    'Informasi operasional, komunikasi pelatihan, dan akses ke fitur pendukung sesuai peran.',
+    ['NotificationController','TrainingForumController','SearchController','InternalAiAssistantController'],['/notifications','/search','/trainings/{training}/forum','/asisten-ai']]
+];
+
+const byId = id => document.getElementById(id);
+const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, character => ({
+  '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'
+})[character]);
+const normalizeSearch = value => String(value).toLocaleLowerCase('id').trim();
+const actorNames = keys => keys.map(key => actors[key][0]).join(', ');
+
+function flowchart(steps, caption) {
+  const rows = steps.map(([label, primary, alternate], index) => {
+    const last = index === steps.length - 1;
+    return '<li class="flow-row'+(last ? ' flow-end' : '')+'"><div class="flow-node'+(alternate ? ' decision' : '')+'">'
+      +escapeHtml(label)+(alternate ? '<br><small>↓ '+escapeHtml(primary)+'</small>' : '')+'</div>'
+      +(alternate ? '<span class="branch"><strong>↪ Jalur lain.</strong> '+escapeHtml(alternate)+'</span>' : '')+'</li>';
+  }).join('');
+  return '<figure><ol class="flow" style="list-style:none;padding:0">'+rows+'</ol><figcaption>'+escapeHtml(caption)+'</figcaption></figure>';
+}
+
+byId('overviewFlow').innerHTML = flowchart([
+  ['Rencanakan program dan siapkan data pelatihan'],
+  ['Terima peserta dan lengkapi roster'],
+  ['Jika diaktifkan, jalankan Pretest Level 2'],
+  ['Laksanakan jadwal, pembelajaran, dan presensi'],
+  ['Apa yang tersedia pada pelatihan ini?', 'Evaluasi dan rekap', 'Kelengkapan administrasi, monitoring, sertifikat, dan arsip dapat berjalan sesuai kewenangan.'],
+  ['Kumpulkan Level 1 dan Posttest Level 2 sesuai jadwal'],
+  ['Buka Level 3/4 dan olah survei atau wawancara pasca bila digunakan'],
+  ['Tinjau hasil dan terbitkan laporan atau ringkasan yang telah disiapkan']
+], 'Peta umum. Setiap modul dapat memiliki waktu dan jalur akses sendiri.');
+
+byId('actorRows').innerHTML = Object.values(actors).map(([name, role, duty]) =>
+  '<tr><th scope="row">'+escapeHtml(name)+'</th><td><code>'+escapeHtml(role)+'</code></td><td>'+escapeHtml(duty)+'</td></tr>'
+).join('');
+
+byId('usecaseRows').innerHTML = processes.map(([id, , title, keys, , , output]) =>
+  '<tr><th scope="row"><a href="#pb-'+id+'">UC-'+id+'</a></th><td>'+escapeHtml(title)+'</td><td>'
+  +escapeHtml(actorNames(keys))+'</td><td>'+escapeHtml(output)+'</td></tr>'
+).join('');
+
+function linesOf(text, maxLength) {
+  const lines = [''];
+  for (const word of text.split(' ')) {
+    const index = lines.length - 1;
+    const next = (lines[index]+' '+word).trim();
+    if (lines[index] && next.length > maxLength) lines.push(word);
+    else lines[index] = next;
+  }
+  return lines;
+}
+
+function svgLabel(text, x, y, maxLength) {
+  const lines = linesOf(text, maxLength);
+  return '<text x="'+x+'" y="'+(y - (lines.length - 1) * 8)+'" text-anchor="middle" dominant-baseline="middle">'
+    +lines.map((line,index) => '<tspan x="'+x+'" dy="'+(index ? 16 : 0)+'">'+escapeHtml(line)+'</tspan>').join('')+'</text>';
+}
+
+const diagramSelect = byId('usecaseGroup');
+diagramSelect.innerHTML = groups.map((label,index) => '<option value="'+index+'">'+escapeHtml(label)+'</option>').join('');
+function renderUsecases() {
+  const groupIndex = Number(diagramSelect.value);
+  const entries = processes.filter(entry => entry[1] === groupIndex);
+  const diagramActors = [...new Set(entries.flatMap(entry => entry[3]))];
+  const height = Math.max(entries.length, diagramActors.length) * 72 + 92;
+  const position = (index, total) => 65 + (height - 120) * index / Math.max(1, total - 1);
+  const links = entries.flatMap((entry, index) => entry[3].map(key => {
+    const from = position(diagramActors.indexOf(key), diagramActors.length);
+    const to = position(index, entries.length);
+    return '<path d="M 272 '+from+' C 340 '+from+', 355 '+to+', 430 '+to+'" fill="none" stroke="#9bb5a8" stroke-width="1.35"/>';
+  })).join('');
+  const actorNodes = diagramActors.map((key,index) => {
+    const y = position(index, diagramActors.length);
+    return '<g><path d="M35 '+(y+2)+'h28 m-14 0v13 m0 0-9 11 m9-11 9 11" fill="none" stroke="#076741" stroke-width="2"/>'
+      +'<circle cx="49" cy="'+(y-8)+'" r="7" fill="#e9f6ed" stroke="#076741" stroke-width="2"/>'
+      +'<rect x="77" y="'+(y-22)+'" width="195" height="44" rx="10" fill="#fff" stroke="#98b8a7"/>'
+      +svgLabel(actors[key][0], 174, y, 23)+'</g>';
+  }).join('');
+  const cases = entries.map((entry,index) => {
+    const y = position(index, entries.length);
+    return '<a href="#pb-'+entry[0]+'" aria-label="'+escapeHtml('UC-'+entry[0]+' '+entry[2])+'"><ellipse cx="568" cy="'+y
+      +'" rx="138" ry="31" fill="#e9f6ed" stroke="#488369" stroke-width="1.5"/>'
+      +svgLabel('UC-'+entry[0]+' '+entry[2], 568, y, 30)+'</a>';
+  }).join('');
+  byId('usecaseDiagram').innerHTML = '<figure class="usecase-figure"><div class="diagram-scroll" tabindex="0" role="region" aria-label="Diagram interaksi">'
+    +'<svg viewBox="0 0 740 '+height+'" role="group" aria-label="'+escapeHtml(groups[groupIndex])
+    +'" font-family="system-ui,sans-serif" font-size="13" font-weight="600" fill="#182a24"><rect x="400" y="8" width="334" height="'+(height-16)
+    +'" rx="16" fill="#f8fbf8" stroke="#89aa99"/><text x="568" y="29" text-anchor="middle" fill="#076741">Batas sistem Integral</text>'
+    +links+actorNodes+cases+'</svg></div><figcaption>Pilih oval untuk membuka skenario. '
+    +escapeHtml(groups[groupIndex])+' mencakup '+entries.length+' use case.</figcaption></figure>';
+}
+diagramSelect.addEventListener('change', renderUsecases);
+renderUsecases();
+
+const processList = byId('processList');
+processList.innerHTML = processes.map(([id, group, title, keys, trigger, steps, output, controllers, routes],index) => {
+  const sources = controllers.map(controller => '<a href="../app/Http/Controllers/'+controller+'.php">'+escapeHtml(controller.split('/').at(-1))+'.php</a>').join(' · ');
+  return '<article class="process" id="pb-'+id+'"><span class="label">PB-'+id+' · '+escapeHtml(groups[group])+'</span>'
+    +'<h3 style="margin-top:.6rem">'+escapeHtml(title)+'</h3>'
+    +'<dl class="data-list"><dt>Aktor</dt><dd>'+escapeHtml(actorNames(keys))+'</dd><dt>Pemicu</dt><dd>'+escapeHtml(trigger)+'</dd>'
+    +'<dt>Keluaran</dt><dd>'+escapeHtml(output)+'</dd></dl>'
+    +'<details class="diagram"'+(index < 2 ? ' open' : '')+'><summary>Lihat langkah dan jalur keputusan</summary>'
+    +flowchart(steps, 'Flowchart PB-'+id+' · '+title)+'</details>'
+    +'<p class="sources"><strong>Rute utama</strong> '+routes.map(route => '<code>'+escapeHtml(route)+'</code>').join(' · ')+'</p>'
+    +'<p class="sources"><strong>Rujukan kode</strong> '+sources+'</p></article>';
+}).join('');
+
+const processCards = [...processList.querySelectorAll('.process')];
+const processSearch = byId('processSearch');
+const expandFlows = byId('expandFlows');
+function filterProcesses() {
+  const search = normalizeSearch(processSearch.value);
+  let visible = 0;
+  for (const card of processCards) {
+    card.hidden = !normalizeSearch(card.textContent).includes(search);
+    if (!card.hidden) visible++;
+  }
+  byId('processCount').textContent = visible ? visible+' dari '+processCards.length+' proses' : 'Proses tidak ditemukan.';
+}
+processSearch.addEventListener('input', filterProcesses);
+filterProcesses();
+expandFlows.addEventListener('click', () => {
+  const diagrams = [...processList.querySelectorAll('.process:not([hidden]) details')];
+  const open = diagrams.some(diagram => !diagram.open);
+  diagrams.forEach(diagram => { diagram.open = open; });
+  expandFlows.textContent = open ? 'Tutup diagram' : 'Buka semua diagram';
+});
+
+function revealTarget() {
+  if (!/^#pb-\d+$/.test(location.hash)) return;
+  const target = byId(location.hash.slice(1));
+  if (!target) return;
+  if (target.hidden) {
+    processSearch.value = '';
+    filterProcesses();
+  }
+  target.querySelector('details').open = true;
+  target.scrollIntoView();
+}
+window.addEventListener('hashchange', revealTarget);
+revealTarget();
+
+let printState = [];
+window.addEventListener('beforeprint', () => {
+  printState = processCards.map(card => [card.hidden, card.querySelector('details').open]);
+  processCards.forEach(card => { card.hidden = false; card.querySelector('details').open = true; });
+});
+window.addEventListener('afterprint', () => {
+  processCards.forEach((card,index) => {
+    if (!printState[index]) return;
+    [card.hidden, card.querySelector('details').open] = printState[index];
+  });
+});
+byId('printDoc').addEventListener('click', () => window.print());
+
+const routes = JSON.parse(byId('route-data').textContent);
+const routeMethod = byId('routeMethod');
+const routeSearch = byId('routeSearch');
+const moreRoutes = byId('moreRoutes');
+const pageSize = 45;
+let routeLimit = pageSize;
+const methods = [...new Set(routes.flatMap(route => route[0].split('|')))].sort();
+routeMethod.insertAdjacentHTML('beforeend', methods.map(method => '<option>'+escapeHtml(method)+'</option>').join(''));
+function renderRoutes() {
+  const search = normalizeSearch(routeSearch.value);
+  const method = routeMethod.value;
+  const filtered = routes.filter(route => (!method || route[0].split('|').includes(method)) && normalizeSearch(route.join(' ')).includes(search));
+  const shown = filtered.slice(0, routeLimit);
+  byId('routeCount').textContent = filtered.length ? shown.length+' dari '+filtered.length+' rute yang cocok · '+routes.length+' total' : 'Rute tidak ditemukan.';
+  byId('routeRows').innerHTML = shown.map(route => '<tr>'+route.map(value => '<td><code>'+escapeHtml(value || '—')+'</code></td>').join('')+'</tr>').join('');
+  moreRoutes.hidden = shown.length >= filtered.length;
+}
+function resetRoutes() { routeLimit = pageSize; renderRoutes(); }
+routeSearch.addEventListener('input', resetRoutes);
+routeMethod.addEventListener('change', resetRoutes);
+moreRoutes.addEventListener('click', () => { routeLimit += pageSize; renderRoutes(); });
+renderRoutes();
+</script>
+</body>
+</html>

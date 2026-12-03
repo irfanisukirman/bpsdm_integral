@@ -43,3 +43,26 @@ Artisan::command('internships:purge-photos', function () {
     ->dailyAt('01:15')
     ->timezone('Asia/Jakarta')
     ->withoutOverlapping();
+
+
+Artisan::command('questions:sync-managerial-excel {--apply : Terapkan perubahan setelah memeriksa pratinjau}', function () {
+    $result=app(\App\Services\ManagerialQuestionBankSyncService::class)->sync((bool)$this->option('apply'));
+    $this->table(['Program','Soal aktif','Baru','Diperbarui','Tetap','Diarsipkan','Arsip berjawaban'],collect($result['stats'])->map(fn($row,$program)=>array_merge([$program],array_values($row)))->values()->all());
+    if($result['backup'])$this->info('Cadangan privat: '.$result['backup']);
+    $this->info($result['applied']?'Bank soal aktif diperbarui. Seluruh jawaban lama tetap tersimpan.':'Pratinjau saja. Gunakan --apply untuk menerapkan katalog soal Excel.');
+});
+
+Artisan::command('questions:sync-technical-excel {--apply : Terapkan katalog Teknis}', function () {
+    $result = app(\App\Services\TechnicalQuestionBankSyncService::class)->sync((bool) $this->option('apply'));
+    $this->table(['Program', 'Aktif', 'Baru', 'Diperbarui', 'Tetap', 'Diarsipkan', 'Arsip berjawaban'], collect($result['stats'])->map(fn ($row, $program) => array_merge([$program], array_values($row)))->values()->all());
+    if ($result['backup']) $this->info('Cadangan privat: '.$result['backup']);
+    $this->info($result['applied'] ? 'Bank soal Teknis diperbarui; jawaban lama tetap tersimpan.' : 'Pratinjau saja; gunakan --apply untuk menerapkan.');
+});
+
+Artisan::command('documents:repair-training-folders {training} {--apply}', function () {
+    $training=\App\Models\Training::findOrFail($this->argument('training'));
+    $result=app(\App\Services\TrainingFolderRepairService::class)->repair($training,(bool)$this->option('apply'));
+    $this->table(['ID','Nama lama','Nama baru','Folder induk'],array_map(fn($row)=>[$row['id'],$row['old_name'],$row['name'],$row['parent_id']],$result['changes']));
+    if($result['backup'])$this->info('Cadangan privat: '.$result['backup']);
+    $this->info($result['apply']?'Struktur folder diperbaiki. Tidak ada berkas dihapus.':'Pratinjau; tambahkan --apply untuk menerapkan.');
+});

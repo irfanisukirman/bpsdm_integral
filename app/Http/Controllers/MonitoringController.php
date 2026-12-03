@@ -7,6 +7,7 @@ use App\Models\Question;
 use App\Models\MonitoringResult;
 use App\Models\MonitoringSummary;
 use App\Models\User; 
+use App\Support\UserRoles;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use PhpOffice\PhpWord\TemplateProcessor;
@@ -18,21 +19,65 @@ use Illuminate\Validation\ValidationException;
 
 class MonitoringController extends Controller
 {
+    public function dashboard(Request $request)
+    {
+        $user = $request->user();
+        abort_unless(in_array($user->role, UserRoles::MONITORING, true), 403);
+
+        $trainings = Training::query()
+            ->when($user->role === 'admin_bidang', fn ($query) => $query->where('bidang', $user->bidang));
+        $totalTrainings = $trainings->count();
+        $monitoredTrainings = $trainings->whereHas('monitoringResults')->count();
+
+        $findings = MonitoringResult::followUpsVisibleTo($user);
+        $statusCounts = (clone $findings)->selectRaw('workflow_status, count(*) as total')
+            ->groupBy('workflow_status')->pluck('total', 'workflow_status');
+        $totalFollowUps = $statusCounts->sum();
+        $verifiedFollowUps = $statusCounts->get('verified', 0);
+        $overdueFollowUps = $findings->where('workflow_status', '!=', 'verified')
+            ->where('due_date', '<', now())->count();
+
+        return view('monitoring.dashboard', compact(
+            'totalTrainings', 'monitoredTrainings', 'statusCounts',
+            'totalFollowUps', 'verifiedFollowUps', 'overdueFollowUps'
+        ));
+    }
+
     /**
      * Menampilkan daftar pelatihan untuk monitoring
      */
-    public function index()
+    public function index(Request $request)
     {
+        $user = $request->user();
+        abort_unless(in_array($user->role, UserRoles::MONITORING, true), 403);
         $query = Training::query();
+        $downloadsOnly = $request->routeIs('monitoring.downloads');
+        $search = trim((string) $request->string('q'));
+        $status = $request->query('status');
 
         // Probis: Admin Bidang hanya melihat pelatihan bidangnya sendiri
-        if (Auth::user()->role !== 'superadmin') {
-            $query->where('bidang', Auth::user()->bidang);
+        if ($user->role === 'admin_bidang') {
+            $query->where('bidang', $user->bidang);
         }
 
-        $trainings = $query->latest()->get();
+        if ($search !== '') {
+            $query->where(function ($query) use ($search) {
+                $query->whereLike('nama_pelatihan', "%{$search}%")
+                    ->orWhereLike('bidang', "%{$search}%")
+                    ->orWhereLike('angkatan', "%{$search}%");
+            });
+        }
 
-        return view('monitoring.index', compact('trainings'));
+        match ($status) {
+            'filled' => $query->whereHas('monitoringResults'),
+            'unfilled' => $query->whereDoesntHave('monitoringResults'),
+            default => null,
+        };
+
+        $trainings = $query->withExists('monitoringResults')
+            ->latest()->orderByDesc('id')->paginate(12)->withQueryString();
+
+        return view('monitoring.index', compact('trainings', 'downloadsOnly', 'search', 'status'));
     }
 
     /**
@@ -43,10 +88,9 @@ class MonitoringController extends Controller
         // Eager Load relasi agar data jawaban dan kesimpulan terbawa
         $training = Training::with(['stages', 'monitoringResults'])->findOrFail($id);
         $this->authorizeTraining($training);
-        $organizers = \App\Models\User::where('role', 'admin_bidang')
-            ->whereNotNull('bidang')
+        $organizers = \App\Models\User::withRoles(['admin_bidang'])->with('roleAssignments')
             ->orderBy('bidang')
-            ->get()
+            ->get()->each(fn ($organizer) => $organizer->useRoleContext('admin_bidang'))->filter(fn ($organizer) => filled($organizer->bidang))
             ->unique('bidang')
             ->values();
         $monitoringDate = null;
@@ -125,7 +169,7 @@ class MonitoringController extends Controller
                 if (!in_array($request->input("priority.$qId"), ['rendah', 'sedang', 'tinggi', 'kritis'], true)) {
                     throw ValidationException::withMessages(["priority.$qId" => 'Prioritas tindak lanjut tidak valid.']);
                 }
-                if (!User::where('role', 'admin_bidang')->where('bidang', $request->input("target.$qId"))->exists()) {
+                if (!User::withRoleInBidang('admin_bidang', $request->input("target.$qId"))->exists()) {
                     throw ValidationException::withMessages(["target.$qId" => 'Bidang tujuan tidak memiliki akun admin bidang yang valid.']);
                 }
             }
@@ -209,9 +253,55 @@ class MonitoringController extends Controller
         return redirect()->back()->with('success', 'Kesimpulan akhir berhasil disimpan.');
     }
 
-    /**
-     * Placeholder untuk fungsi Export (Sempurnakan sesuai kebutuhan template)
-     */
+    public function downloadOptions($id)
+    {
+        $training = Training::findOrFail($id);
+        $this->authorizeTraining($training);
+
+        return view('monitoring.download-options', compact('training'));
+    }
+
+    public function reportSettings(Request $request, $id)
+    {
+        $training = Training::findOrFail($id);
+        $this->authorizeTraining($training);
+        $stageId = $request->query('stage_id');
+        $document = $request->query('document', 'monitoring');
+        abort_unless(in_array($document, ['monitoring', 'tindaklanjut', 'ceklis'], true), 404);
+        abort_if($stageId && ! $training->stages()->whereKey($stageId)->exists(), 404);
+        return response()->view('monitoring.report-settings', compact('training', 'stageId', 'document'))->header('Cache-Control', 'private, no-store');
+    }
+
+    public function saveReportSettings(Request $request, $id)
+    {
+        $training = Training::findOrFail($id);
+        $this->authorizeTraining($training);
+        $data = $request->validate([
+            'head_title' => 'required|string|max:250', 'head_name' => 'required|string|max:200',
+            'head_nip' => ['required', 'regex:/^[0-9]{18}$/'],
+            'monitor_title' => 'required|string|max:250', 'monitor_name' => 'required|string|max:200',
+            'monitor_nip' => ['required', 'regex:/^[0-9]{18}$/'],
+            'stage_id' => 'nullable|integer',
+            'document' => 'nullable|in:monitoring,tindaklanjut,ceklis',
+        ], ['head_nip.regex' => 'NIP Kepala Bidang harus 18 angka.', 'monitor_nip.regex' => 'NIP Tim Monitoring harus 18 angka.']);
+        $stageId = $data['stage_id'] ?? null;
+        abort_if($stageId && ! $training->stages()->whereKey($stageId)->exists(), 404);
+        $document = $data['document'] ?? 'monitoring';
+        unset($data['stage_id'], $data['document']);
+        $training->monitoring_report_signatories = $data;
+        $training->save();
+        return $request->boolean('download')
+            ? redirect()->route(['monitoring' => 'monitoring.export.laporan', 'tindaklanjut' => 'monitoring.export.tindaklanjut', 'ceklis' => 'monitoring.export.rekap'][$document], ['id' => $training->id, 'stage_id' => $stageId])
+            : redirect()->route('monitoring.report-settings', ['id' => $training->id, 'stage_id' => $stageId, 'document' => $document === 'monitoring' ? null : $document])->with('success', 'Penandatangan laporan monitoring tersimpan.');
+    }
+
+    private function fillReportSignatories(TemplateProcessor $template, Training $training): void
+    {
+        foreach ($training->monitoringReportSignatories() as $field => $value) {
+            $template->setValue('monitor_sign_'.$field, htmlspecialchars($value, ENT_QUOTES | ENT_XML1, 'UTF-8'));
+        }
+    }
+
     public function exportLaporan($id, Request $request)
     {
         $training = Training::with(['stages', 'summaries', 'monitoringResults.question', 'monitoringResults.stage'])->findOrFail($id);
@@ -226,6 +316,7 @@ class MonitoringController extends Controller
             : $training->monitoringResults;
 
         $templateProcessor = new TemplateProcessor(public_path('templates/laporan_monitoring.docx'));
+        $this->fillReportSignatories($templateProcessor, $training);
 
         // 1. Data Global
         $templateProcessor->setValue('nama_pelatihan', $training->nama_pelatihan);
@@ -318,6 +409,7 @@ class MonitoringController extends Controller
         
         // Load Template
         $templateProcessor = new TemplateProcessor(public_path('templates/laporan_tindak_lanjut.docx'));
+        $this->fillReportSignatories($templateProcessor, $training);
 
         // Header Dokumen
         $templateProcessor->setValue('nama_pelatihan', $training->nama_pelatihan);
@@ -472,6 +564,7 @@ class MonitoringController extends Controller
         ];
 
         $template = new TemplateProcessor(public_path('templates/laporan_monitoring.docx'));
+        $this->fillReportSignatories($template, $training);
         $values = [
             'nama_pelatihan' => strtoupper($training->nama_pelatihan),
             'bidang' => $training->bidang ?: '-',
@@ -534,6 +627,7 @@ class MonitoringController extends Controller
         )->count();
 
         $template = new TemplateProcessor(public_path('templates/laporan_tindak_lanjut.docx'));
+        $this->fillReportSignatories($template, $training);
         $values = [
             'nama_pelatihan' => strtoupper($training->nama_pelatihan),
             'bidang' => $training->bidang ?: '-',
@@ -652,7 +746,8 @@ class MonitoringController extends Controller
     {
         $user = Auth::user();
         abort_unless(
-            $user && ($user->role === 'superadmin' || ($user->role === 'admin_bidang' && $user->bidang === $training->bidang)),
+            $user && (in_array($user->role, UserRoles::GLOBAL_MONITORING, true)
+                || ($user->role === 'admin_bidang' && $user->bidang === $training->bidang)),
             403
         );
     }
