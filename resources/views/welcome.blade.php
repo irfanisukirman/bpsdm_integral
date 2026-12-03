@@ -1,4 +1,7 @@
 <!DOCTYPE html>
+@php
+    $showComplaintWidget = auth()->guest() || !in_array(auth()->user()->role, ['superadmin', 'admin_bidang'], true);
+@endphp
 <html lang="id" class="light-style">
 <head>
     <meta charset="utf-8" />
@@ -481,14 +484,14 @@
     <link rel="stylesheet" href="{{ asset('assets/css/integral-welcome.css') }}?v=20261118-green-actions">
     <link rel="stylesheet" href="{{ asset('assets/css/integral-public-motion.css') }}?v=20261118-page-logo">
     <link rel="stylesheet" href="{{ asset('assets/css/integral-page-loader.css') }}?v=20261118-logo-spin-large">
-    @guest
+    @if($showComplaintWidget)
         @include('complaints.widget-assets')
-    @endguest
+    @endif
 </head>
 <body>
-    @guest
+    @if($showComplaintWidget)
         @include('complaints.widget')
-    @endguest
+    @endif
     @include('layouts.partials.page-loader')
 
     <!-- NAVBAR -->
@@ -520,8 +523,8 @@
                     <li class="nav-item"><a class="nav-link fw-semibold px-3" href="#kalender-kegiatan">Kalender</a></li>
                     <li class="nav-item"><a class="nav-link fw-semibold px-3" href="#aset-publik">Aset</a></li>
                     <li class="nav-item"><a class="nav-link fw-semibold px-3" href="{{ route('public.asset-rentals.index') }}">Reservasi Fasilitas</a></li>
-                    @if(!auth()->check() || !in_array(auth()->user()->role, ['superadmin', 'admin_bidang'], true))
-                        <li class="nav-item"><a class="nav-link fw-semibold px-3" href="javascript:void(0)" onclick="if(window.HotlineWidget)window.HotlineWidget.open()" title="Layanan Hotline"><i class="bx bx-support me-1"></i>Buat Aduan</a></li>
+                    @if($showComplaintWidget)
+                        <li class="nav-item"><a class="nav-link fw-semibold px-3" href="{{ route(auth()->guest() ? 'complaints.guest.create' : 'complaints.create') }}" title="Bantuan Integral"><i class="bx bx-support me-1"></i>Buat Aduan</a></li>
                     @endif
                 </ul>
                 
@@ -848,10 +851,6 @@
     <!-- Core JS -->
     <script src="{{ asset('assets/vendor/libs/jquery/jquery.js') }}"></script>
     <script src="{{ asset('assets/vendor/js/bootstrap.js') }}"></script>
-
-    @if(!auth()->check() || !in_array(auth()->user()->role, ['superadmin', 'admin_bidang'], true))
-        @include('hotline.widget')
-    @endif
 
     <script>
         // Navbar Scroll Effect
