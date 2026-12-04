@@ -4,16 +4,13 @@
 
 @section('content')
     <div class="container-xxl flex-grow-1 container-p-y">
-        <!-- Header dengan Tombol Aksi Terkelompok -->
-        <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center mb-4 gap-3">
-            <div>
-                <h4 class="fw-bold py-3 mb-0">
-                    <span class="text-muted fw-light">Pelatihan /</span> Peserta: {{ $training->nama_pelatihan }}
-                </h4>
-            </div>
-            <div class="d-flex flex-wrap gap-2">
+        <div class="d-flex flex-column flex-xl-row justify-content-between align-items-xl-center mb-4 gap-3">
+            <h4 class="fw-bold py-2 mb-0 text-break" style="min-width: 0;">
+                <span class="text-muted fw-light">Pelatihan /</span> Peserta: {{ $training->nama_pelatihan }}
+            </h4>
+            <div class="d-flex flex-wrap flex-xl-nowrap flex-xl-shrink-0 align-items-center justify-content-end gap-2">
                 <!-- FORM PENCARIAN PESERTA -->
-                <form action="{{ route('trainings.participants', $training->id) }}" method="GET" style="min-width: 250px;">
+                <form class="flex-shrink-0" action="{{ route('trainings.participants', $training->id) }}" method="GET" style="width: clamp(9rem, 12vw, 14rem);">
                     <div class="input-group input-group-merge shadow-sm">
                         <span class="input-group-text" id="basic-addon-search31"><i class="bx bx-search"></i></span>
                         <input type="text" name="search" class="form-control" placeholder="Cari Nama / NIP..."
@@ -26,16 +23,16 @@
                         @endif
                     </div>
                 </form>
-                <a href="{{ route('trainings.manage', $training->id) }}" class="btn btn-outline-secondary">
+                <a href="{{ route('trainings.manage', $training->id) }}" class="btn btn-outline-secondary text-nowrap">
                     <i class="bx bx-arrow-back me-1"></i> Kembali
                 </a>
-                <a href="{{ route('participants.export_data', $training->id) }}" class="btn btn-outline-success">
+                <a href="{{ route('participants.export_data', $training->id) }}" class="btn btn-outline-success text-nowrap">
                     <i class="bx bx-download me-1"></i> Data Peserta (Excel)
                 </a>
-                <button class="btn btn-success" data-bs-toggle="modal" data-bs-target="#modalImportParticipants">
+                <button type="button" class="btn btn-success text-nowrap" data-bs-toggle="modal" data-bs-target="#modalImportParticipants">
                     <i class="bx bx-spreadsheet me-1"></i> Import Peserta
                 </button>
-                <button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#modalAdd">
+                <button type="button" class="btn btn-primary text-nowrap" data-bs-toggle="modal" data-bs-target="#modalAdd">
                     <i class="bx bx-plus me-1"></i> Tambah
                 </button>
             </div>
