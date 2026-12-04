@@ -87,6 +87,7 @@
             .alumni-page .alumni-panel{border:1px solid #e8edf4;border-radius:14px;box-shadow:0 3px 12px rgba(35,55,82,.025);overflow:hidden}.alumni-page .alumni-panel .card-header{padding:24px;border:0;background:#fff}.alumni-page .alumni-panel h5{color:#233752;font-size:1rem}.alumni-page .alumni-panel-header{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:16px}.alumni-page .alumni-section-kicker{font-size:.66rem;font-weight:700;letter-spacing:.1em;color:#8190a7}.alumni-page .alumni-soft-badge{display:inline-flex;align-items:center;white-space:nowrap;padding:7px 11px;border-radius:8px;background:#f0f1ff;color:#6267c4;font-size:.75rem}.alumni-page .alumni-map-filters{background:#f8fafe;border:1px solid #eaf0f6;border-radius:10px;padding:18px}.alumni-page .alumni-map-filters .form-select{background-color:#fff;font-size:.8rem;min-height:42px}.alumni-page .alumni-map-frame{border-radius:12px;overflow:hidden;border:1px solid #e7ecf4}.alumni-page #mapAlumni{width:100%;height:440px;z-index:0;background:#edf2f8}.alumni-page .alumni-map-caption{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-top:16px;font-size:.73rem;color:#73829a}.alumni-page .alumni-map-caption .form-check-label{font-size:.75rem}.alumni-page .alumni-legend-dot{display:inline-block;flex-shrink:0;width:8px;height:8px;border-radius:50%;margin-right:7px;vertical-align:middle}.alumni-page .alumni-legend-dot.is-indigo{background:#6366f1}.alumni-page .alumni-legend-dot.is-teal{background:#14b8a6}.alumni-page .alumni-legend-dot.is-amber{background:#f4b740}.alumni-page .alumni-legend-dot.is-rose{background:#ff3e1d}
             .alumni-page .alumni-search{position:relative;width:280px;max-width:100%}.alumni-page .alumni-search>.bx{position:absolute;top:12px;left:12px;color:#8190a7}.alumni-page .alumni-search .form-control{padding-left:36px;font-size:.8rem;min-height:40px}.alumni-page .alumni-region-table{min-width:900px;font-size:.8rem}.alumni-page .alumni-region-table th{background:#f7f9fc!important;font-size:.67rem;letter-spacing:.035em;white-space:nowrap;color:#75839a}.alumni-page .alumni-region-table td,.alumni-page .alumni-region-table th{padding:14px 18px;vertical-align:middle}.alumni-page .alumni-region-table td{white-space:normal;overflow-wrap:anywhere;max-width:220px}.alumni-page .alumni-region-table .badge{white-space:normal;line-height:1.45}.alumni-page .alumni-table-footer{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;padding:16px 24px;border-top:1px solid #edf0f5}.alumni-page .alumni-table-footer .btn{min-height:36px}.alumni-page .alumni-section-line{height:1px;background:#e0e7f0;flex:1}
             .alumni-page .alumni-donut-layout{display:flex;align-items:center;justify-content:center;gap:28px;min-height:220px;flex-wrap:wrap}.alumni-page .alumni-donut{position:relative;width:190px;height:190px;flex-shrink:0}.alumni-page .alumni-donut-center{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;pointer-events:none}.alumni-page .alumni-donut-center strong{font-size:1.6rem;letter-spacing:-.04em;color:#233752}.alumni-page .alumni-donut-center small{font-size:.7rem;color:#8290a4}.alumni-page .alumni-chart-legend{flex:1;min-width:150px}.alumni-page .alumni-chart-legend>div{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:12px 0;border-bottom:1px solid #edf1f6;font-size:.8rem}.alumni-page .alumni-chart-legend strong{color:#233752}.alumni-page .alumni-chart-details summary{cursor:pointer;padding:8px 0}.alumni-page .alumni-chart-details .alumni-chart-legend>div{padding:8px 0}.alumni-page .alumni-bar-chart{position:relative;height:270px;width:100%}
+            .alumni-page #mapAlumni .alumni-dark-tiles{filter:invert(1) hue-rotate(180deg) brightness(.86) saturate(.7)}
             @media(max-width:767px){.alumni-page .alumni-hero{padding:24px;align-items:flex-start;flex-direction:column;gap:18px}.alumni-page .alumni-export{width:100%;justify-content:center}.alumni-page .alumni-stat{padding:14px}.alumni-page .alumni-stat>strong{font-size:1.7rem}.alumni-page .alumni-stat-icon{width:30px;height:30px;font-size:1.1rem}.alumni-page .alumni-stat small{font-size:.72rem}.alumni-page .alumni-panel .card-header{padding:18px}.alumni-page .alumni-panel .card-body{padding:18px}.alumni-page .alumni-map-filters{padding:14px}.alumni-page #mapAlumni{height:340px}.alumni-page .alumni-search{width:100%}.alumni-page .alumni-table-footer{padding:14px 18px}.alumni-page .alumni-donut-layout{gap:16px}.alumni-page .alumni-tabs .nav-link{padding:10px 12px;font-size:.78rem}}
 
             /* Label jumlah alumni di tengah zona */
@@ -164,10 +165,11 @@
             const map = L.map('mapAlumni').setView([-2.5, 118.0], 5);
             const detailMarkerLayer = L.layerGroup().addTo(map);
 
-            // Tema dasar: gelap
-            L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+            const baseTiles = map.getPane('tilePane');
+            baseTiles.classList.add('alumni-dark-tiles');
+            L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
                 maxZoom: 19,
-                attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>'
+                attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
             }).addTo(map);
 
             // Data koordinat provinsi (dari config)
@@ -283,6 +285,104 @@
                 });
             }
 
+            const selectedAreaLayer = L.layerGroup().addTo(map);
+            const mapStatus = document.getElementById('alumniMapStatus');
+            let areaRequest;
+            let areaTimer;
+            const normalizeArea = value => String(value ?? '').trim().toLocaleLowerCase('id-ID')
+                .replace(/^(provinsi|kabupaten|kota|kecamatan|kelurahan|desa)\s+/, '')
+                .replace(/\s+/g, ' ');
+            const knownArea = value => value && normalizeArea(value) !== 'belum diisi';
+
+            async function lookupArea(parts, signal) {
+                const url = new URL({{ Illuminate\Support\Js::from(route('profile.address-search')) }}, window.location.href);
+                url.searchParams.set('q', [...parts, 'Indonesia'].join(', '));
+                const response = await fetch(url, { signal, headers: { Accept: 'application/json' } });
+                if (!response.ok) throw new Error('Pencarian wilayah gagal');
+                const { data } = await response.json();
+                const names = parts.map(normalizeArea);
+                return data.find(result => {
+                    const path = result.display_name.split(',').map(normalizeArea);
+                    return [normalizeArea(result.name), path[0]].includes(names[0])
+                        && names.slice(1).every(name => path.includes(name));
+                });
+            }
+
+            function markArea(name, point, zoom, bbox = null) {
+                const position = [Number(point[0]), Number(point[1])];
+                const bounds = Array.isArray(bbox) && bbox.length === 4 && bbox.every(value => Number.isFinite(Number(value)))
+                    ? [[Number(bbox[0]), Number(bbox[2])], [Number(bbox[1]), Number(bbox[3])]] : null;
+                if (bounds) map.fitBounds(bounds, { maxZoom: zoom, padding: [24, 24] });
+                else map.setView(position, zoom);
+                L.circleMarker(position, { radius: 9, color: '#fff', weight: 2, fillColor: '#ff8a26', fillOpacity: 1 })
+                    .bindPopup(escapeHtml(name)).addTo(selectedAreaLayer).openPopup();
+            }
+
+            function clearAreaFocus() {
+                clearTimeout(areaTimer);
+                areaRequest?.abort();
+                selectedAreaLayer.clearLayers();
+                mapStatus.textContent = '';
+            }
+
+            function scheduleAreaFocus() {
+                clearAreaFocus();
+                if (!kotaDropdown.value) {
+                    dropdown.dispatchEvent(new Event('change'));
+                    return;
+                }
+                if (!knownArea(kotaDropdown.value)) {
+                    mapStatus.textContent = 'Kabupaten/kota belum tercatat.';
+                    return;
+                }
+                const city = kotaDropdown.value;
+                const district = knownArea(kecamatanDropdown.value) ? kecamatanDropdown.value : '';
+                const village = knownArea(kelurahanDropdown.value) ? kelurahanDropdown.value : '';
+                const province = dropdown.value;
+                const points = filteredWilayahRows().filter(hasExactCoordinate)
+                    .map(row => [Number(row.latitude), Number(row.longitude)]);
+
+                if (points.length) {
+                    map.fitBounds(points, { maxZoom: village ? 16 : district ? 14 : 12, padding: [24, 24] });
+                    mapStatus.textContent = 'Peta difokuskan pada titik alumni di wilayah terpilih.';
+                    return;
+                }
+
+                areaTimer = setTimeout(async () => {
+                    const request = new AbortController();
+                    areaRequest = request;
+                    mapStatus.textContent = 'Mencari wilayah terpilih pada peta...';
+                    try {
+                        const cityKey = Object.keys(kabupatenKotaKoordinat).find(key => normalizeArea(key) === normalizeArea(city));
+                        if (cityKey && !district) {
+                            markArea(city, kabupatenKotaKoordinat[cityKey], 12);
+                            mapStatus.textContent = 'Peta menampilkan titik acuan ' + city + '.';
+                            return;
+                        }
+                        const levels = [
+                            ...(village ? [{ name: village, parts: [village, district, city, province], zoom: 16 }] : []),
+                            district ? { name: district, parts: [district, city, province], zoom: 14 }
+                                : { name: city, parts: [city, province], zoom: 12 },
+                        ];
+                        for (const level of levels) {
+                            const result = await lookupArea(level.parts.filter(knownArea), request.signal);
+                            if (request.signal.aborted) return;
+                            if (!result) continue;
+                            const fallback = village && level.name !== village;
+                            const markerLabel = fallback ? 'Kecamatan ' + level.name : level.name;
+                            markArea(markerLabel, [result.lat, result.lon], level.zoom, result.boundingbox);
+                            mapStatus.textContent = fallback
+                                ? 'Titik desa belum tersedia. Peta menampilkan area Kecamatan ' + level.name + '.'
+                                : 'Peta menampilkan titik acuan wilayah ' + level.name + '.';
+                            return;
+                        }
+                        mapStatus.textContent = 'Titik acuan wilayah terpilih belum tersedia.';
+                    } catch (error) {
+                        if (!request.signal.aborted) mapStatus.textContent = 'Pencarian wilayah sedang tidak tersedia.';
+                    }
+                }, 300);
+            }
+
             alumniSearch.addEventListener('input', () => { renderWilayahTable(); updateProvinsiTooltip(); });
             wilayahPrevious.addEventListener('click', () => { wilayahPage--; renderWilayahTable(false); });
             wilayahNext.addEventListener('click', () => { wilayahPage++; renderWilayahTable(false); });
@@ -291,6 +391,7 @@
             renderWilayahTable();
 
             dropdown.addEventListener('change', function() {
+                clearAreaFocus();
                 const rows = wilayahData.filter(row => !this.value || row.provinsi === this.value);
                 fillSelect(kotaDropdown, uniqueValues(rows, 'kota'), '-- Semua Kabupaten/Kota --');
                 fillSelect(kecamatanDropdown, [], '-- Semua Kecamatan --');
@@ -307,6 +408,7 @@
                 fillSelect(kelurahanDropdown, [], '-- Semua Kelurahan/Desa --');
                 renderWilayahTable();
                 updateProvinsiTooltip();
+                scheduleAreaFocus();
             });
 
             kecamatanDropdown.addEventListener('change', function() {
@@ -318,11 +420,13 @@
                 fillSelect(kelurahanDropdown, uniqueValues(rows, 'kelurahan'), '-- Semua Kelurahan/Desa --');
                 renderWilayahTable();
                 updateProvinsiTooltip();
+                scheduleAreaFocus();
             });
 
             kelurahanDropdown.addEventListener('change', function() {
                 renderWilayahTable();
                 updateProvinsiTooltip();
+                scheduleAreaFocus();
             });
 
             document.getElementById('resetWilayah').addEventListener('click', function() {
@@ -514,21 +618,12 @@
             map.on('zoomend', aturLabel);
             aturLabel();
 
-            // Toggle tema: layer terang ditumpuk di atas peta gelap
-            const tileLight = L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
-                maxZoom: 19,
-                attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>'
-            });
-
             const labelTema = document.getElementById('labelTema');
             document.getElementById('btnTema').addEventListener('change', function() {
-                if (this.checked) {
-                    tileLight.addTo(map); // tampilkan terang (menutup gelap)
-                    labelTema.innerHTML = '<i class="bx bx-sun me-1" aria-hidden="true"></i>Peta terang';
-                } else {
-                    map.removeLayer(tileLight); // lepas terang -> gelap muncul lagi
-                    labelTema.innerHTML = '<i class="bx bx-moon me-1" aria-hidden="true"></i>Peta gelap';
-                }
+                baseTiles.classList.toggle('alumni-dark-tiles', !this.checked);
+                labelTema.innerHTML = this.checked
+                    ? '<i class="bx bx-sun me-1" aria-hidden="true"></i>Peta terang'
+                    : '<i class="bx bx-moon me-1" aria-hidden="true"></i>Peta gelap';
             });
         </script>
         @endif
