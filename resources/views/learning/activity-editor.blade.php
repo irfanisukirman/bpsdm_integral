@@ -42,7 +42,7 @@
                 <button type="button" id="addLearningProjectGroup" class="btn btn-sm btn-outline-primary">Tambah Kelompok</button>
             </div>
             <div class="mb-3" data-learning-types="file video quiz assignment mini_project label announcement image link">
-                <label for="learningParent" class="form-label">Bagian</label>
+                <label for="learningParent" class="form-label">Header</label>
                 <select id="learningParent" class="form-select" name="parent_id">
                     <option value="">Pilih Bagian</option>
                     @foreach($sections as $section)
