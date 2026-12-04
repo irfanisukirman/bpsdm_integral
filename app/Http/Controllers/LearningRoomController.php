@@ -117,6 +117,7 @@ class LearningRoomController extends Controller
             'project_groups.*.participant_ids.*' => ['required', 'integer', 'distinct'],
             'grader_user_id' => ['exclude_unless:type,assignment', 'nullable', 'integer'],
             'video_url' => ['nullable', 'string', 'max:2048'],
+            'link_url' => ['exclude_unless:type,link', 'required', 'string', 'max:2048', 'url:http,https'],
             'attachment' => [Rule::requiredIf(in_array($type, ['file', 'image'], true) && !$activity?->path),
                 'nullable', 'file', match ($type) {
                     'image' => 'mimes:jpg,jpeg,png,webp',
@@ -186,6 +187,9 @@ class LearningRoomController extends Controller
                     'required' => !in_array($type, ['section', 'mini_project'], true),
                     'due_at' => $type === 'assignment' ? ($data['due_at'] ?? null) : null,
                 ]);
+                if (isset($data['link_url'])) {
+                    $item->link_url = $data['link_url'];
+                }
                 if ($type === 'assignment' && array_key_exists('grader_user_id', $data)) {
                     $item->grader_user_id = $data['grader_user_id'];
                 }

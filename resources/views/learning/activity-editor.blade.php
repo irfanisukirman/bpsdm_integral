@@ -41,7 +41,7 @@
                 </template>
                 <button type="button" id="addLearningProjectGroup" class="btn btn-sm btn-outline-primary">Tambah Kelompok</button>
             </div>
-            <div class="mb-3" data-learning-types="file video quiz assignment mini_project label announcement image">
+            <div class="mb-3" data-learning-types="file video quiz assignment mini_project label announcement image link">
                 <label for="learningParent" class="form-label">Bagian</label>
                 <select id="learningParent" class="form-select" name="parent_id">
                     <option value="">Pilih Bagian</option>
@@ -77,6 +77,12 @@
                        value="{{ old('video_url', $editing?->video_url) }}">
                 <div id="learningVideoHelp" class="form-text">Tempel tautan video YouTube biasa, Shorts, tautan pendek, atau Vimeo.</div>
             </div>
+            @php($showLink = old('type', $editing?->type) === 'link')
+            <div class="mb-3" data-learning-types="link" @if(!$showLink) hidden @endif>
+                <label for="learningLinkUrl" class="form-label">URL Link</label>
+                <input id="learningLinkUrl" class="form-control" name="link_url" type="url" maxlength="2048"
+                       placeholder="https://contoh.id/materi" value="{{ old('link_url', $editing?->link_url) }}" required @disabled(!$showLink)>
+            </div>
             @if(!$editing || in_array($editing->type, ['file', 'image'], true))
                 @php($showAttachment = in_array(old('type', $editing?->type), ['file', 'image'], true))
                 <div class="mb-3" data-learning-types="file image" @if(!$showAttachment) hidden @endif>
@@ -97,7 +103,7 @@
                 <label for="learningDue" class="form-label">Tenggat Pengumpulan (WIB)</label>
                 <input id="learningDue" class="form-control" name="due_at" type="datetime-local" value="{{ old('due_at', $editing?->due_at?->format('Y-m-d\TH:i')) }}">
             </div>
-            <div class="mb-3" data-learning-types="file video quiz assignment label announcement image">
+            <div class="mb-3" data-learning-types="file video quiz assignment label announcement image link">
                 <label for="learningCompletion" class="form-label">Cara Menandai Aktivitas Selesai</label>
                 @php($mode = old('completion_mode', $editing?->completionMode()))
                 <select class="form-select" name="completion_mode" id="learningCompletion">

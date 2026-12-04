@@ -9,6 +9,7 @@ class LearningActivity extends Model
     public const TYPES = [
         'file' => 'File Materi', 'video' => 'Video Embed', 'quiz' => 'Kuis',
         'assignment' => 'Penugasan', 'mini_project' => 'Mini Project', 'label' => 'Label', 'announcement' => 'Pengumuman', 'image' => 'Gambar',
+        'link' => 'Link',
     ];
     public const TRACKED = ['file', 'video', 'quiz', 'assignment', 'mini_project'];
     public const QUIZ_PHASES = ['pretest' => 'Pretest', 'posttest' => 'Posttest'];

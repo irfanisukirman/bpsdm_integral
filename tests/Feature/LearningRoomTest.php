@@ -14,6 +14,47 @@ class LearningRoomTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_managers_can_add_and_edit_a_link_activity_for_participants(): void
+    {
+        $admin = User::factory()->create(['role' => 'superadmin']);
+        $learner = User::factory()->create(['role' => 'participant']);
+        $training = Training::create([
+            'nama_pelatihan' => 'Kelas Link', 'bidang' => $admin->bidang, 'model' => 'standar',
+            'metode' => 'klasikal', 'lokasi' => 'BPSDM', 'angkatan' => 'I', 'jumlah_peserta' => 10,
+            'jp' => 6, 'tgl_mulai' => '2026-12-02', 'tgl_selesai' => '2026-12-03', 'created_by' => $admin->id,
+        ]);
+        $participant = $training->participants()->create([
+            'name' => 'Peserta Uji', 'user_id' => $learner->id, 'nip_nik' => '199712122024211007',
+            'registration_status' => 'approved',
+        ]);
+        $create = route('learning.create', $training);
+        $manage = route('learning.manage', $training);
+        $store = route('learning.store', $training);
+        $room = route('participant.learning.room', $training);
+
+        $this->actingAs($admin)->get($create)->assertOk()->assertSee('value="link"', false);
+        $this->post($store, ['type' => 'section', 'title' => 'Materi'])->assertRedirect($manage);
+        $section = LearningActivity::where('type', 'section')->firstOrFail();
+        $data = ['type' => 'link', 'title' => 'Referensi', 'parent_id' => $section->id];
+
+        $this->from($create)->post($store, $data)->assertSessionHasErrors('link_url');
+        $this->from($create)->post($store, $data + ['link_url' => 'ftp://example.org/materi'])
+            ->assertSessionHasErrors('link_url');
+        $this->post($store, $data + ['link_url' => 'https://example.org/materi'])
+            ->assertSessionHasNoErrors()->assertRedirect($manage);
+
+        $link = $section->children()->where('type', 'link')->firstOrFail();
+        $this->get(route('learning.edit', [$training, $link]))->assertOk()->assertSee('https://example.org/materi');
+        $this->put(route('learning.update', [$training, $link]), $data + ['link_url' => 'https://example.org/referensi'])
+            ->assertSessionHasNoErrors()->assertRedirect($manage);
+        $this->put(route('learning.publish', $training), ['published' => true])->assertSessionHasNoErrors();
+
+        $this->actingAs($learner)->get($room)->assertOk()
+            ->assertSee('Buka Link')->assertSee('href="https://example.org/referensi" target="_blank" rel="noopener noreferrer"', false);
+        $this->post(route('participant.learning.manual', [$training, $link]))->assertRedirect();
+        $this->assertTrue($link->isChecked($link->progress()->where('participant_id', $participant->id)->firstOrFail()));
+    }
+
     public function test_a_published_room_tracks_materials_quiz_and_assignment(): void
     {
         Storage::fake('local');

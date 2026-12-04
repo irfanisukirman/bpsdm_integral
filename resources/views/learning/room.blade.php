@@ -113,6 +113,10 @@
                         @endif
                     @elseif($activity->type === 'image')
                         <img src="{{ route('participant.learning.material', [$training, $activity]) }}" class="img-fluid rounded" alt="{{ $activity->title }}" loading="lazy">
+                    @elseif($activity->type === 'link' && $activity->link_url)
+                        <a class="btn btn-sm btn-outline-primary" href="{{ $activity->link_url }}" target="_blank" rel="noopener noreferrer">
+                            <i class="bx bx-link-external me-1" aria-hidden="true"></i>Buka Link
+                        </a>
                     @elseif($activity->type === 'file' && $activity->path)
                         <form method="POST" action="{{ route('participant.learning.material.download', [$training, $activity]) }}" data-learning-download>
                             @csrf
