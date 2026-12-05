@@ -2,7 +2,7 @@
 @section('title', $editing ? 'Edit Bagian atau Aktivitas' : 'Tambah Bagian atau Aktivitas')
 @section('content')
 <div class="container-xxl container-p-y">
-    <a href="{{ route('learning.manage', $training) }}" class="small"><i class="bx bx-arrow-back me-1" aria-hidden="true"></i>Kelola Ruang Belajar</a>
+    <a href="{{ route($training->classroomRoute('manage'), $training) }}" class="small"><i class="bx bx-arrow-back me-1" aria-hidden="true"></i>Kelola Ruang Belajar</a>
     <h4 class="mt-2 mb-1">{{ $editing ? 'Edit Bagian atau Aktivitas' : 'Tambah Bagian atau Aktivitas' }}</h4>
     <p class="text-muted">{{ $training->nama_pelatihan }}</p>
     <div class="card card-body" style="max-width: 48rem">
@@ -13,7 +13,7 @@
                 </ul>
             </div>
         @endif
-        <form method="POST" enctype="multipart/form-data" action="{{ $editing ? route('learning.update', [$training, $editing]) : route('learning.store', $training) }}">
+        <form method="POST" enctype="multipart/form-data" action="{{ $editing ? route($training->classroomRoute('update'), [$training, $editing]) : route($training->classroomRoute('store'), $training) }}">
             @csrf
             @if($editing) @method('PUT') @endif
             <div class="mb-3">
@@ -108,7 +108,7 @@
                 <div class="form-text">Ceklis otomatis tersedia untuk unduhan materi, video, kuis, dan penugasan.</div>
             </div>
             <button class="btn btn-primary">Simpan</button>
-            <a class="btn btn-outline-secondary" href="{{ route('learning.manage', $training) }}">Batal</a>
+            <a class="btn btn-outline-secondary" href="{{ route($training->classroomRoute('manage'), $training) }}">Batal</a>
         </form>
     </div>
 </div>

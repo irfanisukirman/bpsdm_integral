@@ -1,6 +1,32 @@
 /* Public welcome, using Integral's shared Sapawarga typography and green palette. */
 :root { --bs-font-sans-serif:"Lato",sans-serif; --bs-body-font-family:"Lato",sans-serif; --bs-primary:#008444; --bs-primary-rgb:0,132,68; --bs-body-color:#424242; --integral-primary:#008444; --integral-dark:#212121; --integral-gradient:linear-gradient(125deg,#008444,#006430); }
 body { font-family:"Lato",sans-serif; color:#424242; line-height:1.65; }
+
+.public-training-cover { position: relative; }
+.public-training-register {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: rgba(0, 52, 29, .55);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .18s ease;
+}
+.public-training-cover:hover .public-training-register,
+.public-training-cover:focus-within .public-training-register {
+  opacity: 1;
+  pointer-events: auto;
+}
+@media (hover: none) {
+  .public-training-register {
+    inset: auto .75rem .75rem auto;
+    background: transparent;
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
+
 h1,h2,h3,h4,h5,h6 { font-family:"Roboto",sans-serif; color:#212121; line-height:1.4; letter-spacing:-.02em; }
 .hero-title { font-family:"Lora",serif; font-weight:600; line-height:1.2; }
 .hero-system-name { font-family:"Roboto",sans-serif; color:#212121; }

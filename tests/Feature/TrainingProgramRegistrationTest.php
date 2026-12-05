@@ -44,10 +44,11 @@ class TrainingProgramRegistrationTest extends TestCase
         $registration = fn (Training $training) => route('participant.program-registration', $training->proper_uid);
         $this->app['auth']->guard()->logout();
         $this->get('/')->assertOk()->assertSee('Terbuka MOOC')->assertSee('Undangan Micro')->assertSee($registration($approval))
+            ->assertSeeInOrder(['class="public-training-cover"', 'class="public-training-register"', $registration($approval)], false)
             ->assertDontSee($registration($private))->assertDontSee('Sandi kelas uji');
-        $this->get(route('landing', ['program' => 'mooc']))->assertOk()->assertSee('Terbuka MOOC')->assertSee('MOOC Mandiri Lintas Program')
+        $this->get(route('landing', ['program' => 'mooc']))->assertOk()->assertSee('Terbuka MOOC')->assertSee('MOOC Mandiri Lintas Program')->assertSee('>Umum</span>', false)
             ->assertDontSee('Undangan Micro')->assertDontSee('Sesi Webinar Uji');
-        $this->get(route('landing', ['program' => 'micro teaching']))->assertOk()->assertSee('Undangan Micro')->assertDontSee('Terbuka MOOC');
+        $this->get(route('landing', ['program' => 'micro teaching']))->assertOk()->assertSee('Undangan Micro')->assertSee('>Khusus</span>', false)->assertDontSee('Terbuka MOOC');
         $this->get(route('landing', ['program' => 'webinar']))->assertOk()->assertSee('Sesi Webinar Uji')->assertDontSee('Terbuka MOOC');
         $this->get($registration($open))->assertRedirect(route('login'));
 

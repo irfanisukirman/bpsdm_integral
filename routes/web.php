@@ -529,32 +529,39 @@ Route::middleware(['auth'])->group(function () {
     Route::post('trainings/{id}/evaluasi-l12/dashboard/ai', [EvaluationLevel12ReportController::class, 'generateAiAnalysis'])->name('evall12.dashboard.ai');
     Route::get('trainings/{id}/participants', [TrainingController::class, 'showParticipants'])->name('trainings.participants');
     Route::get('trainings/{id}/manage', [TrainingController::class, 'manage'])->name('trainings.manage');
-    Route::controller(\App\Http\Controllers\LearningRoomController::class)
-        ->prefix('trainings/{training}/ruang-belajar')->name('learning.')->group(function () {
-            Route::get('/', 'manage')->name('manage');
-            Route::get('/export-progres/{group}', 'exportProgress')
-                ->whereIn('group', ['perangkat-daerah', 'kabupaten-kota'])->name('progress.export');
-            Route::put('/publikasi', 'publish')->name('publish');
-            Route::put('/urutan', 'saveSequence')->name('sequence');
-            Route::put('/susunan', 'reorder')->name('reorder');
-            Route::get('/aktivitas/tambah', 'activityEditor')->name('create');
-            Route::get('/aktivitas/{activity}/edit', 'activityEditor')->name('edit');
-            Route::post('/aktivitas', 'saveActivity')->name('store');
-            Route::put('/aktivitas/{activity}', 'saveActivity')->name('update');
-            Route::delete('/aktivitas/{activity}', 'deleteActivity')->name('delete');
-            Route::get('/aktivitas/{activity}/hasil', 'submissions')->name('submissions');
-            Route::put('/aktivitas/{activity}/hasil/{submission}/reset', 'resetSubmission')->whereNumber('submission')->name('submissions.reset');
-            Route::get('/aktivitas/{activity}/hasil/mini-project/{participant}/laporan', 'previewProjectReport')->name('submissions.project.report');
-            Route::get('/aktivitas/{activity}/hasil/{submission}', 'downloadSubmission')->whereNumber('submission')->name('submissions.download');
-            Route::put('/aktivitas/{activity}/hasil/{submission}/nilai', 'gradeAssignment')->whereNumber('submission')->name('submissions.grade');
-            Route::get('/kuis/{activity}', 'quizSettings')->name('quiz.settings');
-            Route::put('/kuis/{activity}', 'saveQuizSettings')->name('quiz.update');
-            Route::get('/kuis/{activity}/template', 'template')->name('quiz.template');
-            Route::post('/kuis/{activity}/impor', 'import')->name('quiz.import');
-            Route::post('/kuis/{activity}/soal', 'saveQuestion')->name('quiz.questions.store');
-            Route::put('/kuis/{activity}/soal/{question}', 'saveQuestion')->whereUuid('question')->name('quiz.questions.update');
-            Route::delete('/kuis/{activity}/soal/{question}', 'deleteQuestion')->whereUuid('question')->name('quiz.questions.destroy');
-        });
+    Route::get('trainings/{training}/detail-program', [TrainingController::class, 'programDetails'])->name('trainings.program-details');
+    $classroomRoutes = ['learning.' => 'trainings/{training}/ruang-belajar'];
+    foreach (array_keys(\App\Models\Training::PROGRAM_SPACES) as $space) {
+        $classroomRoutes[$space.'.kelas.'] = $space.'/kelas/{training}';
+    }
+    foreach ($classroomRoutes as $routePrefix => $urlPrefix) {
+        Route::controller(\App\Http\Controllers\LearningRoomController::class)
+            ->prefix($urlPrefix)->name($routePrefix)->group(function () {
+                Route::get('/', 'manage')->name('manage');
+                Route::get('/export-progres/{group}', 'exportProgress')
+                    ->whereIn('group', ['perangkat-daerah', 'kabupaten-kota'])->name('progress.export');
+                Route::put('/publikasi', 'publish')->name('publish');
+                Route::put('/urutan', 'saveSequence')->name('sequence');
+                Route::put('/susunan', 'reorder')->name('reorder');
+                Route::get('/aktivitas/tambah', 'activityEditor')->name('create');
+                Route::get('/aktivitas/{activity}/edit', 'activityEditor')->name('edit');
+                Route::post('/aktivitas', 'saveActivity')->name('store');
+                Route::put('/aktivitas/{activity}', 'saveActivity')->name('update');
+                Route::delete('/aktivitas/{activity}', 'deleteActivity')->name('delete');
+                Route::get('/aktivitas/{activity}/hasil', 'submissions')->name('submissions');
+                Route::put('/aktivitas/{activity}/hasil/{submission}/reset', 'resetSubmission')->whereNumber('submission')->name('submissions.reset');
+                Route::get('/aktivitas/{activity}/hasil/mini-project/{participant}/laporan', 'previewProjectReport')->name('submissions.project.report');
+                Route::get('/aktivitas/{activity}/hasil/{submission}', 'downloadSubmission')->whereNumber('submission')->name('submissions.download');
+                Route::put('/aktivitas/{activity}/hasil/{submission}/nilai', 'gradeAssignment')->whereNumber('submission')->name('submissions.grade');
+                Route::get('/kuis/{activity}', 'quizSettings')->name('quiz.settings');
+                Route::put('/kuis/{activity}', 'saveQuizSettings')->name('quiz.update');
+                Route::get('/kuis/{activity}/template', 'template')->name('quiz.template');
+                Route::post('/kuis/{activity}/impor', 'import')->name('quiz.import');
+                Route::post('/kuis/{activity}/soal', 'saveQuestion')->name('quiz.questions.store');
+                Route::put('/kuis/{activity}/soal/{question}', 'saveQuestion')->whereUuid('question')->name('quiz.questions.update');
+                Route::delete('/kuis/{activity}/soal/{question}', 'deleteQuestion')->whereUuid('question')->name('quiz.questions.destroy');
+            });
+    }
     Route::get('trainings/{training}/narasumber', [PengajarController::class, 'trainingSpeakers'])->name('trainings.speakers.index');
     Route::get('trainings/{training}/narasumber/{teacher}/kelengkapan', [PengajarController::class, 'downloadTrainingSpeaker'])->name('trainings.speakers.download');
     Route::get('trainings/{training}/narasumber/{teacher}/berkas/{fileKey}', [PengajarController::class, 'downloadTrainingSpeakerFile'])

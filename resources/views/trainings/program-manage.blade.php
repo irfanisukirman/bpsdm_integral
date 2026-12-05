@@ -12,7 +12,10 @@
                     <p class="small text-muted mb-1">{{ \App\Models\Training::PROGRAM_SPACES[$programSpace] }}</p>
                     <h4 class="fw-bold mb-0">{{ $training->nama_pelatihan }}</h4>
                 </div>
-                <a href="{{ route('trainings.edit', $training) }}" class="btn btn-outline-primary"><i class="bx bx-edit me-1"></i>Edit Pelatihan</a>
+                <div class="d-flex flex-wrap gap-2">
+                    <a href="{{ route($training->classroomRoute('manage'), $training) }}" class="btn btn-success">Kelola Ruang Belajar</a>
+                    <a href="{{ route('trainings.edit', $training) }}" class="btn btn-outline-primary"><i class="bx bx-edit me-1"></i>Edit Pelatihan</a>
+                </div>
             </div>
             <dl class="row mb-0">
                 <dt class="col-sm-4">Bidang penyelenggara</dt><dd class="col-sm-8">{{ $training->bidang }}</dd>

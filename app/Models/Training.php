@@ -20,6 +20,13 @@ class Training extends Model
         return isset(self::PROGRAM_SPACES[$space]) ? $space.'.index' : 'trainings.index';
     }
 
+    public function classroomRoute(string $action): string
+    {
+        return isset(self::PROGRAM_SPACES[$this->program_space])
+            ? $this->program_space.'.kelas.'.$action
+            : 'learning.'.$action;
+    }
+
     public function getProgramEvaluasiAttribute($value): string
     {
         return \App\Support\EvaluationProgram::normalize($value);

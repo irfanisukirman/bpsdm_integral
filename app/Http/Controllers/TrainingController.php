@@ -1084,6 +1084,16 @@ class TrainingController extends Controller
         return redirect()->back()->with('success', 'Link LMS berhasil diperbarui.');
     }
 
+    public function programDetails(Training $training)
+    {
+        $this->authorizeTrainingEdit($training);
+        $programSpace = $training->program_space;
+        abort_unless(isset(Training::PROGRAM_SPACES[$programSpace]), 404);
+        $training->load('stages');
+
+        return view('trainings.program-manage', compact('training', 'programSpace'));
+    }
+
     public function manage($id)
     {
         $training = Training::withCount(['participants', 'executionNotes'])->with(['schedules', 'identityCardSetting'])->findOrFail($id);
@@ -1095,8 +1105,7 @@ class TrainingController extends Controller
         );
         $programSpace = $training->program_space;
         if (isset(Training::PROGRAM_SPACES[$programSpace])) {
-            $training->load('stages');
-            return view('trainings.program-manage', compact('training', 'programSpace'));
+            return to_route($training->classroomRoute('manage'), $training);
         }
         // Ambil data evaluasi L1 untuk pengecekan status di Hub jika diperlukan
         $formsL1 = EvaluationFormL1::where('training_id', $id)->get();

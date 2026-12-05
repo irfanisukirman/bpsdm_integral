@@ -17,10 +17,20 @@
 @endpush
 @section('content')
 <div class="container-xxl container-p-y learning-builder">
-    <a href="{{ route('trainings.manage', $training) }}" class="small"><i class="bx bx-arrow-back me-1"></i>Kelola Pelatihan</a>
+    @if(isset(\App\Models\Training::PROGRAM_SPACES[$programSpace]))
+        <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+            <a href="{{ route(\App\Models\Training::programListRoute($programSpace)) }}" class="small me-auto">
+                <i class="bx bx-arrow-back me-1"></i>Kembali ke {{ \App\Models\Training::PROGRAM_SPACES[$programSpace] }}
+            </a>
+            <a href="{{ route('trainings.program-details', $training) }}" class="btn btn-sm btn-outline-secondary">Detail Pelatihan</a>
+            <a href="{{ route('trainings.participants', $training) }}" class="btn btn-sm btn-outline-primary">Kelola Peserta</a>
+        </div>
+    @else
+        <a href="{{ route('trainings.manage', $training) }}" class="small"><i class="bx bx-arrow-back me-1"></i>Kelola Pelatihan</a>
+    @endif
     <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mt-2 mb-4">
         <div><h4 class="mb-1">Kelola Ruang Belajar</h4><p class="text-muted mb-0">{{ $training->nama_pelatihan }}</p></div>
-        <form method="POST" action="{{ route('learning.publish', $training) }}" class="d-flex align-items-center gap-2"
+        <form method="POST" action="{{ route($training->classroomRoute('publish'), $training) }}" class="d-flex align-items-center gap-2"
               @unless($training->learning_published) onsubmit="return confirm('Pastikan susunan kelas, materi, kuis, dan penugasan sudah siap. Kelas akan langsung tampil di akun peserta. Terbitkan kelas?')" @endunless>
             @csrf @method('PUT')
             <input type="hidden" name="published" value="{{ $training->learning_published ? 0 : 1 }}">
@@ -35,7 +45,7 @@
     @endunless
     @if(session('success'))<div class="alert alert-success" role="status">{{ session('success') }}</div>@endif
     @if($errors->any())<div class="alert alert-danger" role="alert">{{ $errors->first() }}</div>@endif
-    <form class="card card-body mb-4" method="POST" action="{{ route('learning.sequence', $training) }}">
+    <form class="card card-body mb-4" method="POST" action="{{ route($training->classroomRoute('sequence'), $training) }}">
         @csrf @method('PUT')
         <input type="hidden" name="sequential" value="0">
         <div class="form-check form-switch">
@@ -54,7 +64,7 @@
                 'perangkat-daerah' => ['Perangkat Daerah / Instansi', $workplaces],
                 'kabupaten-kota' => ['Kabupaten/Kota Instansi', $municipalities],
             ] as $group => [$label, $options])
-                <form class="col-md-6" method="GET" action="{{ route('learning.progress.export', [$training, $group]) }}">
+                <form class="col-md-6" method="GET" action="{{ route($training->classroomRoute('progress.export'), [$training, $group]) }}">
                     <label class="form-label" for="export-{{ $group }}">{{ $label }}</label>
                     <div class="input-group">
                         <select id="export-{{ $group }}" name="selected_group" class="form-select">
@@ -70,7 +80,7 @@
         </div>
     </section>
 
-    @if($training->program_evaluasi === 'Teknis')
+    @if($training->program_evaluasi === 'Teknis' && !isset(\App\Models\Training::PROGRAM_SPACES[$programSpace]))
         <a class="btn btn-sm btn-outline-secondary mb-3" href="{{ route('evall2.technical-recap.settings', $training) }}">
             <i class="bx bx-cog me-1" aria-hidden="true"></i>Pengaturan Rekap Level 2
         </a>
@@ -85,11 +95,11 @@
                 </div>
                 <div class="d-flex flex-wrap gap-2">
                     <button type="button" class="btn btn-sm btn-outline-primary" id="saveLearningOrder" disabled>Simpan Susunan</button>
-                    <a class="btn btn-sm btn-primary" href="{{ route('learning.create', $training) }}"><i class="bx bx-plus me-1" aria-hidden="true"></i>Tambah Bagian atau Aktivitas</a>
+                    <a class="btn btn-sm btn-primary" href="{{ route($training->classroomRoute('create'), $training) }}"><i class="bx bx-plus me-1" aria-hidden="true"></i>Tambah Bagian atau Aktivitas</a>
                 </div>
             </div>
             <p id="learningOrderStatus" class="small mb-2" role="status" hidden></p>
-            <div id="learningOrder" data-version="{{ $layoutVersion }}" data-url="{{ route('learning.reorder', $training) }}" data-csrf="{{ csrf_token() }}">
+            <div id="learningOrder" data-version="{{ $layoutVersion }}" data-url="{{ route($training->classroomRoute('reorder'), $training) }}" data-csrf="{{ csrf_token() }}">
             @forelse($sections as $section)
                 <section class="card mb-3 builder-section" data-section="{{ $section->id }}">
                     <div class="card-header d-flex flex-wrap justify-content-between align-items-start gap-2">
@@ -116,10 +126,10 @@
                                     @include('learning.order-buttons', ['target' => $activity->title])
                                     @include('learning.activity-actions', ['item' => $activity])
                                     @if($activity->type === 'quiz')
-                                        <a class="btn btn-sm btn-outline-primary" href="{{ route('learning.quiz.settings', [$training, $activity]) }}">Atur Soal</a>
+                                        <a class="btn btn-sm btn-outline-primary" href="{{ route($training->classroomRoute('quiz.settings'), [$training, $activity]) }}">Atur Soal</a>
                                     @endif
                                     @if(in_array($activity->type, ['quiz', 'assignment', 'mini_project'], true))
-                                        <a class="btn btn-sm btn-outline-primary" href="{{ route('learning.submissions', [$training, $activity]) }}">Hasil Peserta</a>
+                                        <a class="btn btn-sm btn-outline-primary" href="{{ route($training->classroomRoute('submissions'), [$training, $activity]) }}">Hasil Peserta</a>
                                     @endif
                                 </div>
                             </li>

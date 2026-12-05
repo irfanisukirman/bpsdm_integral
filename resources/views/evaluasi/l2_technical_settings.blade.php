@@ -2,7 +2,7 @@
 @section('title', 'Pengaturan Rekap Level 2 Teknis')
 @section('content')
 <div class="container-xxl container-p-y">
-    <a class="small" href="{{ route('learning.manage', $training) }}"><i class="bx bx-arrow-back me-1" aria-hidden="true"></i>Kelola Ruang Belajar</a>
+    <a class="small" href="{{ route($training->classroomRoute('manage'), $training) }}"><i class="bx bx-arrow-back me-1" aria-hidden="true"></i>Kelola Ruang Belajar</a>
     <h4 class="mt-2 mb-1">Pengaturan Rekap Level 2 Teknis</h4>
     <p class="text-muted">{{ $training->nama_pelatihan }}</p>
     @if($errors->any())<div class="alert alert-danger" role="alert">{{ $errors->first() }}</div>@endif

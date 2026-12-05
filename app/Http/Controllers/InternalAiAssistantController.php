@@ -196,11 +196,15 @@ class InternalAiAssistantController extends Controller
 
     private function learning(User $user, array $terms): array
     {
-        $trainings = $this->trainingQuery($user)->pluck('nama_pelatihan', 'id');
+        $trainings = $this->trainingQuery($user)->get(['id', 'nama_pelatihan', 'program_space'])->keyBy('id');
         return $this->matching(LearningActivity::whereIn('training_id', $trainings->keys()), $terms, ['title'])
             ->orderByDesc('id')->limit(12)->get(['id', 'training_id', 'title', 'type'])
-            ->map(fn (LearningActivity $activity) => $this->item($activity->title, $trainings[$activity->training_id],
-                LearningActivity::TYPES[$activity->type] ?? 'Bagian', route('learning.manage', $activity->training_id)))->all();
+            ->map(function (LearningActivity $activity) use ($trainings) {
+                $training = $trainings[$activity->training_id];
+
+                return $this->item($activity->title, $training->nama_pelatihan, LearningActivity::TYPES[$activity->type] ?? 'Bagian',
+                    route($training->classroomRoute('manage'), $training));
+            })->all();
     }
 
     private function participants(User $user, array $terms, bool $count = false): array

@@ -28,15 +28,16 @@ class LearningRoomController extends Controller
         $this->manager($request, $training);
         if ($request->filled('edit')) {
             $activity = $this->activities($training)->findOrFail($request->query('edit'));
-            return to_route('learning.edit', [$training, $activity]);
+            return to_route($training->classroomRoute('edit'), [$training, $activity]);
         }
-        if ($request->boolean('add')) return to_route('learning.create', $training);
+        if ($request->boolean('add')) return to_route($training->classroomRoute('create'), $training);
 
         $sections = $this->sections($training);
         $layoutVersion = $this->layoutVersion($sections);
         $workplaces = LearningProgressSheet::groupOptions($training, false);
         $municipalities = LearningProgressSheet::groupOptions($training, true);
-        return view('learning.manage', compact('training', 'sections', 'layoutVersion', 'workplaces', 'municipalities'));
+        $programSpace = $training->program_space;
+        return view('learning.manage', compact('training', 'sections', 'layoutVersion', 'workplaces', 'municipalities', 'programSpace'));
     }
 
     public function exportProgress(Request $request, Training $training, string $group)
@@ -58,6 +59,7 @@ class LearningRoomController extends Controller
 
         return view('learning.activity-editor', [
             'training' => $training,
+            'programSpace' => $training->program_space,
             'sections' => $this->sections($training),
             'editing' => $activity?->load('projectGroups'),
             'projectParticipants' => $training->participants()->where('registration_status', 'approved')->orderBy('name')->get(['id', 'name', 'nip_nik']),
@@ -211,7 +213,7 @@ class LearningRoomController extends Controller
             throw $exception;
         }
         if ($previous) Storage::disk('local')->delete($previous);
-        return to_route('learning.manage', $training)->with('success', 'Aktivitas berhasil disimpan.');
+        return to_route($training->classroomRoute('manage'), $training)->with('success', 'Aktivitas berhasil disimpan.');
     }
 
     private function embedUrl(string $url): string
@@ -322,7 +324,7 @@ class LearningRoomController extends Controller
         $message = $activity->type === 'section'
             ? 'Bagian berhasil dihapus.'
             : 'Aktivitas dan seluruh penyelesaian peserta berhasil dihapus.';
-        return to_route('learning.manage', $training)->with('success', $message);
+        return to_route($training->classroomRoute('manage'), $training)->with('success', $message);
     }
 
     public function material(Request $request, Training $training, LearningActivity $activity)
@@ -810,7 +812,7 @@ class LearningRoomController extends Controller
             }
             $quiz->update(['quiz' => $settings, 'revision' => $quiz->revision + 1]);
         });
-        return to_route('learning.quiz.settings', [$training, $activity])->with('success', 'Kuis berhasil diperbarui.');
+        return to_route($training->classroomRoute('quiz.settings'), [$training, $activity])->with('success', 'Kuis berhasil diperbarui.');
     }
 
     public function quiz(Request $request, Training $training, LearningActivity $activity)
@@ -886,6 +888,7 @@ class LearningRoomController extends Controller
     {
         $user = $request->user();
         abort_unless($user->role === 'superadmin' || ($user->role === 'admin_bidang' && $user->bidang === $training->bidang), 403);
+        abort_unless($request->routeIs($training->classroomRoute('*')), 404);
     }
 
     private function managerActivity(Request $request, Training $training, LearningActivity $activity, array $types): void

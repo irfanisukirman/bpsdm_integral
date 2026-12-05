@@ -45,8 +45,22 @@ class TrainingProgramSpaceTest extends TestCase
             $this->assertSame('webinar', $training->fresh()->metode);
             $this->get($list)->assertOk()->assertSee($name)->assertSee(route('trainings.manage', $training))
                 ->assertSeeInOrder(['Kelola Alumni', 'Pembelajaran Mandiri dan Micro Teaching', 'Sistapraja', 'MyTalentaJabar']);
-            $this->get(route('trainings.manage', $training))->assertOk()
-                ->assertSee($name)->assertSee('Kembali ke '.$label)->assertSee('Edit Pelatihan');
+            $room = route($space.'.kelas.manage', $training);
+            $this->get(route('trainings.manage', $training))->assertRedirect($room);
+            $this->get(route('learning.manage', $training))->assertNotFound();
+            $otherSpace = $space === 'sistapraja' ? 'my-talenta-jabar' : 'sistapraja';
+            $this->get(route($otherSpace.'.kelas.manage', $training))->assertNotFound();
+            $this->get($room)->assertOk()->assertSee($name)->assertSee('Kembali ke '.$label)
+                ->assertSee('Tambah Bagian atau Aktivitas')->assertSee('Kelola Peserta');
+            $this->get(route('trainings.program-details', $training))->assertOk()
+                ->assertSee('Pendaftaran Peserta')->assertSee('Edit Pelatihan');
+            $store = route($space.'.kelas.store', $training);
+            $this->post(route('learning.store', $training), ['type' => 'section', 'title' => 'Materi lain'])->assertNotFound();
+            $this->post($store, ['type' => 'section', 'title' => 'Materi Awal'])->assertSessionHasNoErrors()->assertRedirect($room);
+            $section = \App\Models\LearningActivity::where('training_id', $training->id)->sole();
+            $this->post($store, ['type' => 'label', 'title' => 'Panduan Kelas', 'parent_id' => $section->id])->assertSessionHasNoErrors();
+            $this->put(route($space.'.kelas.publish', $training), ['published' => 1])->assertSessionHasNoErrors();
+            $this->get($room)->assertOk()->assertSee('Panduan Kelas')->assertSee('Sembunyikan Kelas');
         }
         $this->get(route('sistapraja.index'))->assertDontSee('Uji pelatihan my-talenta-jabar');
         $this->get(route('my-talenta-jabar.index'))->assertDontSee('Uji pelatihan sistapraja');
