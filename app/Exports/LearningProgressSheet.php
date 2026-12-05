@@ -43,7 +43,7 @@ class LearningProgressSheet extends DefaultValueBinder implements FromGenerator,
         $this->activityHeadings = $sections->flatMap(fn ($section) => $section->children
             ->map(fn (LearningActivity $activity) => $section->title.' / '.$activity->title
                 .($activity->countsTowardCompletion() ? '' : ' (Opsional)')));
-        $this->countedActivities = $this->activities->filter(fn (LearningActivity $activity) => $activity->countsTowardCompletion());
+        $this->countedActivities = $this->activities->filter(fn (LearningActivity $activity) => $activity->countsTowardProgress());
     }
 
     public static function groupOptions(Training $training, bool $byMunicipality): Collection

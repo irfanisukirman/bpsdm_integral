@@ -42,7 +42,16 @@
   width: min(24rem, calc(100vw - 2rem));
   max-height: calc(100dvh - 6rem);
   border-radius: 1rem;
-  overflow: auto;
+  overflow: hidden;
+}
+.complaint-widget-panel > .card-body {
+  min-height: 0;
+  overflow-y: auto;
+}
+.complaint-widget-panel[data-complaint-frame-open] {
+  display: flex;
+  flex-direction: column;
+  height: min(33rem, calc(100dvh - 6rem));
 }
 .complaint-widget[open] > .complaint-widget-panel {
   animation: complaint-appear .24s ease-out both;
@@ -76,6 +85,7 @@
 }
 .complaint-widget-head {
   display: flex;
+  flex-shrink: 0;
   justify-content: space-between;
   align-items: center;
   gap: .5rem;
@@ -129,7 +139,13 @@
   font-size: 1.35rem;
 }
 .complaint-window-button:hover { background: rgba(255,255,255,.15); }
-.complaint-widget-frame { width: 100%; height: min(32rem,calc(100dvh - 11rem)); border: 0; flex-shrink: 0; }
+.complaint-widget-frame {
+  display: block;
+  flex: 1 1 auto;
+  width: 100%;
+  min-height: 0;
+  border: 0;
+}
 .complaint-widget [hidden] { display: none!important; }
 .complaint-embedded { margin: 0; background: var(--integral-canvas); }
 .complaint-embedded main { padding: 1rem!important; }

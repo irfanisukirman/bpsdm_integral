@@ -2,12 +2,13 @@
 
 @section('content')
 <h4 class="fw-bold py-3 mb-4">
-    <span class="text-muted fw-light">Pelatihan /</span> Tambah Pelatihan {{ $model === 'blended' ? 'Blended Learning' : 'Standar' }}
+    <a class="text-muted fw-light" href="{{ route(\App\Models\Training::programListRoute($programSpace)) }}">{{ \App\Models\Training::PROGRAM_SPACES[$programSpace] ?? 'Pelatihan' }}</a> / Tambah Pelatihan @unless($programSpace){{ $model === 'blended' ? 'Blended Learning' : 'Standar' }}@endunless
 </h4>
 
-<form action="{{ route('trainings.store') }}" method="POST">
+<form action="{{ route('trainings.store') }}" method="POST" enctype="multipart/form-data">
     @csrf
     <input type="hidden" name="model" value="{{ $model }}">
+    @if($programSpace)<input type="hidden" name="program_space" value="{{ $programSpace }}">@endif
     
     <div class="row">
         <!-- Panel Kiri: Data Umum -->
@@ -18,6 +19,13 @@
                     <div class="mb-3">
                         <label class="form-label">Nama Pelatihan</label>
                         <input type="text" name="nama_pelatihan" class="form-control" placeholder="Masukkan nama pelatihan..." required>
+                    </div>
+                    <div class="mb-3">
+                        <label for="trainingThumbnail" class="form-label">Thumbnail Pelatihan <span class="text-muted">(opsional)</span></label>
+                        <input id="trainingThumbnail" type="file" name="thumbnail" accept="image/jpeg,image/png,image/webp"
+                               class="form-control @error('thumbnail') is-invalid @enderror">
+                        <div class="form-text">Disarankan 1280 &times; 720 piksel (16:9). JPG, PNG, atau WebP, maksimal 2 MB.</div>
+                        @error('thumbnail')<div class="invalid-feedback">{{ $message }}</div>@enderror
                     </div>
                     
                     <div class="mb-3">
@@ -35,6 +43,7 @@
                         @endif
                     </div>
 
+                    @unless($programSpace)
                     <div class="mb-3">
                         <label class="form-label fw-bold text-primary">PROGRAM EVALUASI L3 & L4</label>
                         <select name="program_evaluasi" class="form-select border-primary" required>
@@ -44,20 +53,28 @@
                         </select>
                         <div class="form-text">Pilih kelompok pertanyaan Evaluasi L3 & L4 yang sesuai dengan program pelatihan.</div>
                     </div>
+                    @endunless
 
                     @if($model === 'standar')
                     <!-- KHUSUS STANDAR: Pilih Metode Langsung -->
                     <div class="mb-3">
-                        <label class="form-label fw-bold text-primary">METODE PELATIHAN</label>
+                        <label class="form-label fw-bold text-primary">{{ $programSpace ? 'Jenis Pembelajaran' : 'METODE PELATIHAN' }}</label>
                         <select name="metode" class="form-select border-primary" required>
-                            <option value="klasikal">Klasikal (Tatap Muka / Full Offline)</option>
-                            <option value="full learning">Full Learning (Daring / Full Online)</option>
+                            @if($programSpace)
+                                @foreach(\App\Models\Training::PROGRAM_SPACE_METHODS as $value => $label)
+                                    <option value="{{ $value }}" @selected(old('metode') === $value)>{{ $label }}</option>
+                                @endforeach
+                            @else
+                                <option value="klasikal">Klasikal (Tatap Muka / Full Offline)</option>
+                                <option value="full learning">Full Learning (Daring / Full Online)</option>
+                            @endif
                         </select>
-                        <div class="form-text text-muted">Metode ini akan menentukan set pertanyaan monitoring & evaluasi yang muncul.</div>
+                        @unless($programSpace)<div class="form-text text-muted">Metode ini akan menentukan set pertanyaan monitoring & evaluasi yang muncul.</div>@endunless
                     </div>
                     @endif
 
                     @include('trainings.partials.cooperation-funding', ['training' => null])
+                    @if($programSpace) @include('trainings.partials.program-registration-settings', ['training' => null]) @endif
                     <div class="row">
                         <div class="col-md-4 mb-3">
                             <label class="form-label">Angkatan</label>
@@ -133,11 +150,11 @@
                     </div>
                     <div class="row">
                         <div class="col-6 mb-3">
-                            <label class="form-label text-primary fw-bold small">TGL MULAI GLOBAL</label>
+                            <label class="form-label text-primary fw-bold small">Tanggal Mulai</label>
                             <input type="date" name="tgl_mulai" class="form-control" required>
                         </div>
                         <div class="col-6 mb-3">
-                            <label class="form-label text-danger fw-bold small">TGL SELESAI GLOBAL</label>
+                            <label class="form-label text-danger fw-bold small">Tanggal Selesai</label>
                             <input type="date" name="tgl_selesai" class="form-control" required>
                         </div>
                     </div>

@@ -137,7 +137,7 @@
                         @forelse($participants as $p)
                             <tr class="participant-row">
                                 <td class="align-top text-center">
-                                    @if($p->registration_status === 'pending' && $p->has_completed_documents)
+                                    @if($p->registration_status === 'pending' && (isset(\App\Models\Training::PROGRAM_SPACES[$training->program_space]) || $p->has_completed_documents))
                                         <input type="checkbox" class="form-check-input participant-checkbox"
                                                name="participant_ids[]" value="{{ $p->id }}"
                                                form="bulk-approve-form" aria-label="Pilih {{ $p->name }}">
@@ -241,7 +241,11 @@
                                             </ul>
                                         </div>
                                     @else
-                                        <span class="badge bg-label-danger">Belum Lengkap</span>
+                                        @if(isset(\App\Models\Training::PROGRAM_SPACES[$training->program_space]))
+                                            <span class="text-muted">—</span>
+                                        @else
+                                            <span class="badge bg-label-danger">Belum Lengkap</span>
+                                        @endif
                                     @endif
                                 </td>
 

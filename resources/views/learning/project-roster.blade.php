@@ -6,6 +6,7 @@
     <h4 class="mt-2 mb-1">{{ $activity->title }}</h4>
     <p class="text-muted">{{ $training->nama_pelatihan }}</p>
     @if(session('success'))<div class="alert alert-success" role="status">{{ session('success') }}</div>@endif
+    @if($errors->any())<div class="alert alert-danger" role="alert">{{ $errors->first() }}</div>@endif
     <h5 class="mb-3" id="hasil-kelompok">Hasil per Kelompok</h5>
     @forelse($groups as $group)
         <details class="card mb-3" @if($isEvaluator) open @endif>
@@ -29,6 +30,9 @@
                                         <a class="btn btn-sm btn-outline-primary"
                                            href="{{ route($isEvaluator ? 'pengajar.assessments.project.report' : 'learning.submissions.project.report', [$training, $activity, $participant]) }}"
                                            target="_blank" rel="noopener"><i class="bx bx-show me-1" aria-hidden="true"></i>Lihat PDF</a>
+                                        @unless($isEvaluator)
+                                            @include('learning.submission-reset-button', ['entry' => $result])
+                                        @endunless
                                     @else
                                         <span class="text-muted">Belum mengunggah</span>
                                     @endif

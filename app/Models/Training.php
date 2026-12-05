@@ -9,6 +9,16 @@ class Training extends Model
 {
     public const COOPERATION_OPTIONS = ['APBD Provinsi/Mandiri', 'Kerjasama/Fasilitasi', 'Kerjasama/Pengiriman'];
     public const FUNDING_SOURCE_OPTIONS = ['APBN', 'APBD', 'APBD Kab/Kota'];
+    public const PROGRAM_SPACES = ['sistapraja' => 'Sistapraja', 'my-talenta-jabar' => 'MyTalentaJabar'];
+    public const PROGRAM_SPACE_METHODS = ['mooc' => 'MOOC', 'webinar' => 'Webinar', 'micro teaching' => 'Micro Teaching'];
+    public const REGISTRATION_MODES = ['private' => 'Private', 'public' => 'Publik', 'approval' => 'Approval'];
+
+    protected $hidden = ['registration_password_hash'];
+
+    public static function programListRoute(?string $space): string
+    {
+        return isset(self::PROGRAM_SPACES[$space]) ? $space.'.index' : 'trainings.index';
+    }
 
     public function getProgramEvaluasiAttribute($value): string
     {
@@ -43,6 +53,9 @@ class Training extends Model
         'lokasi',
         'angkatan',
         'kerjasama',
+        'program_space',
+        'registration_mode',
+        'registration_password_hash',
         'sumber_anggaran',
         'jumlah_peserta',
         'jp',

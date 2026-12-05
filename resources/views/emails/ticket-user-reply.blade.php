@@ -36,7 +36,6 @@
             <div class="reply-box" style="white-space:pre-wrap;">{{ $reply->message }}</div>
             <p>Silakan buka tiket untuk melanjutkan penanganan:</p>
             <p style="text-align:center;margin:24px 0;">
-                <a class="btn" href="{{ route('ticketing.show',$ticket->id) }}">Buka Tiket</a>
             </p>
         </div>
         <div class="footer">

@@ -34,11 +34,11 @@
         <div class="row g-3">
             <div class="col-md-3">
                 <div class="text-muted small">Layanan</div>
-                <div class="fw-semibold">{{ ucwords(str_replace('-', ' ', $ticket->service)) }}</div>
+                <div class="fw-semibold">{{ $ticket->service_label }}</div>
             </div>
             <div class="col-md-3">
                 <div class="text-muted small">Kategori</div>
-                <div class="fw-semibold">{{ ucwords(str_replace('-', ' ', $ticket->category)) }}</div>
+                <div class="fw-semibold">{{ $ticket->category_label }}</div>
             </div>
             <div class="col-md-3">
                 <div class="text-muted small">Bidang Penanggung Jawab</div>

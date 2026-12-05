@@ -82,11 +82,14 @@ class LearningRoomTest extends TestCase
             'revision' => $quiz->revision, 'answers' => [$quiz->quiz['questions'][0]['id'] => 0],
         ])->assertRedirect();
         $this->get(route('participant.learning.quiz', [$training, $quiz]))->assertOk()->assertSee('100,00');
+        $this->get($room)->assertSee('Yakin ingin mengumpulkan tugas ini?');
         $this->post(route('participant.learning.assignment', [$training, $assignment]), [
             'submission' => UploadedFile::fake()->create('jawaban.pdf', 10, 'application/pdf'),
         ])->assertRedirect();
         $this->get($room)->assertOk()->assertSee('3 dari 4 aktivitas selesai')->assertSee('75%')
             ->assertSee('Putar Video');
+        $this->get(route('participant.training.show', $training))->assertOk()
+            ->assertSee('3 dari 4 aktivitas selesai')->assertSee('aria-valuenow="75"', false);
         $this->assertDatabaseMissing('evaluation_results_l2', ['participant_id' => $participant->id]);
         $submission = $assignment->progress()->sole();
         $this->actingAs($admin)->get(route('learning.submissions.download', [$training, $assignment, $submission]))->assertDownload('jawaban.pdf');
@@ -102,10 +105,27 @@ class LearningRoomTest extends TestCase
         $this->assertEquals($submission->updated_at, $submission->fresh()->updated_at);
         $this->actingAs($learner)->get($room)->assertSee('Nilai tugas 87,50 / 100');
         $this->put($grade, $gradeInput)->assertForbidden();
-        $this->post(route('participant.learning.assignment', [$training, $assignment]), [
+        $assignmentUpload = route('participant.learning.assignment', [$training, $assignment]);
+        $resetReview = route('learning.submissions.reset', [$training, $assignment, $submission]);
+        $resetInput = ['submission_version' => hash('sha256', $submission->path)];
+        $replacement = fn () => [
             'submission' => UploadedFile::fake()->createWithContent('jawaban-baru.pdf', "%PDF-1.4\n%%EOF"),
-        ])->assertRedirect();
+        ];
+        $this->post($assignmentUpload, $replacement())->assertForbidden();
+        $this->put($resetReview, $resetInput)->assertForbidden();
+        $this->get($room)->assertDontSee('Ajukan Reset Pengumpulan')->assertSee('Nilai tugas 87,50');
+        $this->actingAs($admin)->get($assignmentResults)->assertSee('Reset Pengumpulan');
+        $this->put($resetReview, $resetInput)->assertRedirect();
+        Storage::disk('local')->assertMissing($submission->path);
+        $this->assertFalse((bool) $submission->fresh()->automatic_checked);
+        $assignment->update(['due_at' => now()->subMinute()]);
+        $this->actingAs($learner)->get($room)->assertSee('Pengelola membuka unggahan ulang');
+        $this->post($assignmentUpload, $replacement())->assertRedirect();
+        $this->post($assignmentUpload, $replacement())->assertForbidden();
+        $assignment->update(['due_at' => null]);
         $this->get($room)->assertSee('Menunggu penilaian')->assertDontSee('Nilai tugas 87,50');
+        $this->actingAs($admin)->from($assignmentResults)->put($resetReview, $resetInput)
+            ->assertRedirect($assignmentResults)->assertSessionHasErrors('submission_version');
         $this->actingAs($admin)->from($assignmentResults)->put($grade, $gradeInput)
             ->assertRedirect($assignmentResults)->assertSessionHasErrors('score');
         $this->assertNull($submission->fresh()->result);
@@ -373,9 +393,13 @@ class LearningRoomTest extends TestCase
         $projectUpdate = route('learning.update', [$training, $project]);
         $this->put($projectUpdate, $projectFields + ['project_groups' => [$projectRoster[1]]])->assertRedirect($manage);
         $this->actingAs($learner)->get($room)->assertOk()->assertSee('Opsional')->assertSee('Kirim Laporan')
+            ->assertSee('Yakin ingin mengumpulkan laporan ini?')
             ->assertSee('Tandai Aktivitas Sesudah Mini Project selesai');
         $this->post(route('participant.learning.manual', [$training, $followingActivity]))->assertRedirect();
-        $this->get($room)->assertOk()->assertSee('Kelas selesai.')->assertSee('100%');
+        $beforeProject = $this->get($room)->assertOk()->viewData();
+        $total = $beforeProject['countedActivities']->count();
+        $this->assertTrue($beforeProject['countedActivities']->contains('id', $project->id));
+        $this->assertSame($total - 1, $beforeProject['finishedCount']);
         $this->post($uploadReport, [
             'submission' => UploadedFile::fake()->createWithContent('laporan.pdf', "%PDF-1.4\n%%EOF"),
         ])->assertRedirect()->assertSessionHasNoErrors();
@@ -386,7 +410,8 @@ class LearningRoomTest extends TestCase
         $legacyReport->automatic_checked = false;
         $legacyReport->automatic_completed_at = null;
         $this->assertTrue($project->isChecked($legacyReport));
-        $this->get($room)->assertOk()->assertSee('laporan.pdf')->assertSee('Laporan diterima. Menunggu pembagian kelompok');
+        $this->get($room)->assertOk()->assertSee('laporan.pdf')->assertSee('Laporan diterima. Menunggu pembagian kelompok')
+            ->assertSee($total.' dari '.$total.' aktivitas selesai')->assertSee('100%');
         $adminPdf = route('learning.submissions.project.report', [$training, $project, $participant]);
         $adminResults = route('learning.submissions', [$training, $project]);
         $this->get($adminPdf)->assertForbidden();
@@ -456,10 +481,20 @@ class LearningRoomTest extends TestCase
         $this->actingAs($learner)->get($room)->assertOk()->assertSee('Kelompok A')->assertSee('Nilai Mini Project 86,00 / 100');
         $this->post($uploadReport, [
             'submission' => UploadedFile::fake()->createWithContent('laporan-revisi.pdf', "%PDF-1.4\n%%EOF"),
+        ])->assertForbidden();
+        $this->actingAs($admin)->get($adminResults)->assertSee('Reset Pengumpulan');
+        $this->put(route('learning.submissions.reset', [$training, $project, $report]), [
+            'submission_version' => hash('sha256', $report->path),
+        ])->assertRedirect();
+        $this->assertNull($report->fresh()->summary_scores);
+        $this->assertNull($report->fresh()->automatic_completed_at);
+        $this->actingAs($learner);
+        $this->post($uploadReport, [
+            'submission' => UploadedFile::fake()->createWithContent('laporan-revisi.pdf', "%PDF-1.4\n%%EOF"),
         ])->assertRedirect();
         $this->assertNull($report->fresh()->result);
         $this->assertTrue((bool) $report->fresh()->automatic_checked);
-        $this->assertEquals($report->automatic_completed_at, $report->fresh()->automatic_completed_at);
+        $this->assertNotNull($report->fresh()->automatic_completed_at);
         $this->actingAs($teacher)->from($projectForm)->put($projectSave, $assessment)->assertSessionHasErrors('report_version');
 
 

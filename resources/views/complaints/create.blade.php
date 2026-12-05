@@ -1,9 +1,6 @@
-@extends($widget ? 'layouts.complaint-widget' : ($guest ? 'layouts.auth' : 'layouts.master'))
+@extends($widget ? 'layouts.complaint-widget' : 'layouts.master')
 @section('integral_theme', 'light')
 @section('title', 'Buat Pengaduan')
-@if($guest && !$widget)
-    @include('complaints.guest-styles')
-@endif
 
 @section('content')
 <main class="container py-4" style="max-width:760px">
@@ -12,7 +9,7 @@
         @if($guest)
             <a href="{{ route('complaints.guest.track', ['widget' => $widget ? 1 : null]) }}" class="btn btn-outline-primary">Lacak Tiket</a>
         @else
-            <a href="{{ route('complaints.index', ['widget' => $widget ? 1 : null]) }}" class="btn btn-outline-secondary">Riwayat Pengaduan</a>
+            <a href="{{ route($widget ? 'complaints.index' : 'complaints.mine', ['widget' => $widget ? 1 : null]) }}" class="btn btn-outline-secondary">Riwayat Pengaduan</a>
         @endif
     </div>
     <div class="card"><div class="card-body">

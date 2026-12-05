@@ -157,20 +157,9 @@
                             </button>
                             <ul class="dropdown-menu dropdown-menu-end shadow">
                                 @if($canManage)
-                                    <li>
-                                         <form action="{{ route('documents.folder.privacy', $folder->id) }}" method="POST" onsubmit="return confirm('Yakin ingin mengatur folder ini menjadi {{ $folder->is_public ? 'Private' : 'Public' }}? \n\nPERINGATAN: Seluruh file dan sub-folder di dalamnya akan ikut menjadi {{ $folder->is_public ? 'Private' : 'Public' }}!')">
-                                         @csrf @method('PUT')
-                                            <button class="dropdown-item">
-                                                <i class="bx {{ $folder->is_public ? 'bx-lock text-danger' : 'bx-globe text-success' }} me-2"></i>
-                                                  Set {{ $folder->is_public ? 'Private' : 'Public' }}
-                                            </button>
-                                        </form>
-                                    </li>
+                                    <li><a class="dropdown-item" href="{{route('documents.folder.sharing',$folder)}}"><i class="bx bx-share-alt me-2 text-primary"></i>Atur Berbagi</a></li>
                                 @endif
-                                @if($canManage)
-                                    <li><a class="dropdown-item" href="{{route('documents.folder.sharing',$folder)}}"><i class="bx bx-user-plus me-2 text-primary"></i>Bagikan ke Pengguna</a></li>
-                                @endif
-                                @if($folder->is_public)
+                                @if($folder->is_public && ($folder->share_permission !== 'editor' || $canManage))
                                     <li>
                                         <a class="dropdown-item" href="javascript:void(0)" 
                                         onclick="copyShareLink('{{ route('documents.public', $folder->share_token) }}')">

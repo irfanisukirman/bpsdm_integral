@@ -23,6 +23,7 @@
                                 <small class="d-block text-muted">{{ count($submission->quizScores()) }} percobaan</small>
                             @else
                                 <a href="{{ route('learning.submissions.download', [$training, $activity, $submission]) }}"><i class="bx bx-download me-1"></i>{{ $submission->filename }}</a>
+                                @include('learning.submission-reset-button', ['entry' => $submission])
                             @endif
                         </td>
                         @if($assignment)

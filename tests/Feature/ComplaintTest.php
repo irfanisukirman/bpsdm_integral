@@ -44,9 +44,11 @@ class ComplaintTest extends TestCase
     {
         $this->get(route('login'))->assertOk()
             ->assertSee('class="btn btn-primary complaint-launcher', false)
-            ->assertSee(route('complaints.guest.availability'))
+            ->assertSee('data-complaint-availability="'.route('complaints.guest.availability', [], false).'"', false)
+            ->assertSee('data-complaint-frame-recovery', false)
             ->assertDontSee('data-complaint-heartbeat', false);
-        $this->get(route('complaints.guest.create', ['widget' => 1]))->assertOk()->assertSee('class="complaint-embedded"', false);
+        $this->get(route('complaints.guest.create', ['widget' => 1]))->assertOk()->assertSee('class="complaint-embedded"', false)
+            ->assertDontSee('class="complaint-widget"', false);
         $this->get(route('complaints.guest.track', ['widget' => 1]))->assertOk()->assertSee('class="complaint-embedded"', false);
         $response = $this->post(route('complaints.guest.store', ['widget' => 1]), [
             'category' => 'account',
@@ -162,7 +164,7 @@ class ComplaintTest extends TestCase
         ])->assertRedirect($chatPage);
         $this->actingAs($participant)->getJson(route('complaints.unread-replies'))->assertOk()
             ->assertJsonPath('count', 1)
-            ->assertJsonPath('url', route('complaints.show', ['ticket' => $ticket, 'widget' => 1]));
+            ->assertJsonPath('url', route('complaints.show', ['ticket' => $ticket, 'widget' => 1], false));
         $firstMessage = $ticket->messages()->oldest('id')->firstOrFail();
         $reply = $ticket->messages()->latest('id')->firstOrFail();
         $firstMessage->forceFill(['created_at' => $reply->created_at])->save();
@@ -224,7 +226,7 @@ class ComplaintTest extends TestCase
     public function test_guest_can_track_a_ticket_and_view_staff_reply_without_login(): void
     {
         Storage::fake('local');
-        $this->get(route('login'))->assertOk()->assertSee('Pengaduan Kendala Login')->assertSee('Lacak Tiket');
+        $this->get(route('login'))->assertOk()->assertSee('Buka bantuan Integral')->assertSee('Lacak Tiket');
         $response = $this->post(route('complaints.guest.store'), [
             'category' => 'account',
             'message' => 'Saya tidak dapat masuk.',

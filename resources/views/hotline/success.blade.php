@@ -33,11 +33,11 @@
                         </tr>
                         <tr>
                             <td class="text-muted">Layanan</td>
-                            <td class="fw-semibold">{{ ucwords(str_replace('-', ' ', $ticket->service)) }}</td>
+                            <td class="fw-semibold">{{ $ticket->service_label }}</td>
                         </tr>
                         <tr>
                             <td class="text-muted">Kategori</td>
-                            <td class="fw-semibold">{{ ucwords(str_replace('-', ' ', $ticket->category)) }}</td>
+                            <td class="fw-semibold">{{ $ticket->category_label }}</td>
                         </tr>
                         <tr>
                             <td class="text-muted">Status</td>

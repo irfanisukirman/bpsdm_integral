@@ -30,23 +30,33 @@
     <section class="integral-results">
         <div class="card result-summary mb-4"><div class="card-body p-4">
             <div class="d-flex flex-column flex-sm-row gap-3 justify-content-between">
-                <div><small class="text-primary fw-bold text-uppercase">Hasil pencarian</small><h4 class="mt-1 mb-2">{{ $result['answer'] }}</h4><p class="text-muted mb-0">{{ $result['caveat'] }}</p></div>
+                <div><small class="text-primary fw-bold text-uppercase">Hasil pencarian</small><h4 class="mt-1 mb-2">{{ $result['answer'] }}</h4>@if($result['caveat'])<p class="text-muted mb-0">{{ $result['caveat'] }}</p>@endif</div>
                 <small class="text-muted text-nowrap"><i class="bx bx-time-five me-1"></i>{{ $result['generated_at']->format('H:i') }} WIB</small>
             </div>
         </div></div>
         <div class="row g-3">
         @forelse($result['items'] as $item)
             <div class="col-md-6 col-xl-4">
-                <a href="{{ $item['url'] }}" class="card result-card h-100 text-body text-decoration-none">
+                @if($item['url'])
+                    <a href="{{ $item['url'] }}" class="card result-card h-100 text-body text-decoration-none">
+                @else
+                    <div class="card result-card h-100 text-body">
+                @endif
                     <div class="card-body"><div class="d-flex gap-3">
                         <span class="result-icon bg-label-{{ $item['tone'] }}"><i class="bx bx-data"></i></span>
-                        <div class="min-w-0"><h6 class="mb-1">{{ $item['title'] }}</h6><small class="text-muted d-block mb-3">{!! $item['subtitle'] !!}</small><span class="badge bg-label-{{ $item['tone'] }}">{{ $item['metric'] }}</span></div>
+                        <div class="min-w-0"><h6 class="mb-1">{{ $item['title'] }}</h6>
+                            @if($item['subtitle'])<small class="text-muted d-block mb-2">{{ $item['subtitle'] }}</small>@endif
+                            @if($item['metric'])<span class="badge bg-label-{{ $item['tone'] }} text-wrap text-start">{{ $item['metric'] }}</span>@endif
+                        </div>
                     </div></div>
+                @if($item['url'])
                     <div class="card-footer bg-transparent border-top d-flex justify-content-between"><small>Buka sumber data</small><i class="bx bx-right-arrow-alt"></i></div>
-                </a>
+                    </a>
+                @else
+                    </div>
+                @endif
             </div>
         @empty
-            <div class="col-12 text-center py-5"><i class="bx bx-search-alt fs-1 text-muted"></i><h5 class="mt-3">Data tidak ditemukan</h5><p class="text-muted mb-0">Coba gunakan kata pencarian yang berbeda.</p></div>
         @endforelse
         </div>
     </section>

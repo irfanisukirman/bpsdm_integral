@@ -24,7 +24,6 @@
     <div class="menu-inner-shadow"></div>
 
     <ul class="menu-inner py-3">
-        @include('layouts.role-access')
         @if(in_array(Auth::user()->role, ['superadmin', 'admin_bidang'], true))
             <li class="menu-item {{ request()->routeIs('dashboard') ? 'active' : '' }}"><a href="{{ route('dashboard') }}" class="menu-link"><i class="menu-icon bx bx-home-circle"></i><div class="fw-bold">Dashboard Admin</div></a></li>
         @endif
@@ -33,6 +32,7 @@
                 <a href="{{ route('ai-assistant.index') }}" class="menu-link"><i class="menu-icon bx bx-bot"></i><div class="fw-bold">Asisten AI</div></a>
             </li>
         @endif
+
         @if(in_array(Auth::user()->role, ['superadmin', 'admin_bidang'], true))
             <li class="menu-item {{ request()->routeIs('complaints.inbox') ? 'active' : '' }}">
                 <a href="{{ route('complaints.inbox') }}" class="menu-link" data-complaint-heartbeat="{{ route('complaints.heartbeat') }}">
@@ -107,7 +107,7 @@
         @endif
 
         @if(in_array(Auth::user()->role, ['superadmin', 'admin_bidang']))
-            <li class="menu-item {{ request()->is('trainings*') && !request()->is('*attendance*') && !request()->is('*monitoring*') && !request()->is('*evaluasi*') ? 'active' : '' }}">
+            <li class="menu-item {{ !isset(\App\Models\Training::PROGRAM_SPACES[$programSpace ?? 'pelatihan']) && request()->is('trainings*') && !request()->is('*attendance*') && !request()->is('*monitoring*') && !request()->is('*evaluasi*') ? 'active' : '' }}">
                 <a href="{{ route('trainings.index') }}" class="menu-link"><i class="menu-icon bx bx-collection"></i><div>Daftar Pelatihan</div>@if($menuNoticeCount('trainings'))<span class="badge bg-danger rounded-pill ms-auto menu-notification-badge" title="Notifikasi baru">{{$menuNoticeCount('trainings')>99?'99+':$menuNoticeCount('trainings')}}</span>@endif</a>
             </li>
 
@@ -124,8 +124,8 @@
         @endif
 
         @if(!in_array(Auth::user()->role, ['superadmin', 'admin_bidang'], true))
-            <li class="menu-item {{ request()->routeIs('hotline.my') ? 'active' : '' }}">
-                <a href="{{ route('hotline.my') }}" class="menu-link"><i class="menu-icon bx bx-support"></i><div>Aduan Saya</div></a>
+            <li class="menu-item {{ request()->routeIs('complaints.mine', 'complaints.index', 'hotline.my') ? 'active' : '' }}">
+                <a href="{{ route('complaints.mine') }}" class="menu-link"><i class="menu-icon bx bx-support"></i><div>Aduan Saya</div></a>
             </li>
         @endif
 
@@ -146,6 +146,23 @@
                     <div>Kelola Alumni</div>
                 </a>
             </li>
+            <li class="menu-header small text-uppercase">
+                <span class="menu-header-text text-wrap">Pembelajaran Mandiri dan Micro Teaching</span>
+            </li>
+            <li class="menu-item {{ request()->routeIs('learning-organizers.*') ? 'active' : '' }}">
+                <a href="{{ route('learning-organizers.index') }}" class="menu-link">
+                    <i class="menu-icon bx bx-buildings"></i><div>Kelola Penyelenggara</div>
+                </a>
+            </li>
+            @foreach(\App\Models\Training::PROGRAM_SPACES as $space => $label)
+                <li class="menu-item {{ request()->routeIs($space.'.index') || ($programSpace ?? null) === $space ? 'active' : '' }}">
+                    <a href="{{ route($space.'.index') }}" class="menu-link">
+                        <img class="menu-icon flex-shrink-0" src="{{ asset('assets/img/icons/'.$space.'.png') }}"
+                             alt="" width="22" height="22" style="object-fit: contain;">
+                        <div>{{ $label }}</div>
+                    </a>
+                </li>
+            @endforeach
         @endif
 
         @if(Auth::user()->canAccessLaporan())
@@ -362,37 +379,6 @@
             </li>
         @endif
 
-        @if(in_array(Auth::user()->role, ['superadmin', 'admin_bidang']))
-            <li class="menu-header small text-uppercase"><span class="menu-header-text">Kelola Layanan</span></li>
-            <li class="menu-item {{ request()->routeIs('ticketing.*') && !request()->routeIs('ticketing.master.*') ? 'active' : '' }}">
-                <a href="{{ route('ticketing.dashboard') }}" class="menu-link"><i class="menu-icon tf-icons bx bx-support"></i><div>Manajemen Layanan</div>@if($menuNoticeCount('ticketing'))<span class="badge bg-danger rounded-pill ms-auto menu-notification-badge" title="Tiket menunggu tindakan">{{$menuNoticeCount('ticketing')>99?'99+':$menuNoticeCount('ticketing')}}</span>@endif</a>
-            </li>
-            @if(Auth::user()->role === 'superadmin')
-            <li class="menu-item {{ request()->routeIs('ticketing.master.*') ? 'active open' : '' }}">
-                <a href="javascript:void(0);" class="menu-link menu-toggle">
-                    <i class="menu-icon tf-icons bx bx-cog"></i>
-                    <div>Master Data</div>
-                </a>
-                <ul class="menu-sub">
-                    <li class="menu-item {{ request()->routeIs('ticketing.master.categories*') ? 'active' : '' }}">
-                        <a href="{{ route('ticketing.master.categories') }}" class="menu-link"><div>Kategori Aduan</div></a>
-                    </li>
-                    <li class="menu-item {{ request()->routeIs('ticketing.master.services*') ? 'active' : '' }}">
-                        <a href="{{ route('ticketing.master.services') }}" class="menu-link"><div>Layanan</div></a>
-                    </li>
-                    <li class="menu-item {{ request()->routeIs('ticketing.master.bidang*') ? 'active' : '' }}">
-                        <a href="{{ route('ticketing.master.bidang') }}" class="menu-link"><div>Bidang</div></a>
-                    </li>
-                    <li class="menu-item {{ request()->routeIs('ticketing.master.routing*') ? 'active' : '' }}">
-                        <a href="{{ route('ticketing.master.routing') }}" class="menu-link"><div>Routing</div></a>
-                    </li>
-                    <li class="menu-item {{ request()->routeIs('ticketing.master.sla*') ? 'active' : '' }}">
-                        <a href="{{ route('ticketing.master.sla') }}" class="menu-link"><div>SLA</div></a>
-                    </li>
-                </ul>
-            </li>
-            @endif
-        @endif
         <li class="menu-spacer" aria-hidden="true"></li>
 
     </ul>

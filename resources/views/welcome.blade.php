@@ -422,6 +422,14 @@
             height: 46px;
             object-fit: contain;
         }
+        .welcome-stat {
+            background: rgba(255, 255, 255, .12);
+            border: 1px solid rgba(255, 255, 255, .24);
+            box-shadow: 0 .5rem 1.25rem rgba(0, 45, 23, .13);
+        }
+        .welcome-stat h2 { font-variant-numeric: tabular-nums; }
+        .welcome-stat p { line-height: 1.4; }
+
         .integration-card__status {
             display: inline-flex;
             align-items: center;
@@ -512,19 +520,15 @@
                     <li class="nav-item"><a class="nav-link fw-semibold px-3" href="#integrasi-aplikasi">Aplikasi Utama</a></li>
 
                     <li class="nav-item">
-                        <a class="nav-link fw-semibold px-3" href="#features">Fitur</a>
-                    </li>
-                    <li class="nav-item">
                         <a class="nav-link fw-semibold px-3" href="#stats">Statistik</a>
                     </li>
                     <li class="nav-item">
-                        <a class="nav-link fw-semibold px-3" href="#jadwal-hari-ini">Jadwal Hari Ini</a>
+                        <a class="nav-link fw-semibold px-3" href="#daftar-pelatihan">Daftar Pelatihan</a>
                     </li>
                     <li class="nav-item"><a class="nav-link fw-semibold px-3" href="#kalender-kegiatan">Kalender</a></li>
                     <li class="nav-item"><a class="nav-link fw-semibold px-3" href="#aset-publik">Aset</a></li>
                     <li class="nav-item"><a class="nav-link fw-semibold px-3" href="{{ route('public.asset-rentals.index') }}">Reservasi Fasilitas</a></li>
                     @if($showComplaintWidget)
-                        <li class="nav-item"><a class="nav-link fw-semibold px-3" href="{{ route(auth()->guest() ? 'complaints.guest.create' : 'complaints.create') }}" title="Bantuan Integral"><i class="bx bx-support me-1"></i>Buat Aduan</a></li>
                     @endif
                 </ul>
                 
@@ -562,7 +566,7 @@
                     <p class="hero-description mb-0">Satu platform untuk mengelola pelatihan, peserta, presensi, evaluasi, dokumen, sertifikat, monitoring, dan pelaporan secara terpadu.</p>
                     <div class="d-flex gap-3 hero-btns hero-actions mt-4">
                         <a href="{{ route('login') }}" class="btn btn-integral btn-primary-gradient btn-lg shadow"><i class="bx bx-log-in-circle me-1"></i> Masuk Integral</a>
-                        <a href="#features" class="btn btn-outline-secondary btn-lg btn-integral">Jelajahi Ekosistem <i class="bx bx-down-arrow-alt ms-1"></i></a>
+                        <a href="#daftar-pelatihan" class="btn btn-outline-secondary btn-lg btn-integral">Lihat Daftar Pelatihan <i class="bx bx-down-arrow-alt ms-1"></i></a>
                     </div>
                 </div>
                 <div class="col-lg-6 animate__animated animate__fadeInRight">
@@ -611,43 +615,7 @@
         </div>
     </section>
 
-    <!-- FEATURES SECTION -->
-    <section id="features" class="py-5 bg-white">
-        <div class="container py-5">
-            <div class="text-center mb-5">
-                <span class="section-tag">Kecanggihan Sistem</span>
-                <h2 class="fw-extrabold text-dark h1">Ekosistem Terintegrasi</h2>
-                <p class="text-muted mx-auto" style="max-width: 720px;">Satu sistem untuk mengelola pelatihan, evaluasi, dokumen, layanan internal, dan pelaporan organisasi secara terpadu.</p>
-            </div>
-            @include('partials.public-features')
-            <div class="row g-4 mt-2 d-none" aria-hidden="true">
-                <!-- Kalender -->
-                <div class="col-md-4">
-                    <div class="feature-card">
-                        <div class="icon-box"><i class="bx bx-calendar-event"></i></div>
-                        <h4 class="fw-bold text-dark">Kalender Pintar</h4>
-                        <p class="text-muted">Manajemen jadwal pelatihan Standar & Blended Learning secara sistematis per bidang kerja.</p>
-                    </div>
-                </div>
-                <!-- Monitoring -->
-                <div class="col-md-4">
-                    <div class="feature-card">
-                        <div class="icon-box"><i class="bx bx-shield-quarter"></i></div>
-                        <h4 class="fw-bold text-dark">Real-time Monitoring</h4>
-                        <p class="text-muted">Pemantauan tahapan penyelenggaraan dengan sistem notifikasi tindak lanjut otomatis antar bidang.</p>
-                    </div>
-                </div>
-                <!-- Evaluasi -->
-                <div class="col-md-4">
-                    <div class="feature-card">
-                        <div class="icon-box"><i class="bx bx-analyse"></i></div>
-                        <h4 class="fw-bold text-dark">Analitik L3 & L4</h4>
-                        <p class="text-muted">Evaluasi dampak pelatihan (Kirkpatrick 360°) untuk mengukur perubahan perilaku dan hasil kerja.</p>
-                    </div>
-                </div>
-            </div>
-        </div>
-    </section>
+    @include('partials.public-training-list')
 
     <section id="stats" class="py-5" style="background: linear-gradient(135deg, #008444 0%, #006430 100%); position: relative; overflow: hidden;">
         <!-- Dekorasi Background -->
@@ -655,151 +623,13 @@
         
         <div class="container py-5 position-relative" style="z-index: 2;">
             @include('partials.public-stats', ['stats' => $stats])
-            <div class="row text-center d-none" aria-hidden="true">
-                <!-- Statistik 1: Total Pelatihan -->
-                <div class="col-6 col-md-3 mb-4 mb-md-0 animate__animated animate__fadeInUp">
-                    <div class="p-3">
-                        <div class="icon-box-white mx-auto mb-3">
-                            <i class="bx bx-collection"></i>
-                        </div>
-                        <h2 class="text-white fw-bold counter" data-target="{{ $stats['total_training'] }}">0</h2>
-                        <p class="text-white opacity-75 text-uppercase small fw-bold">Total Pelatihan</p>
-                    </div>
-                </div>
-
-                <!-- Statistik 2: Total Peserta -->
-                <div class="col-6 col-md-3 mb-4 mb-md-0 animate__animated animate__fadeInUp" style="animation-delay: 0.1s;">
-                    <div class="p-3">
-                        <div class="icon-box-white mx-auto mb-3">
-                            <i class="bx bx-group"></i>
-                        </div>
-                        <h2 class="text-white fw-bold counter" data-target="{{ $stats['total_participants'] }}">0</h2>
-                        <p class="text-white opacity-75 text-uppercase small fw-bold">Alumni Terdaftar</p>
-                    </div>
-                </div>
-
-                <!-- Statistik 3: Kepuasan L1 -->
-                <div class="col-6 col-md-3 mb-4 mb-md-0 animate__animated animate__fadeInUp" style="animation-delay: 0.2s;">
-                    <div class="p-3">
-                        <div class="icon-box-white mx-auto mb-3">
-                            <i class="bx bx-smile"></i>
-                        </div>
-                        <h2 class="text-white fw-bold"><span class="counter" data-target="{{ $stats['satisfaction_rate'] }}">0</span><small class="fs-4">%</small></h2>
-                        <p class="text-white opacity-75 text-uppercase small fw-bold">Indeks Kepuasan</p>
-                    </div>
-                </div>
-
-                <!-- Statistik 4: Dampak L3/L4 -->
-                <div class="col-6 col-md-3 mb-4 mb-md-0 animate__animated animate__fadeInUp" style="animation-delay: 0.3s;">
-                    <div class="p-3">
-                        <div class="icon-box-white mx-auto mb-3">
-                            <i class="bx bx-trending-up"></i>
-                        </div>
-                        <h2 class="text-white fw-bold counter" data-target="{{ $stats['impact_score'] }}">0</h2>
-                        <p class="text-white opacity-75 text-uppercase small fw-bold">Skor Dampak (L3/L4)</p>
-                    </div>
-                </div>
-            </div>
-        </div>
-    </section>
-
-    {{-- SEKSI JADWAL PELATIHAN HARI INI --}}
-    <section id="jadwal-hari-ini" class="py-5 bg-light">
-        <div class="container py-5">
-            <div class="text-center mb-5 animate__animated animate__fadeIn">
-                <span class="section-tag">Live Report</span>
-                <h2 class="fw-bold text-dark">Jadwal Pelatihan Hari Ini</h2>
-                <p class="text-muted">Pantau kegiatan yang sedang berlangsung secara real-time</p>
-                <div class="badge bg-label-primary px-3 py-2">
-                    <i class="bx bx-calendar me-1"></i> {{ \Carbon\Carbon::now()->translatedFormat('l, d F Y') }}
-                </div>
-            </div>
-
-            <div class="row justify-content-center">
-                @forelse($trainingsToday as $t)
-                    <div class="col-lg-10 mb-4">
-                        <div class="card border-0 shadow-sm overflow-hidden animate__animated animate__fadeInUp">
-                            <div class="row g-0">
-                                <!-- Sisi Kiri: Info Pelatihan -->
-                                <div class="col-md-4 bg-primary p-4 text-white d-flex flex-column justify-content-center">
-                                    <small class="text-uppercase opacity-75 fw-bold" style="letter-spacing: 1px;">Pelatihan</small>
-                                    <h4 class="text-white fw-bold mb-2">{{ $t->nama_pelatihan }}</h4>
-                                    <div class="d-flex align-items-center mb-3">
-                                        <span class="badge bg-white text-primary me-2">Angkatan {{ $t->angkatan }}</span>
-                                        <span class="badge bg-label-white">{{ strtoupper($t->model) }}</span>
-                                    </div>
-                                    <hr class="opacity-25">
-                                    <div class="small">
-                                        <i class="bx bx-time-five me-1"></i> {{ \Carbon\Carbon::parse($t->tgl_mulai)->format('d M') }} - {{ \Carbon\Carbon::parse($t->tgl_selesai)->format('d M Y') }}
-                                    </div>
-                                </div>
-
-                                <!-- Sisi Kanan: Kegiatan Saat Ini -->
-                                <div class="col-md-8 p-4 bg-white">
-                                    <div class="d-flex justify-content-between align-items-start mb-3">
-                                        <div>
-                                            <h6 class="text-muted mb-1 text-uppercase small fw-bold">Kegiatan Jam Berjalan:</h6>
-                                            @php $current = $t->current_activity; @endphp
-                                            @if($current)
-                                                <h3 class="fw-bold text-dark mb-0">
-                                                    <span class="live-pulse-red me-2"></span>
-                                                    {{ $current->activity }}
-                                                </h3>
-                                                <p class="text-primary fw-bold mt-1">
-                                                    <i class="bx bx-time me-1"></i> {{ substr($current->start_time, 0, 5) }} - {{ substr($current->end_time, 0, 5) }} WIB
-                                                </p>
-                                            @else
-                                                <h4 class="text-muted italic">Istirahat / Tidak ada jadwal jam ini</h4>
-                                            @endif
-                                        </div>
-                                        <div class="text-end">
-                                            <small class="text-muted d-block">Status:</small>
-                                            @php $sisa = $t->sisa_hari; @endphp
-                                            <span class="badge {{ $sisa <= 1 ? 'bg-label-danger' : 'bg-label-success' }} fw-bold">
-                                                {{ $sisa == 0 ? 'HARI TERAKHIR' : $sisa . ' HARI TERSISA' }}
-                                            </span>
-                                        </div>
-                                    </div>
-                                    
-                                    <div class="mt-4 pt-2 border-top">
-                                        <div class="d-flex justify-content-between align-items-center">
-                                            <div class="d-flex align-items-center text-muted small">
-                                                <i class="bx bx-map-pin me-1 text-danger"></i> {{ $t->lokasi }}
-                                            </div>
-                                            <a href="{{ route('login') }}" class="btn btn-sm btn-outline-primary rounded-pill">
-                                                Absen Sekarang <i class="bx bx-right-arrow-alt ms-1"></i>
-                                            </a>
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                @empty
-                    <div class="col-md-6 text-center py-5 glass-effect">
-                        <i class="bx bx-calendar-x display-1 text-muted opacity-25"></i>
-                        <h5 class="mt-3 text-muted">Tidak ada jadwal pelatihan yang aktif hari ini.</h5>
-                    </div>
-                @endforelse
-            </div>
         </div>
     </section>
 
     <section id="kalender-kegiatan" class="py-5 bg-white">
         <div class="container py-5">
             <div class="text-center mb-5"><span class="section-tag">Agenda BPSDM</span><h2 class="fw-bold">Kalender Kegiatan</h2><p class="text-muted">Jadwal pelatihan dan agenda publik BPSDM dalam satu kalender.</p></div>
-            @include('partials.public-agenda-list', ['publicSchedules' => $publicSchedules])
-            <div class="row g-4 d-none" aria-hidden="true">
-                @forelse($publicAgendas as $agenda)
-                    <div class="col-md-6 col-lg-4"><div class="card h-100 border-0 shadow-sm"><div class="card-body">
-                        <div class="d-flex justify-content-between"><span class="badge bg-label-primary">{{ ucfirst($agenda->agenda_type) }}</span><span class="badge bg-label-info">{{ ucfirst($agenda->scope) }}</span></div>
-                        <h5 class="fw-bold mt-3">{{ $agenda->name }}</h5><p class="text-muted">{{ \Illuminate\Support\Str::limit($agenda->description, 130) }}</p>
-                        @foreach($agenda->schedules as $schedule)<div class="border-top pt-2 mt-2 small"><strong>{{ $schedule->title ?: $agenda->name }}</strong><br><i class="bx bx-calendar"></i> {{ $schedule->starts_at->translatedFormat('d M Y, H:i') }} – {{ $schedule->ends_at->translatedFormat('d M Y, H:i') }}<br><i class="bx bx-map"></i> {{ $agenda->scope === 'internal' ? $schedule->bookings->pluck('asset.name')->filter()->join(', ') : $schedule->external_place }}</div>@endforeach
-                    </div></div></div>
-                @empty
-                    <div class="col-12 text-center text-muted py-5">Belum ada agenda publik mendatang.</div>
-                @endforelse
-            </div>
+            @include('partials.public-agenda-list')
         </div>
     </section>
 
@@ -884,35 +714,6 @@
 
         const counters = document.querySelectorAll('.counter');
         const speed = 200; // Semakin besar angka, semakin lambat
-
-        const runCounter = () => {
-            counters.forEach(counter => {
-                const updateCount = () => {
-                    const target = +counter.getAttribute('data-target');
-                    const count = +counter.innerText;
-                    const inc = target / speed;
-
-                    if (count < target) {
-                        counter.innerText = Math.ceil(count + inc);
-                        setTimeout(updateCount, 15);
-                    } else {
-                        counter.innerText = target;
-                    }
-                };
-                updateCount();
-            });
-        };
-
-        // Trigger counter saat seksi terlihat (Intersection Observer)
-        const statsSection = document.querySelector('#stats');
-        const observer = new IntersectionObserver((entries) => {
-            if (entries[0].isIntersecting) {
-                runCounter();
-                observer.unobserve(statsSection);
-            }
-        }, { threshold: 0.5 });
-
-        observer.observe(statsSection);
 
         const assetToggle = document.getElementById('togglePublicAssets');
         if (assetToggle) {

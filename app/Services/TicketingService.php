@@ -1,7 +1,6 @@
 <?php
 namespace App\Services;
 use App\Models\Ticket;
-use App\Models\TicketMessage;
 use App\Models\TicketStatusHistory;
 use App\Models\TicketRoutingRule;
 use App\Models\User;
@@ -9,7 +8,6 @@ use App\Helpers\LogHelper;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use App\Mail\TicketCreatedMail;
-use App\Mail\TicketResponseMail;
 use App\Mail\TicketResolvedMail;
 class TicketingService {
  public static function create(array $data):Ticket{
@@ -43,22 +41,6 @@ $ticket=Ticket::create([
    return $ticket;
   });
  }
-public static function respond(Ticket $ticket,string $message,User $sender,bool $isInternal=false):TicketMessage{
-   $msg=TicketMessage::create([
-    'ticket_id'=>$ticket->id,'sender_name'=>$sender->name,
-    'sender_role'=>$sender->role,'sender_user_id'=>$sender->id,
-    'message'=>$message,'is_internal'=>$isInternal,
-   ]);
-  if($ticket->first_response_at===null&&$sender->role!=='participant'){
-   $ticket->update(['first_response_at'=>now()]);
-  }
-  if($ticket->status==='MENUNGGU_PENGGUNA'&&$sender->role!=='participant'){
-   self::changeStatus($ticket,'DIPROSES',$sender->name,$sender->id,'Pengguna merespons');
-  }
-   if($ticket->email){try{Mail::to($ticket->email)->send(new TicketResponseMail($ticket,$msg));}catch(\Exception $e){}}
-   LogHelper::record('Hotline','Respons tiket: '.$ticket->ticket_number);
-   return $msg;
- }
 public static function changeStatus(Ticket $ticket,string $newStatus,string $changedByName,?int $changedByUserId=null,?string $note=null):void{
    $old=$ticket->status;
    $updates=['status'=>$newStatus];
@@ -75,28 +57,5 @@ public static function changeStatus(Ticket $ticket,string $newStatus,string $cha
    try{Mail::to($ticket->email)->send(new TicketResolvedMail($ticket));}catch(\Exception $e){}
   }
   LogHelper::record('Hotline','Status tiket '.$ticket->ticket_number.' diubah: '.$old.' → '.$newStatus);
- }
- public static function assign(Ticket $ticket,int $userId,string $assignedByName,?int $assignedById=null):void{
-  $pic=User::find($userId);
-  if(!$pic)abort(404);
-  $ticket->update(['assigned_to'=>$userId]);
-  TicketStatusHistory::create(['ticket_id'=>$ticket->id,'from_status'=>$ticket->status,'to_status'=>$ticket->status,'changed_by_name'=>$assignedByName,'changed_by_user_id'=>$assignedById,'note'=>'Ditugaskan ke: '.$pic->name]);
-  LogHelper::record('Hotline','Tiket '.$ticket->ticket_number.' ditugaskan ke: '.$pic->name);
- }
- public static function transfer(Ticket $ticket,string $newBidang,?int $newUserId,string $transferredByName,?int $transferredById=null,?string $note=null):void{
-  $oldBidang=$ticket->bidang;
-  $updates=['bidang'=>$newBidang];
-  if($newUserId)$updates['assigned_to']=$newUserId;
-  $ticket->update($updates);
-  TicketStatusHistory::create(['ticket_id'=>$ticket->id,'from_status'=>$ticket->status,'to_status'=>$ticket->status,'changed_by_name'=>$transferredByName,'changed_by_user_id'=>$transferredById,'note'=>$note??'Dialihkan dari '.$oldBidang.' ke '.$newBidang]);
-  LogHelper::record('Hotline','Tiket '.$ticket->ticket_number.' dialihkan dari '.$oldBidang.' ke '.$newBidang);
- }
- public static function getTicketForUser(Ticket $ticket,?User $user):?Ticket{
-  if(!$user){
-   return null;
-  }
-  if($user->role==='superadmin')return $ticket;
-  if($user->role==='admin_bidang'&&$ticket->bidang===$user->bidang)return $ticket;
-  return null;
  }
 }

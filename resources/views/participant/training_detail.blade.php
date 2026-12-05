@@ -157,9 +157,25 @@
                                                 <div class="avatar bg-info p-2 rounded me-3">
                                                     <i class="bx bx-laptop text-white h3 mb-0"></i>
                                                 </div>
-                                                <div>
+                                                <div class="flex-grow-1 min-w-0">
                                                     <h6 class="mb-1 fw-bold text-dark">Akses Ruang Belajar Digital</h6>
                                                     <p class="small text-muted mb-3">Buka materi, kerjakan aktivitas, dan lihat progres pembelajaran.</p>
+                                                    <div class="mb-3">
+                                                        <div class="d-flex flex-wrap justify-content-between align-items-baseline gap-1 mb-1">
+                                                            <span class="small fw-semibold text-dark">Progres pembelajaran</span>
+                                                            <strong class="text-success">{{ $learningCompletion['percent'] }}%</strong>
+                                                        </div>
+                                                        <div class="progress" role="progressbar" aria-label="Progres pembelajaran" aria-valuenow="{{ $learningCompletion['percent'] }}" aria-valuemin="0" aria-valuemax="100">
+                                                            <div class="progress-bar bg-success" style="width: {{ $learningCompletion['percent'] }}%"></div>
+                                                        </div>
+                                                        <small class="d-block text-muted mt-1">
+                                                            @if($learningCompletion['total'])
+                                                                {{ $learningCompletion['finished'] }} dari {{ $learningCompletion['total'] }} aktivitas selesai
+                                                            @else
+                                                                Belum ada aktivitas yang dihitung dalam progres.
+                                                            @endif
+                                                        </small>
+                                                    </div>
                                                     <a href="{{ route('participant.learning.room', $training) }}" class="btn btn-primary">
                                                         <i class="bx bx-book-open me-1"></i>Masuk Ruang Belajar
                                                     </a>

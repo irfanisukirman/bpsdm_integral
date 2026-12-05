@@ -75,7 +75,9 @@ class UserMultiRoleTest extends TestCase
         $user->roleAssignments()->create(['role' => 'pengelola_magang']);
         $this->actingAs($user)->get(route('guest-book.index'))->assertForbidden();
         $this->post(route('roles.switch'), ['role' => 'resepsionis'])->assertRedirect(route('guest-book.index'));
-        $this->get(route('guest-book.index'))->assertOk()->assertSee('Akses Peran')->assertSee('<select id="sidebarAccessRole" name="role"', false)->assertSee('Buku Tamu')->assertSee('Pengelola Magang/PKL');
+        $this->get(route('guest-book.index'))->assertOk()->assertSee('Akses Peran')
+            ->assertSeeInOrder(['Profil Saya', '<select id="profileAccessRole" name="role"', 'Log Out'], false)
+            ->assertDontSee('sidebarAccessRole')->assertSee('Buku Tamu')->assertSee('Pengelola Magang/PKL');
         $this->get(route('users.index'))->assertForbidden();
         $this->assertSame('participant', $user->fresh()->primaryRole());
         $this->post(route('roles.switch'), ['role' => 'pengelola_magang'])->assertRedirect(route('internships.index'));

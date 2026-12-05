@@ -38,7 +38,11 @@ class TrainingController extends Controller
 {
     public function index(Request $request)
     {
-        $baseQuery = $this->visibleTrainings($request->user());
+        $programSpace = $request->route('program_space') ?? 'pelatihan';
+        if (isset(Training::PROGRAM_SPACES[$programSpace])) {
+            abort_unless(in_array($request->user()->role, ['superadmin', 'admin_bidang'], true), 403);
+        }
+        $baseQuery = $this->visibleTrainings($request->user())->where('program_space', $programSpace);
 
         $today = now('Asia/Jakarta')->toDateString();
         $dashboardStats = [
@@ -88,7 +92,7 @@ class TrainingController extends Controller
 
         $trainings = $query->paginate(12)->withQueryString();
 
-        return view('trainings.index', compact('trainings', 'dashboardStats', 'years'));
+        return view('trainings.index', compact('trainings', 'dashboardStats', 'years', 'programSpace'));
     }
 
     public function exportAnnualSummary(Request $request)
@@ -96,8 +100,13 @@ class TrainingController extends Controller
         $user = $request->user();
         abort_unless(in_array($user->role, ['superadmin', 'admin_bidang'], true), 403);
 
-        $year = (int) $request->validate(['year' => ['required', 'integer', 'digits:4', 'between:1000,9999']])['year'];
-        $trainings = $this->visibleTrainings($user)->whereYear('tgl_mulai', $year)
+        $filters = $request->validate([
+            'year' => ['required', 'integer', 'digits:4', 'between:1000,9999'],
+            'program_space' => ['nullable', Rule::in(array_keys(Training::PROGRAM_SPACES))],
+        ]);
+        $year = (int) $filters['year'];
+        $trainings = $this->visibleTrainings($user)->where('program_space', $filters['program_space'] ?? 'pelatihan')->whereYear('tgl_mulai', $year)
+            ->with(['stages' => fn ($query) => $query->orderBy('id')])
             ->withCount(['participants as approved_participants_count' => fn ($query) => $query->where('registration_status', 'approved')])
             ->orderBy('tgl_mulai')->orderBy('id');
 
@@ -114,19 +123,29 @@ class TrainingController extends Controller
 
     public function create(Request $request)
     {
-        $model = $request->query('model', 'standar'); // standar atau blended
+        $programSpace = $request->validate(['program_space' => ['nullable', Rule::in(array_keys(Training::PROGRAM_SPACES))]])['program_space'] ?? null;
+        $model = $programSpace ? 'standar' : $request->query('model', 'standar');
+        if ($programSpace) {
+            abort_unless(in_array($request->user()->role, ['superadmin', 'admin_bidang'], true), 403);
+        }
 
-        return view('trainings.create', compact('model'));
+        return view('trainings.create', compact('model', 'programSpace'));
     }
 
     public function store(Request $request)
     {
+        $programSpace = $request->input('program_space');
+        $isProgramSpace = is_string($programSpace) && isset(Training::PROGRAM_SPACES[$programSpace]);
+        if ($isProgramSpace) {
+            $request->merge(['model' => 'standar']);
+        }
         // 1. Validasi Input
         $rules = [
+            'thumbnail' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
             'nama_pelatihan' => 'required',
             'bidang' => 'required',
-            'program_evaluasi' => 'required|in:LATSAR,PKP,PKA,PKN,Teknis',
             'model' => 'required',
+            'program_space' => ['nullable', Rule::in(array_keys(Training::PROGRAM_SPACES))],
             'lokasi' => 'required',
             'angkatan' => 'required',
             'kerjasama' => ['nullable', Rule::in(Training::COOPERATION_OPTIONS)],
@@ -136,10 +155,21 @@ class TrainingController extends Controller
             'tgl_mulai' => 'required|date',
             'tgl_selesai' => 'required|date',
         ];
-        if ($request->model === 'standar') {
+        if ($isProgramSpace) {
+            $rules['metode'] = ['required', Rule::in(array_keys(Training::PROGRAM_SPACE_METHODS))];
+            $rules += $this->programRegistrationRules();
+        } else {
+            $rules['program_evaluasi'] = 'required|in:LATSAR,PKP,PKA,PKN,Teknis';
+        }
+        if (!$isProgramSpace && $request->model === 'standar') {
             $rules['metode'] = 'required';
         }
         $data = $request->validate($rules);
+        if (filled($data['program_space'] ?? null)) {
+            abort_unless(in_array($request->user()->role, ['superadmin', 'admin_bidang'], true), 403);
+            $data = $this->programRegistrationData($data);
+        }
+        $data['program_space'] ??= 'pelatihan';
 
         // Pelatihan yang dibuat Admin Bidang selalu mengikuti bidang akunnya.
         if (Auth::user()->role === 'admin_bidang') {
@@ -153,7 +183,7 @@ class TrainingController extends Controller
 
         // 2. Simpan Data Pelatihan
         $data['created_by'] = Auth::id();
-        $training = Training::create($data);
+        $training = $this->saveTrainingDetails(new Training, $data);
 
         // 3. LOGIKA OTOMATIS: BUAT FOLDER DOKUMEN
         Folder::create([
@@ -179,46 +209,51 @@ class TrainingController extends Controller
 
         LogHelper::record('Pelatihan', 'Membuat pelatihan & folder dokumen: '.$training->nama_pelatihan);
 
-        return redirect()->route('trainings.index')->with('success', 'Pelatihan dan Folder Dokumen berhasil dibuat.');
+        return redirect()->route(Training::programListRoute($training->program_space))->with('success', 'Pelatihan dan Folder Dokumen berhasil dibuat.');
     }
 
     public function storeParticipant(Request $request, $id)
     {
+        $training = Training::findOrFail($id);
+        $this->authorizeTrainingEdit($training);
         $data = $request->validate(['user_id' => 'required|exists:users,id']);
         $user = User::withRoles(['participant'])->findOrFail($data['user_id']);
 
-        $alreadyRegistered = Participant::where('training_id', $id)
-            ->where(function ($query) use ($user) {
-                $query->where('user_id', $user->id)
-                    ->orWhere('nip_nik', $user->nip_nik);
-            })->exists();
-        if ($alreadyRegistered) {
-            return back()->with('error', 'User tersebut sudah terdaftar pada pelatihan ini.');
-        }
+        $added = DB::transaction(function () use ($id, $user) {
+            $training = Training::lockForUpdate()->findOrFail($id);
+            $this->authorizeTrainingEdit($training);
+            if ($training->participants()->where(fn ($query) => $query->where('user_id', $user->id)
+                ->orWhere('nip_nik', $user->nip_nik))->exists()) {
+                return false;
+            }
 
-        Participant::create([
-            'training_id' => $id,
-            'user_id' => $user->id,
-            'nip_nik' => $user->nip_nik,
-            'name' => $user->name,
-            'gender' => $user->gender,
-            'phone' => $user->whatsapp,
-            'jabatan' => $user->jabatan,
-            'instansi' => $user->instansi,
-            'provinsi' => $user->provinsi,
-            'kabupaten_kota' => $user->kota,
-            'kecamatan' => $user->kecamatan,
-            'kelurahan' => $user->kelurahan,
-            'status_kepegawaian' => $user->status_kepegawaian,
-            'registration_status' => 'approved',
-        ]);
+            $training->participants()->create([
+                'user_id' => $user->id,
+                'nip_nik' => $user->nip_nik,
+                'name' => $user->name,
+                'gender' => $user->gender,
+                'phone' => $user->whatsapp,
+                'jabatan' => $user->jabatan,
+                'instansi' => $user->instansi,
+                'provinsi' => $user->provinsi,
+                'kabupaten_kota' => $user->kota,
+                'kecamatan' => $user->kecamatan,
+                'kelurahan' => $user->kelurahan,
+                'status_kepegawaian' => $user->status_kepegawaian,
+                'registration_status' => 'approved',
+            ]);
 
-        return redirect()->back()->with('success', 'Peserta berhasil ditambahkan.');
+            return true;
+        });
+
+        return $added ? back()->with('success', 'Peserta berhasil ditambahkan.')
+            : back()->with('error', 'User tersebut sudah terdaftar pada pelatihan ini.');
     }
 
     public function showParticipants(Request $request, $id)
     {
         $training = Training::findOrFail($id);
+        $this->authorizeTrainingEdit($training);
         $search = $request->query('search');
 
         $participants = Participant::with(['user', 'biodataFile', 'suratTugasFile', 'pasFotoFile'])
@@ -757,7 +792,8 @@ class TrainingController extends Controller
         $this->authorizeTrainingEdit($training);
         $model = $training->model;
 
-        return view('trainings.edit', compact('training', 'model'));
+        $programSpace = $training->program_space;
+        return view('trainings.edit', compact('training', 'model', 'programSpace'));
     }
 
     public function update(Request $request, $id)
@@ -765,10 +801,11 @@ class TrainingController extends Controller
         $training = Training::findOrFail($id);
         $this->authorizeTrainingEdit($training);
 
+        $isProgramSpace = isset(Training::PROGRAM_SPACES[$training->program_space]);
         $rules = [
+            'thumbnail' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
             'nama_pelatihan' => 'required',
             'bidang' => 'required',
-            'program_evaluasi' => 'required|in:LATSAR,PKP,PKA,PKN,Teknis',
             'lokasi' => 'required',
             'angkatan' => 'required',
             'kerjasama' => ['nullable', Rule::in(Training::COOPERATION_OPTIONS)],
@@ -779,18 +816,27 @@ class TrainingController extends Controller
             'tgl_selesai' => 'required|date',
         ];
 
-        if ($training->model === 'standar') {
+        if ($isProgramSpace) {
+            $rules['metode'] = ['required', Rule::in(array_keys(Training::PROGRAM_SPACE_METHODS))];
+            $rules += $this->programRegistrationRules();
+        } else {
+            $rules['program_evaluasi'] = 'required|in:LATSAR,PKP,PKA,PKN,Teknis';
+        }
+        if (!$isProgramSpace && $training->model === 'standar') {
             $rules['metode'] = 'required';
         }
 
         $data = $request->validate($rules);
+        if ($isProgramSpace) {
+            $data = $this->programRegistrationData($data);
+        }
 
         if (Auth::user()->role === 'admin_bidang') {
             abort_if(blank(Auth::user()->bidang), 422, 'Bidang akun Admin belum ditentukan.');
             $data['bidang'] = Auth::user()->bidang;
         }
 
-        $training->update($data);
+        $training = $this->saveTrainingDetails($training, $data);
 
         Folder::where('training_id', $training->id)->whereNull('parent_id')->update([
             'name' => $training->nama_pelatihan.' - Angkatan '.$training->angkatan,
@@ -808,7 +854,62 @@ class TrainingController extends Controller
             }
         }
 
-        return redirect()->route('trainings.index')->with('success', 'Data pelatihan berhasil diperbarui.');
+        return redirect()->route(Training::programListRoute($training->program_space))->with('success', 'Data pelatihan berhasil diperbarui.');
+    }
+
+    private function programRegistrationRules(): array
+    {
+        return [
+            'registration_mode' => ['sometimes', 'required', Rule::in(array_keys(Training::REGISTRATION_MODES))],
+            'password' => ['exclude_unless:registration_mode,public', 'nullable', 'string', 'max:72'],
+            'remove_password' => ['exclude_unless:registration_mode,public', 'nullable', 'boolean'],
+        ];
+    }
+
+    private function programRegistrationData(array $data): array
+    {
+        if (isset($data['registration_mode'])) {
+            if ($data['registration_mode'] !== 'public' || ($data['remove_password'] ?? false)) {
+                $data['registration_password_hash'] = null;
+            } elseif (filled($data['password'] ?? null)) {
+                $data['registration_password_hash'] = \Illuminate\Support\Facades\Hash::make($data['password']);
+            }
+        }
+        unset($data['password'], $data['remove_password']);
+
+        return $data;
+    }
+
+    private function saveTrainingDetails(Training $training, array $data): Training
+    {
+        $thumbnail = $data['thumbnail'] ?? null;
+        unset($data['thumbnail']);
+        if (!$thumbnail) {
+            $training->fill($data)->save();
+            return $training;
+        }
+
+        $path = $thumbnail->store('trainings/thumbnails', 'public');
+        if (!$path) {
+            throw ValidationException::withMessages(['thumbnail' => 'Thumbnail gagal disimpan. Coba unggah kembali.']);
+        }
+
+        try {
+            [$saved, $previous] = DB::transaction(function () use ($training, $data, $path) {
+                $record = $training->exists ? Training::lockForUpdate()->findOrFail($training->id) : $training;
+                $previous = $record->thumbnail_path;
+                $record->fill($data)->forceFill(['thumbnail_path' => $path])->save();
+
+                return [$record, $previous];
+            });
+        } catch (\Throwable $exception) {
+            Storage::disk('public')->delete($path);
+            throw $exception;
+        }
+
+        if ($previous) Storage::disk('public')->delete($previous);
+
+        return $saved;
     }
 
     public function updateEvaluationOpeningDate(Request $request, Training $training, string $level)
@@ -930,6 +1031,8 @@ class TrainingController extends Controller
             $training->delete();
         });
 
+        if ($training->thumbnail_path) Storage::disk('public')->delete($training->thumbnail_path);
+
         foreach ($physicalPaths as $path) {
             $stillReferenced = File::where('file_path', $path)->exists()
                 || DB::table('pengajars')->where('cv_path', $path)->orWhere('sertifikat_path', $path)->orWhere('surat_tugas_path', $path)->exists()
@@ -942,7 +1045,7 @@ class TrainingController extends Controller
 
         LogHelper::record('Pelatihan', 'Menghapus pelatihan '.$trainingName.' beserta peserta, evaluasi, monitoring, jadwal, forum, dan seluruh dokumen terkait.');
 
-        return redirect()->route('trainings.index')->with('success', 'Pelatihan dan seluruh data terkait berhasil dihapus dari sistem.');
+        return redirect()->route(Training::programListRoute($training->program_space))->with('success', 'Pelatihan dan seluruh data terkait berhasil dihapus dari sistem.');
     }
 
     public function exportEvaluation($id)
@@ -990,6 +1093,11 @@ class TrainingController extends Controller
             || ($user->role === 'admin_bidang' && $user->bidang === $training->bidang),
             403
         );
+        $programSpace = $training->program_space;
+        if (isset(Training::PROGRAM_SPACES[$programSpace])) {
+            $training->load('stages');
+            return view('trainings.program-manage', compact('training', 'programSpace'));
+        }
         // Ambil data evaluasi L1 untuk pengecekan status di Hub jika diperlukan
         $formsL1 = EvaluationFormL1::where('training_id', $id)->get();
         $organizerFolder = Folder::where('training_id', $training->id)
@@ -1533,7 +1641,9 @@ class TrainingController extends Controller
     public function approveParticipant($id)
     {
         $participant = Participant::findOrFail($id);
-        if (! $participant->has_completed_documents) {
+        $training = Training::findOrFail($participant->training_id);
+        $this->authorizeTrainingEdit($training);
+        if (!isset(Training::PROGRAM_SPACES[$training->program_space]) && !$participant->has_completed_documents) {
             return redirect()->back()->with('error', 'Peserta belum dapat disetujui karena dokumen kelengkapannya belum lengkap.');
         }
         $participant->update(['registration_status' => 'approved']);
@@ -1543,7 +1653,8 @@ class TrainingController extends Controller
 
     public function approveParticipantsBulk(Request $request, $id)
     {
-        Training::findOrFail($id);
+        $training = Training::findOrFail($id);
+        $this->authorizeTrainingEdit($training);
 
         $data = $request->validate([
             'mode' => ['required', Rule::in(['selected', 'all'])],
@@ -1552,10 +1663,10 @@ class TrainingController extends Controller
         ]);
 
         $query = Participant::where('training_id', $id)
-            ->where('registration_status', 'pending')
-            ->whereNotNull('biodata_file_id')
-            ->whereNotNull('surat_tugas_file_id')
-            ->whereNotNull('pas_foto_file_id');
+            ->where('registration_status', 'pending');
+        if (!isset(Training::PROGRAM_SPACES[$training->program_space])) {
+            $query->whereNotNull('biodata_file_id')->whereNotNull('surat_tugas_file_id')->whereNotNull('pas_foto_file_id');
+        }
 
         if ($data['mode'] === 'selected') {
             $participantIds = collect($data['participant_ids'] ?? [])->filter()->unique()->values();
@@ -1578,6 +1689,7 @@ class TrainingController extends Controller
     public function rejectParticipant($id)
     {
         $participant = Participant::findOrFail($id);
+        $this->authorizeTrainingEdit(Training::findOrFail($participant->training_id));
         $participant->update(['registration_status' => 'rejected']);
 
         return redirect()->back()->with('success', 'Pendaftaran '.$participant->name.' telah ditolak.');

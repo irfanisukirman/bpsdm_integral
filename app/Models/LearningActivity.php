@@ -30,6 +30,11 @@ class LearningActivity extends Model
         return !in_array($this->type, ['section', 'mini_project'], true);
     }
 
+    public function countsTowardProgress(): bool
+    {
+        return $this->type !== 'section';
+    }
+
     public function isChecked(?LearningProgress $entry): bool
     {
         return match ($this->completionMode()) {

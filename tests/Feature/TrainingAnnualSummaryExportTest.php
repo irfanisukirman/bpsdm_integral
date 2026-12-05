@@ -23,8 +23,14 @@ class TrainingAnnualSummaryExportTest extends TestCase
             'bidang' => 'Bidang A', 'model' => 'standar', 'metode' => 'klasikal', 'lokasi' => 'BPSDM',
             'angkatan' => 'I', 'jumlah_peserta' => 20, 'jp' => 16, 'created_by' => $admin->id,
         ];
-        $training = Training::create($base + [
+        $training = Training::create(array_replace($base, [
             'nama_pelatihan' => 'Pelatihan selesai', 'tgl_mulai' => '2026-01-01', 'tgl_selesai' => '2026-01-02',
+            'program_evaluasi' => 'PKP', 'model' => 'blended', 'metode' => 'blended',
+            'kerjasama' => 'Kerjasama/Fasilitasi', 'sumber_anggaran' => 'APBD Kab/Kota',
+        ]));
+        $training->stages()->createMany([
+            ['nama_tahapan' => 'Mandiri', 'metode' => 'daring', 'tgl_mulai' => '2026-01-01', 'tgl_selesai' => '2026-01-01'],
+            ['nama_tahapan' => 'Tatap muka', 'metode' => 'klasikal', 'tgl_mulai' => '2026-01-02', 'tgl_selesai' => '2026-01-02'],
         ]);
         foreach (['approved', 'pending'] as $status) {
             $training->participants()->create(['name' => $status, 'nip_nik' => $status, 'registration_status' => $status]);
@@ -44,18 +50,26 @@ class TrainingAnnualSummaryExportTest extends TestCase
         $this->assertSame([
             'Nama Pelatihan', 'Tanggal Mulai', 'Tanggal Selesai', 'Metode Pelatihan',
             'Angkatan', 'Total JP', 'Jumlah Peserta', 'Status',
+            'Bidang Penyelenggara', 'Program Evaluasi', 'Model Pelatihan',
+            'Lokasi', 'Target Peserta', 'Kerjasama', 'Sumber Anggaran', 'Tahapan Pelatihan',
         ], $sheet->toArray()[0]);
         $this->assertSame(4, $sheet->getHighestDataRow());
         $this->assertSame('Pelatihan selesai', $sheet->getCell('A2')->getValue());
         $this->assertSame('01/01/2026', $sheet->getCell('B2')->getFormattedValue());
         $this->assertSame('02/01/2026', $sheet->getCell('C2')->getFormattedValue());
-        $this->assertSame('Klasikal', $sheet->getCell('D2')->getValue());
+        $this->assertSame('Blended', $sheet->getCell('D2')->getValue());
         $this->assertSame('I', $sheet->getCell('E2')->getValue());
         $this->assertSame('n', $sheet->getCell('F2')->getDataType());
         $this->assertSame('n', $sheet->getCell('G3')->getDataType());
         $this->assertEquals(16, $sheet->getCell('F2')->getValue());
         $this->assertEquals(1, $sheet->getCell('G2')->getValue());
         $this->assertEquals(0, $sheet->getCell('G3')->getValue());
+        $this->assertSame([
+            'Bidang A', 'PKP', 'Blended', 'BPSDM', 20, 'Kerjasama/Fasilitasi', 'APBD Kab/Kota',
+            "Mandiri | Daring | 01/01/2026 s.d. 01/01/2026\nTatap muka | Klasikal | 02/01/2026 s.d. 02/01/2026",
+        ], $sheet->rangeToArray('I2:P2', null, false, false)[0]);
+        $this->assertSame('n', $sheet->getCell('M2')->getDataType());
+        $this->assertNull($sheet->getCell('P3')->getValue());
         $this->assertSame(['Selesai', 'Berlangsung', 'Belum selesai'], array_column(array_slice($sheet->toArray(), 1), 7));
     }
 }

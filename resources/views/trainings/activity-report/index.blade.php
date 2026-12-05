@@ -121,7 +121,7 @@
         <div class="report-tabs-scroll">
             <ul class="nav nav-pills report-tabs flex-nowrap" role="tablist">
                 <li class="nav-item"><button class="nav-link active" data-bs-toggle="tab" data-bs-target="#narrative" type="button"><i class="bx bx-edit-alt"></i><span>Narasi & Pengesahan</span></button></li>
-                <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#evaluationSummary" type="button"><i class="bx bx-bar-chart-alt-2"></i><span>Evaluasi L3/L4</span><span class="tab-count">{{ $data['evaluation_l34_sections']->count() }}</span></button></li>
+                <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#evaluationSummary" type="button"><i class="bx bx-bar-chart-alt-2"></i><span>Evaluasi Level 1–4</span></button></li>
                 <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#documentation" type="button"><i class="bx bx-images"></i><span>Dokumentasi</span><span class="tab-count">{{ $photos->count() }}</span></button></li>
                 <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#template" type="button"><i class="bx bx-code-block"></i><span>Template & Kode</span></button></li>
                 <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#history" type="button"><i class="bx bx-history"></i><span>Riwayat Versi</span><span class="tab-count">{{ $report->versions->count() }}</span></button></li>
@@ -162,11 +162,68 @@
         </div>
 
         <div class="tab-pane fade" id="evaluationSummary">
+            <div class="card border-0 shadow-sm mb-4">
+                <div class="card-body p-4">
+                    <h5 class="fw-bold">Evaluasi Level 1 dan 2</h5>
+                    <p class="small text-muted">{{ $data['values']['acuan_lan'] }}</p>
+                    <details class="mb-3">
+                        <summary>Daftar dokumen penjaminan mutu</summary>
+                        <p class="small text-muted mt-2">{{ $data['values']['status_dokumen_mutu'] }}</p>
+                        <a class="btn btn-sm btn-outline-primary mb-2" href="{{ route('quality-management.show', $training) }}">Buka Manajemen Mutu</a>
+                        <div class="table-responsive">
+                            <table class="table table-sm mb-0">
+                                <thead><tr><th>Tahap</th><th>Dokumen</th><th>Status</th><th>Berkas</th></tr></thead>
+                                <tbody>
+                                    @foreach($data['document_rows'] as $row)
+                                        <tr><td>{{ $row['document_group'] }}</td><th scope="row">{{ $row['document_name'] }}</th><td>{{ $row['document_status'] }}</td><td>{{ $row['document_file'] }}</td></tr>
+                                    @endforeach
+                                </tbody>
+                            </table>
+                        </div>
+                    </details>
+                    <div class="evaluation-headline mb-3">
+                        <div><small>Level 1 · Penyelenggara / Pengajar</small><strong>{{ $data['values']['nilai_penyelenggara_l1'] }} / {{ $data['values']['nilai_pengajar_l1'] }}</strong></div>
+                        <div><small>Level 2 · Rata-rata nilai akhir</small><strong>{{ $data['values']['nilai_akhir_l2'] }}</strong></div>
+                    </div>
+                    <p class="small">{{ $data['values']['sumber_evaluasi_l1'] }} · {{ $data['values']['responden_evaluasi_l1'] }} responden teridentifikasi</p>
+                    <details class="mb-3">
+                        <summary>Indikator Level 1</summary>
+                        <p class="small mt-2">{{ $data['values']['ringkasan_indikator_l1'] }}</p>
+                    </details>
+                    <p class="mb-1">{{ $data['values']['status_penilaian_l2'] }}</p>
+                    <p class="small text-muted">Pretest {{ $data['values']['nilai_pretest_l2'] }} · Posttest {{ $data['values']['nilai_posttest_l2'] }} · {{ $data['values']['jumlah_nilai_akhir_l2'] }} peserta dengan nilai akhir</p>
+                    <details>
+                        <summary>Komponen penilaian dan nilai per peserta</summary>
+                        <p class="small mt-2">{{ $data['values']['ringkasan_komponen_l2'] }}</p>
+                        <div class="table-responsive">
+                            <table class="table table-sm align-middle mb-0">
+                                <thead><tr><th>Nama</th><th>Nilai komponen</th><th>Nilai akhir</th><th>Status</th><th>Peringkat akhir</th></tr></thead>
+                                <tbody>
+                                    @forelse($data['assessment_rows'] as $row)
+                                        <tr><th scope="row">{{ $row['assessment_name'] }}</th><td>{{ $row['assessment_scores'] }}</td><td>{{ $row['assessment_final'] }}</td><td>{{ $row['assessment_status'] }}</td><td>{{ $row['assessment_rank'] }}</td></tr>
+                                    @empty
+                                        <tr><td colspan="5">Belum ada peserta yang disetujui.</td></tr>
+                                    @endforelse
+                                </tbody>
+                            </table>
+                        </div>
+                    </details>
+                    @if($report->template_path)
+                        <p class="small text-muted mt-3 mb-0">Untuk template Word kustom, tambahkan kode Level 1–4 dan tabel penilaian dari tab Template &amp; Kode agar datanya muncul di unduhan.</p>
+                    @endif
+                </div>
+            </div>
             <div class="card border-0 shadow-sm">
                 <div class="card-header bg-transparent border-bottom p-4">
                     <div class="d-flex flex-column flex-lg-row justify-content-between align-items-lg-center gap-3"><div><h5 class="fw-bold mb-1">Ringkasan Evaluasi Level 3 dan 4</h5><p class="text-muted small mb-0">Bagian otomatis mengikuti Program Evaluasi {{ $training->program_evaluasi ?: 'Teknis' }}.</p></div><a href="{{ route('evall34.dashboard', $training) }}" class="btn btn-outline-primary"><i class="bx bx-line-chart me-1"></i>Buka Dashboard Lengkap</a></div>
                 </div>
                 <div class="card-body p-4">
+                    <p class="small text-muted">{{ $data['values']['wawancara_selesai_l34'] }} wawancara pascapelatihan selesai</p>
+                    <details class="mb-3">
+                        <summary>Rincian survei per peran dan hasil wawancara</summary>
+                        <p class="small mt-2">{{ $data['values']['ringkasan_evaluasi_l34'] }}</p>
+                        <p class="small">{{ $data['values']['ringkasan_wawancara_l34'] }}</p>
+                    </details>
                     <div class="evaluation-headline mb-4"><div><small>Level 3 · {{ $data['values']['bagian_evaluasi_l3'] }}</small><strong>{{ $data['values']['nilai_evaluasi_l3'] }}</strong></div><div><small>Level 4 · {{ $data['values']['bagian_evaluasi_l4'] }}</small><strong>{{ $data['values']['nilai_evaluasi_l4'] }}</strong></div></div>
                     @if($data['evaluation_l34_sections']->isNotEmpty())
                         <div class="evaluation-section-grid">

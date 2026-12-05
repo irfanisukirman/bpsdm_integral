@@ -21,7 +21,7 @@
                 <p class="small mb-0 mt-2" data-complaint-presence="{{ $online ? 'online' : 'offline' }}" role="status">{{ $online ? 'Admin online · Chat tersedia' : 'Admin offline · Pengaduan tetap diterima' }}</p>
             @endif
         </div>
-        <a class="btn btn-outline-secondary" href="{{ route($guest ? 'complaints.guest.track' : ($staff ? 'complaints.inbox' : 'complaints.index'), ['widget' => $widget ? 1 : null]) }}">
+        <a class="btn btn-outline-secondary" href="{{ route($guest ? 'complaints.guest.track' : ($staff ? 'complaints.inbox' : ($widget ? 'complaints.index' : 'complaints.mine')), ['widget' => $widget ? 1 : null]) }}">
             {{ $guest ? 'Lacak Tiket Lain' : 'Kembali' }}
         </a>
     </div>

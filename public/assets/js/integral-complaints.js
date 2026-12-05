@@ -26,11 +26,38 @@
     const menu = widget.querySelector('[data-complaint-menu]');
     const back = widget.querySelector('[data-complaint-back]');
     const launcher = widget.querySelector('summary');
-    const showFrame = () => {
-      frame.hidden = false;
+    const panel = widget.querySelector('.complaint-widget-panel');
+    const frameStatus = widget.querySelector('[data-complaint-frame-status]');
+    const frameMessage = widget.querySelector('[data-complaint-frame-message]');
+    const recovery = widget.querySelector('[data-complaint-frame-recovery]');
+    const showFrame = url => {
+      panel.dataset.complaintFrameOpen = '';
+      frame.hidden = true;
       menu.hidden = true;
       back.hidden = false;
+      frameStatus.hidden = false;
+      recovery.hidden = true;
+      frameMessage.textContent = 'Memuat Bantuan Integral…';
+      frame.src = url;
     };
+    frame.addEventListener('load', () => {
+      if (!panel.hasAttribute('data-complaint-frame-open')) return;
+      try {
+        if (frame.contentWindow.location.href === 'about:blank') return;
+        if (frame.contentDocument?.body?.classList.contains('complaint-embedded')) {
+          frame.hidden = false;
+          frameStatus.hidden = true;
+          return;
+        }
+      } catch {
+        // A page on another origin cannot be displayed as part of the widget.
+      }
+      frame.hidden = true;
+      frameStatus.hidden = false;
+      recovery.hidden = false;
+      frameMessage.textContent = 'Panel bantuan gagal dimuat. Kembali ke pilihan bantuan atau ajukan pengaduan.';
+      frame.removeAttribute('src');
+    });
     if (widget.dataset.complaintUnread) {
       const badge = widget.querySelector('[data-complaint-reply-count]');
       let latestUrl = null;
@@ -49,8 +76,7 @@
       };
       const openUnread = () => {
         if (!latestUrl) return;
-        frame.src = latestUrl;
-        showFrame();
+        showFrame(latestUrl);
       };
       launcher.addEventListener('click', () => {
         if (widget.open) return;
@@ -58,7 +84,7 @@
           openUnread();
         } else {
           refreshUnread().then(() => {
-            if (widget.open && frame.hidden) openUnread();
+            if (widget.open && !panel.hasAttribute('data-complaint-frame-open')) openUnread();
           });
         }
       });
@@ -69,13 +95,18 @@
       refreshUnread();
       setInterval(refreshUnread, 15000);
     }
-    menu.querySelectorAll('[data-complaint-frame-link]').forEach(link => {
+    widget.querySelectorAll('[data-complaint-frame-link], [data-complaint-frame-recovery]').forEach(link => {
       link.addEventListener('click', event => {
-        if (!event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) showFrame();
+        if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+        event.preventDefault();
+        showFrame(link.href);
       });
     });
     back.addEventListener('click', () => {
       frame.hidden = true;
+      delete panel.dataset.complaintFrameOpen;
+      frameStatus.hidden = true;
+      frame.removeAttribute('src');
       menu.hidden = false;
       back.hidden = true;
       menu.querySelector('[data-complaint-frame-link]:not([hidden])').focus();
@@ -100,7 +131,7 @@
     const heartbeat = async () => {
       if (document.hidden) return;
       try {
-        const endpoint = new URL(staffInbox.dataset.complaintHeartbeat);
+        const endpoint = new URL(staffInbox.dataset.complaintHeartbeat, window.location.href);
         if (inbox) endpoint.searchParams.set('inbox', '1');
         const { waiting, unread_chat_ids } = await requestJson(endpoint, {
           method: 'POST', headers: { 'X-CSRF-TOKEN': csrf },
@@ -148,7 +179,7 @@
     const check = async () => {
       if (document.hidden || (container.matches('details') && !container.open)) return;
       const latest = ++sequence;
-      const url = new URL(container.dataset.complaintAvailability);
+      const url = new URL(container.dataset.complaintAvailability, window.location.href);
       try {
         const { online } = await requestJson(url);
         if (latest !== sequence) return;
@@ -371,7 +402,7 @@
   async function refresh() {
     if (document.hidden || polling || unavailable || (conversation.hasAttribute('data-complaint-staff-room') && !document.hasFocus())) return;
     polling = true;
-    const url = new URL(conversation.dataset.complaintUpdates);
+    const url = new URL(conversation.dataset.complaintUpdates, window.location.href);
     url.searchParams.set('after', lastId);
     try {
       const data = await requestJson(url);

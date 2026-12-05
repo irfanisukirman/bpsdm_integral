@@ -1,5 +1,8 @@
 @extends($widget ? 'layouts.complaint-widget' : 'layouts.master')
-@section('title', $staff ? 'Kotak Masuk Pengaduan' : 'Riwayat Pengaduan')
+@php
+    $heading = $staff ? 'Kotak Masuk Pengaduan' : ($widget ? 'Riwayat Pengaduan' : 'Aduan Saya');
+@endphp
+@section('title', $heading)
 
 @section('content')
 @php
@@ -10,13 +13,21 @@
     ];
 @endphp
 <div class="d-flex flex-wrap gap-2 justify-content-between align-items-center mb-3">
-    <h1 class="h4 mb-0">{{ $staff ? 'Kotak Masuk Pengaduan' : 'Riwayat Pengaduan' }}</h1>
+    <div>
+        <h1 class="h4 mb-0">{{ $heading }}</h1>
+        @if($staff)
+            <p class="small text-muted mt-1 mb-0">SLA standar: respons pertama {{ config('complaints.sla_response_hours') }} jam dan penyelesaian {{ config('complaints.sla_resolution_hours') }} jam sejak tiket masuk.</p>
+        @endif
+    </div>
     @if($staff)
         <a href="{{ route('complaints.export', ['status' => isset($summary[$status]) ? $status : null]) }}" class="btn btn-outline-primary">
             <i class="bx bx-download me-1" aria-hidden="true"></i>Ekspor Excel
         </a>
     @else
-        <a href="{{ route('complaints.create', ['widget' => $widget ? 1 : null]) }}" class="btn btn-primary">Buat Pengaduan</a>
+        <div class="d-flex flex-wrap gap-2">
+            @if($hasLegacyTickets)<a href="{{ route('hotline.my') }}" class="btn btn-outline-secondary">Riwayat Hotline Lama</a>@endif
+            <a href="{{ route('complaints.create', ['widget' => $widget ? 1 : null]) }}" class="btn btn-primary">Buat Pengaduan</a>
+        </div>
     @endif
 </div>
 @include('complaints.feedback')
@@ -57,7 +68,7 @@
     </div>
     <div @class(['table-responsive', 'complaint-inbox-table' => $staff]) @if($staff) data-complaint-staff-inbox @endif>
         <table class="table table-hover align-middle mb-0">
-            <thead><tr><th>Tiket</th><th>Kategori</th>@if($staff)<th>Pengirim</th><th>Ditangani oleh</th>@endif<th>Status</th><th>Terakhir diperbarui</th>@if($staff)<th>Aksi</th>@endif</tr></thead>
+            <thead><tr><th>Tiket</th><th>Kategori</th>@if($staff)<th>Pengirim</th><th>Ditangani oleh</th>@endif<th>Status</th>@if($staff)<th>SLA</th>@endif<th>Terakhir diperbarui</th>@if($staff)<th>Aksi</th>@endif</tr></thead>
             <tbody>
                 @forelse($tickets as $ticket)
                     <tr @class(['complaint-inbox-received' => $staff && $ticket->status === 'received'])>
@@ -89,6 +100,17 @@
                                 <span class="badge bg-label-primary">{{ \App\Models\ComplaintTicket::STATUSES[$ticket->status] }}</span>
                             @endif
                         </td>
+                        @if($staff)
+                            <td class="text-nowrap">
+                                @foreach($ticket->sla() as $name => $target)
+                                    <div class="{{ $loop->first ? 'mb-2' : '' }}">
+                                        <small class="fw-semibold me-1">{{ $name }}</small>
+                                        <span class="badge bg-label-{{ $target['tone'] }}">{{ $target['label'] }}</span>
+                                        <small class="d-block text-muted">{{ $target['deadline']->timezone('Asia/Jakarta')->locale('id')->translatedFormat('d M Y H:i') }} WIB</small>
+                                    </div>
+                                @endforeach
+                            </td>
+                        @endif
                         <td>{{ $ticket->updated_at->timezone('Asia/Jakarta')->locale('id')->translatedFormat('d M Y H:i') }} WIB</td>
                         @if($staff)
                             <td>
@@ -120,7 +142,7 @@
                         @endif
                     </tr>
                 @empty
-                    <tr><td colspan="{{ $staff ? 7 : 4 }}" class="py-4 text-center text-muted">Belum ada pengaduan untuk status ini.</td></tr>
+                    <tr><td colspan="{{ $staff ? 8 : 4 }}" class="py-4 text-center text-muted">Belum ada pengaduan untuk status ini.</td></tr>
                 @endforelse
             </tbody>
         </table>

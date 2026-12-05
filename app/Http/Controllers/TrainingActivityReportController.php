@@ -5,8 +5,8 @@ namespace App\Http\Controllers;
 use App\Models\Attendance;
 use App\Models\EvaluationL1TextSummary;
 use App\Models\EvaluationResultL1;
-use App\Models\EvaluationResultL2;
-use App\Models\EvaluationResultL34;
+use App\Models\LevelOneRecapImport;
+use App\Models\PostEvaluationInterview;
 use App\Models\Question;
 use App\Models\Training;
 use App\Models\TrainingActivityDocumentation;
@@ -14,6 +14,9 @@ use App\Models\TrainingActivityReport;
 use App\Models\TrainingActivityReportVersion;
 use App\Models\AiGeneration;
 use App\Services\AiActivityReportService;
+use App\Services\ActivityReportLevelTwo;
+use App\Services\LevelOneEvaluationScores;
+use App\Services\PostEvaluationService;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -191,7 +194,7 @@ class TrainingActivityReportController extends Controller
     public function downloadTemplate(Training $training)
     {
         $this->authorizeTraining($training);
-        $path = $this->buildDefaultTemplate(true);
+        $path = $this->buildDefaultTemplate(true, 20);
 
         return response()->download($path, 'template_laporan_kegiatan_'.Str::slug($training->nama_pelatihan, '_').'.docx')->deleteFileAfterSend(true);
     }
@@ -212,7 +215,7 @@ class TrainingActivityReportController extends Controller
         }
         $temporaryTemplate = null;
         $templatePath = $report->template_path && Storage::disk('local')->exists($report->template_path)
-            ? Storage::disk('local')->path($report->template_path) : ($temporaryTemplate = $this->buildDefaultTemplate(false));
+            ? Storage::disk('local')->path($report->template_path) : ($temporaryTemplate = $this->buildDefaultTemplate(false, $photos->count()));
         $processor = new TemplateProcessor($templatePath);
         $variables = $processor->getVariables();
         $version = ((int) $report->versions()->max('version')) + 1;
@@ -227,6 +230,8 @@ class TrainingActivityReportController extends Controller
         $this->cloneRows($processor, $variables, 'schedule_no', $data['schedules']);
         $this->cloneRows($processor, $variables, 'attendance_no', $data['attendance_rows']);
         $this->cloneRows($processor, $variables, 'teacher_no', $data['teachers']);
+        $this->cloneRows($processor, $variables, 'assessment_no', $data['assessment_rows']);
+        $this->cloneRows($processor, $variables, 'document_no', $data['document_rows']);
         foreach (range(1, 20) as $number) {
             $photo = $photos->get($number - 1);
             if (in_array('foto_'.$number, $variables, true)) {
@@ -309,17 +314,49 @@ class TrainingActivityReportController extends Controller
         $learningSchedules = $schedules->where('schedule_type', '!=', 'break');
         $attendance = Attendance::whereIn('schedule_id', $learningSchedules->pluck('id'))->whereIn('participant_id', $participants->pluck('id'))->orderByDesc('id')->get()->unique(fn ($row) => $row->schedule_id.'|'.$row->participant_id);
         $l1All = EvaluationResultL1::with('question')->where('training_id', $training->id)->get();
-        $l1 = $l1All->whereNotNull('score');
-        $l2 = EvaluationResultL2::whereHas('participant', fn ($q) => $q->where('training_id', $training->id))->get();
+        $imports = LevelOneRecapImport::where('training_id', $training->id)->latest('id')->get();
+        $l1 = app(LevelOneEvaluationScores::class)->calculate($l1All, $imports);
+        $l2 = app(ActivityReportLevelTwo::class)->build($training, $participants);
         $l34Data = $this->l34Summary($training);
+        $interviews = PostEvaluationInterview::where('training_id', $training->id)
+            ->whereIn('participant_id', $participants->pluck('id'))->where('status', 'completed')->get();
+        $continuation = app(PostEvaluationService::class)->continuationRecap($interviews->map(fn ($interview) => [
+            'interview' => $interview, 'continuation' => $interview->continuation, 'scores' => $interview->scores,
+        ])->all());
+        $quality = $training->qualityDocuments()->with('file')->get()->keyBy('requirement_key');
+        $documents = collect(QualityManagementController::catalog())->flatMap(function ($group) use ($quality) {
+            return collect($group['items'])->map(function ($label, $key) use ($group, $quality) {
+                $record = $quality->get($key);
+
+                return [
+                    'document_group' => $group['label'], 'document_name' => $label,
+                    'document_status' => match (true) {
+                        $record?->is_required === false => 'Tidak berlaku',
+                        $record?->file !== null => 'Tersedia',
+                        default => 'Belum tercatat',
+                    },
+                    'document_file' => $record?->file?->display_name ?? '-',
+                ];
+            })->values();
+        })->values()->map(fn ($row, $index) => ['document_no' => $index + 1] + $row)->all();
+        $applicable = collect($documents)->where('document_status', '!=', 'Tidak berlaku');
+        $qualityStatus = $applicable->where('document_status', 'Tersedia')->count().' dari '.$applicable->count().' dokumen yang berlaku tercatat memiliki berkas.';
+        $reference = match ($training->program_evaluasi) {
+            'PKP', 'PKA', 'PKN' => 'Keputusan Kepala LAN No. 2/K.1/PDP.07/2023 dan perubahannya, Keputusan Kepala LAN No. 433 Tahun 2024.',
+            'LATSAR' => 'Keputusan Kepala LAN No. 581/K.1/PDP.07/2024 tentang Pedoman Penyelenggaraan Pelatihan Dasar CPNS.',
+            default => 'Peraturan LAN No. 10 Tahun 2018 tentang Pengembangan Kompetensi PNS. Gunakan juga pedoman teknis khusus program yang berlaku untuk angkatan ini.',
+        };
         $summary = EvaluationL1TextSummary::where('training_id', $training->id)->first();
         $totalSlots = $participants->count() * $learningSchedules->count();
         $present = $attendance->where('status', 'hadir')->count();
         $percent = $totalSlots ? round(($present / $totalSlots) * 100, 1) : null;
-        $pretests = $l2->whereNotNull('pretest');
-        $posttests = $l2->whereNotNull('postest');
-        $pairedL2 = $pretests->whereNotNull('postest');
-        $preAverage = $pretests->isNotEmpty() ? round($pretests->avg('pretest'), 1) : null;
+        $score = static fn ($value) => $value === null ? '-' : number_format($value, 1, ',', '.');
+        $assessment = $l2['rows']->values()->map(fn ($row, $index) => [
+            'assessment_no' => $index + 1, 'assessment_name' => $row['name'],
+            'assessment_scores' => $l2['components']->map(fn ($component, $key) => $component['label'].' '.$score($row['scores'][$key] ?? null))->implode(' | '),
+            'assessment_final' => $score($row['final']), 'assessment_status' => $row['status'],
+            'assessment_rank' => $row['rank'] ?? '-',
+        ])->all();
         $teachers = $learningSchedules->filter(fn ($row) => $row->pengajar || filled($row->pic))->groupBy(fn ($row) => $row->pengajar_id ? 'user:'.$row->pengajar_id : 'pic:'.trim($row->pic))->values()->map(fn ($items, $i) => ['teacher_no' => $i + 1, 'teacher_name' => $items->first()->pengajar?->name ?: $items->first()->pic, 'teacher_sessions' => $items->count(), 'teacher_topics' => $items->pluck('activity')->filter()->unique()->implode('; '), 'teacher_jp' => $items->where('duration_unit','JP')->sum('jp'), 'teacher_oj' => $items->where('duration_unit','OJ')->sum('jp')])->all();
         $values = [
             'nama_pelatihan' => $training->nama_pelatihan, 'angkatan' => $training->angkatan, 'jenis_pelatihan' => $training->program_evaluasi ?: '-',
@@ -327,22 +364,33 @@ class TrainingActivityReportController extends Controller
             'tanggal_mulai' => Carbon::parse($training->tgl_mulai)->translatedFormat('d F Y'), 'tanggal_selesai' => Carbon::parse($training->tgl_selesai)->translatedFormat('d F Y'),
             'periode_pelatihan' => Carbon::parse($training->tgl_mulai)->translatedFormat('d F Y').' s.d. '.Carbon::parse($training->tgl_selesai)->translatedFormat('d F Y'),
             'lokasi_pelatihan' => $training->lokasi ?: '-', 'metode_pelatihan' => $training->metode ?: '-',
+            'kerjasama_pelatihan' => $training->kerjasama ?: '-', 'sumber_anggaran' => $training->sumber_anggaran ?: '-',
             'total_jp' => $schedules->where('schedule_type', '!=', 'break')->where('duration_unit', 'JP')->sum('jp'), 'total_oj' => $schedules->where('schedule_type', '!=', 'break')->where('duration_unit', 'OJ')->sum('jp'),
             'jumlah_pendaftar' => $training->participants()->count(), 'jumlah_peserta' => $participants->count(), 'jumlah_instansi' => $participants->pluck('instansi')->filter()->unique()->count(),
             'rata_rata_kehadiran' => $percent === null ? '-' : number_format($percent, 1, ',', '.').'%', 'jumlah_hadir' => $present, 'jumlah_izin' => $attendance->where('status', 'izin')->count(), 'jumlah_sakit' => $attendance->where('status', 'sakit')->count(),
             'jumlah_tanpa_keterangan' => max(0, $totalSlots - $attendance->whereIn('status',['hadir','izin','sakit'])->count()), 'jumlah_pengajar' => count($teachers),
-            'nilai_evaluasi_l1' => $l1->isNotEmpty() ? number_format($l1->avg('score'), 1, ',', '.') : '-',
-            'nilai_evaluasi_l2' => $posttests->isNotEmpty() ? number_format($posttests->avg('postest'), 1, ',', '.') : '-',
-            'nilai_pretest_l2' => $preAverage === null ? '-' : number_format($preAverage,1,',','.'),
-            'peningkatan_l2' => $pairedL2->isEmpty() ? '-' : number_format($pairedL2->avg(fn ($row) => $row->postest - $row->pretest),1,',','.'),
-            'responden_evaluasi_l1' => $l1All->pluck('participant_id')->unique()->count(), 'responden_evaluasi_l2' => $l2->count(),
-            'nilai_penyelenggara_l1' => $l1->whereNull('schedule_id')->isEmpty() ? '-' : number_format($l1->whereNull('schedule_id')->avg('score'),1,',','.'),
-            'nilai_pengajar_l1' => $l1->whereNotNull('schedule_id')->isEmpty() ? '-' : number_format($l1->whereNotNull('schedule_id')->avg('score'),1,',','.'),
+            'nilai_evaluasi_l1' => $score($l1['average']),
+            'sumber_evaluasi_l1' => $l1['usesImport'] ? 'Termasuk rekap impor' : 'Form evaluasi Integral',
+            'nilai_evaluasi_l2' => $score($l2['final'] ?? $l2['post']),
+            'nilai_akhir_l2' => $score($l2['final']), 'nilai_posttest_l2' => $score($l2['post']),
+            'nilai_pretest_l2' => $score($l2['pre']), 'peningkatan_l2' => $score($l2['gain']),
+            'jumlah_nilai_akhir_l2' => $l2['final_count'], 'status_penilaian_l2' => $l2['status'],
+            'ringkasan_komponen_l2' => $l2['components']->map(fn ($item) => $item['label']
+                .($item['weight'] === null ? '' : ' ('.$item['weight'].'%)')
+                .': '.$score($item['average']).' ('.$item['count'].' peserta)')->implode(' | ') ?: '-',
+            'responden_evaluasi_l1' => $l1['respondentIds']->count(), 'responden_evaluasi_l2' => $l2['count'],
+            'nilai_penyelenggara_l1' => $score($l1['organizer']), 'nilai_pengajar_l1' => $score($l1['speaker']),
             'tindak_lanjut_evaluasi' => $summary?->follow_up ?: '-',
-            'ringkasan_indikator_l1' => $l1->filter(fn ($r) => $r->question)->groupBy('question_id')->map(fn ($items) => $items->first()->question->question_text.': '.number_format($items->avg('score'),1,',','.').'/100 ('.$items->count().' jawaban)')->implode('; ') ?: '-',
+            'ringkasan_indikator_l1' => $l1['indicators']->map(fn ($item) => $item['label'].': '.$score($item['average']).'/100'
+                .($item['responses'] === null ? '' : ' ('.$item['responses'].' jawaban)'))->implode(' | ') ?: '-',
             'nilai_evaluasi_l3' => $l34Data['level_3'], 'nilai_evaluasi_l4' => $l34Data['level_4'],
             'bagian_evaluasi_l3' => $l34Data['level_3_category'], 'bagian_evaluasi_l4' => $l34Data['level_4_category'],
             'ringkasan_evaluasi_l34' => $l34Data['narrative'],
+            'wawancara_selesai_l34' => $interviews->count(),
+            'ringkasan_wawancara_l34' => $interviews->isEmpty() ? 'Belum ada wawancara yang selesai.'
+                : collect($continuation)->map(fn ($item) => $item['label'].': '.$item['yes'].' berlanjut, '.$item['no'].' tidak berlanjut, '
+                    .$item['unknown'].' belum terisi, rerata '.$score($item['average_yes']))->implode(' | '),
+            'acuan_lan' => $reference, 'status_dokumen_mutu' => $qualityStatus,
             'kesimpulan_evaluasi' => $summary?->conclusion ?: '-', 'jumlah_saran' => EvaluationResultL1::where('training_id', $training->id)->whereNotNull('note')->where('note', '!=', '')->count(),
             'nama_penandatangan' => $report->signatory_name ?: '-', 'nip_penandatangan' => $report->signatory_nip ?: '-', 'jabatan_penandatangan' => $report->signatory_position ?: '-',
             'tanggal_pengesahan' => $report->approval_date?->translatedFormat('d F Y') ?: '-', 'tanggal_generate' => now()->translatedFormat('d F Y H:i'),
@@ -369,6 +417,8 @@ class TrainingActivityReportController extends Controller
             'participants' => $participants->values()->map(fn ($p, $i) => ['participant_no' => $i + 1, 'participant_name' => $p->name, 'participant_nip' => $p->nip_nik, 'participant_position' => $p->jabatan ?: '-', 'participant_institution' => $p->instansi ?: '-'])->all(),
             'schedules' => $schedules->values()->map(fn ($s, $i) => ['schedule_no' => $i + 1, 'schedule_date' => Carbon::parse($s->date)->translatedFormat('d M Y'), 'schedule_time' => substr($s->start_time, 0, 5).'–'.substr($s->end_time, 0, 5), 'schedule_activity' => $s->activity, 'schedule_teacher' => $s->pengajar?->name ?: ($s->pic ?: '-'), 'schedule_duration' => $s->schedule_type === 'break' ? 'Istirahat' : $s->duration_label])->all(),
             'teachers' => $teachers,
+            'assessment_rows' => $assessment,
+            'document_rows' => $documents,
             'evaluation_l34_sections' => $l34Data['sections'],
             'attendance_rows' => $participants->values()->map(function ($p, $i) use ($attendance, $learningSchedules) {
                 $rows = $attendance->where('participant_id', $p->id);
@@ -382,7 +432,18 @@ class TrainingActivityReportController extends Controller
     {
         $dashboard = app(\App\Services\EvaluationL34DashboardService::class)->build($training);
         $sections = $dashboard['dashboardSections'];
-        $narrative = $sections->map(fn ($section) => $section['name'].': '.($section['average'] === null ? 'belum tersedia nilai skala; '.$section['qualitative'].' jawaban kualitatif' : 'rata-rata '.number_format($section['average'],1,',','.').'/100; '.$section['responses'].' jawaban skala'))->implode('; ');
+        $narrative = $sections->map(function ($section) use ($dashboard) {
+            $roles = $dashboard['averagesByRole']->map(function ($averages, $role) use ($dashboard, $section) {
+                $value = $averages[$section['name']] ?? null;
+
+                return $value === null ? null : $dashboard['roleLabels'][$role].' '.number_format($value, 1, ',', '.');
+            })->filter()->implode(', ');
+
+            return $section['name'].': '
+                .($section['average'] === null ? 'belum tersedia nilai skala' : 'rata-rata '.number_format($section['average'], 1, ',', '.').'/100')
+                .' ('.$section['responses'].' jawaban berskala, '.$section['qualitative'].' kualitatif)'
+                .($roles === '' ? '' : ' · '.$roles);
+        })->implode(' | ');
         return [
             'level_3' => $dashboard['l3Average'] === null ? '-' : number_format($dashboard['l3Average'],1,',','.'),
             'level_4' => $dashboard['l4Average'] === null ? '-' : number_format($dashboard['l4Average'],1,',','.'),
@@ -422,7 +483,7 @@ class TrainingActivityReportController extends Controller
         }
     }
 
-    private function buildDefaultTemplate(bool $withGuide): string
+    private function buildDefaultTemplate(bool $withGuide, int $photoCount): string
     {
         $word = new PhpWord;
         $section = $word->addSection(['marginTop' => 900, 'marginBottom' => 900, 'marginLeft' => 1000, 'marginRight' => 1000]);
@@ -430,6 +491,7 @@ class TrainingActivityReportController extends Controller
         $section->addText('${nama_pelatihan}', ['bold' => true, 'size' => 16], ['alignment' => 'center']);
         $section->addText('Angkatan ${angkatan}', ['size' => 12], ['alignment' => 'center']);
         $section->addText('${periode_pelatihan}', [], ['alignment' => 'center']);
+        $section->addText('Nomor laporan: ${nomor_laporan}', [], ['alignment' => 'center']);
         $section->addTextBreak(5);
         $section->addText('${bidang_penyelenggara}', ['bold' => true], ['alignment' => 'center']);
         $section->addText('${tahun_pelatihan}', ['bold' => true], ['alignment' => 'center']);
@@ -443,7 +505,9 @@ class TrainingActivityReportController extends Controller
         }
         $section->addTitle('IV. DATA PELAKSANAAN', 1);
         $section->addText('Pelaksanaan: ${periode_pelatihan} | Lokasi: ${lokasi_pelatihan} | Metode: ${metode_pelatihan}');
+        $section->addText('Kerjasama: ${kerjasama_pelatihan} | Sumber anggaran: ${sumber_anggaran}');
         $section->addText('Peserta: ${jumlah_peserta} | Pengajar: ${jumlah_pengajar} | Kehadiran: ${rata_rata_kehadiran}');
+        $section->addText('Program: ${jenis_pelatihan} | Pendaftar: ${jumlah_pendaftar} | Instansi asal: ${jumlah_instansi} | ${total_jp} JP / ${total_oj} OJ');
         $section->addTitle('Jadwal', 2);
         $table = $section->addTable(['borderSize' => 6, 'cellMargin' => 80]);
         foreach ([['No', 'Tanggal', 'Waktu', 'Kegiatan/Materi', 'Pengajar', 'JP/OJ'], ['${schedule_no}', '${schedule_date}', '${schedule_time}', '${schedule_activity}', '${schedule_teacher}', '${schedule_duration}']] as $row) {
@@ -475,25 +539,58 @@ class TrainingActivityReportController extends Controller
             }
         }
         $section->addTitle('Hasil Evaluasi', 2);
-        $section->addText('Level 1: ${nilai_evaluasi_l1} | Level 2: ${nilai_evaluasi_l2} | Level 3: ${nilai_evaluasi_l3} | Level 4: ${nilai_evaluasi_l4}');
+        $section->addText('Level 1: ${nilai_evaluasi_l1} | Nilai akhir Level 2: ${nilai_akhir_l2} | Level 3: ${nilai_evaluasi_l3} | Level 4: ${nilai_evaluasi_l4}');
+        $section->addText('Acuan program: ${acuan_lan}');
+        $section->addText('Dokumen penjaminan mutu: ${status_dokumen_mutu}');
         $section->addText('Ringkasan seluruh bagian Evaluasi Level 3 dan 4', ['bold' => true]);
         $section->addText('${ringkasan_evaluasi_l34}');
+        $section->addText('Wawancara pascapelatihan selesai: ${wawancara_selesai_l34}');
+        $section->addText('${ringkasan_wawancara_l34}');
         $section->addText('Level 1 - Penyelenggara: ${nilai_penyelenggara_l1} | Pengajar: ${nilai_pengajar_l1} | Responden: ${responden_evaluasi_l1}');
+        $section->addText('Sumber Level 1: ${sumber_evaluasi_l1}');
         $section->addText('Rincian indikator Level 1: ${ringkasan_indikator_l1}');
-        $section->addText('Level 2 - Pre-test: ${nilai_pretest_l2} | Post-test: ${nilai_evaluasi_l2} | Selisih rerata: ${peningkatan_l2} | Peserta dinilai: ${responden_evaluasi_l2}');
+        $section->addText('${status_penilaian_l2}');
+        $section->addText('Level 2 - Pre-test: ${nilai_pretest_l2} | Post-test: ${nilai_posttest_l2} | Selisih berpasangan: ${peningkatan_l2}');
+        $section->addText('Nilai akhir rata-rata: ${nilai_akhir_l2} | Peserta dengan nilai akhir: ${jumlah_nilai_akhir_l2}');
+        $section->addText('${ringkasan_komponen_l2}');
+        $section->addTitle('Rekap Penilaian Peserta', 2);
+        $table = $section->addTable(['borderSize' => 4, 'borderColor' => 'CBD5E1', 'cellMargin' => 60]);
+        $table->addRow(null, ['tblHeader' => true]);
+        foreach (['No.', 'Nama', 'Nilai komponen', 'Akhir', 'Status', 'Peringkat akhir'] as $heading) {
+            $table->addCell()->addText($heading, ['bold' => true]);
+        }
+        $table->addRow();
+        foreach (['assessment_no', 'assessment_name', 'assessment_scores', 'assessment_final', 'assessment_status', 'assessment_rank'] as $code) {
+            $table->addCell()->addText('${'.$code.'}');
+        }
         $section->addTitle('Rangkuman Penyelenggara', 2);
         $section->addText('${kesimpulan_evaluasi}');
         $section->addText('Tindak lanjut penyelenggara: ${tindak_lanjut_evaluasi}');
+        $section->addTitle('Daftar Dokumen Penjaminan Mutu', 2);
+        $section->addText('${status_dokumen_mutu}');
+        $table = $section->addTable(['borderSize' => 4, 'borderColor' => 'CBD5E1', 'cellMargin' => 60]);
+        $table->addRow(null, ['tblHeader' => true]);
+        foreach (['No.', 'Tahap', 'Dokumen', 'Status', 'Berkas'] as $heading) {
+            $table->addCell()->addText($heading, ['bold' => true]);
+        }
+        $table->addRow();
+        foreach (['document_no', 'document_group', 'document_name', 'document_status', 'document_file'] as $code) {
+            $table->addCell()->addText('${'.$code.'}');
+        }
         $section->addPageBreak();
         $section->addTitle('V. DOKUMENTASI KEGIATAN', 1);
-        foreach (range(1, 8) as $i) {
+        if ($photoCount === 0) {
+            $section->addText('Belum ada foto dokumentasi terpilih.');
+        }
+        for ($i = 1; $i <= $photoCount; $i++) {
             $section->addText('${foto_'.$i.'}', [], ['alignment' => 'center']);
             $section->addText('${judul_foto_'.$i.'} — ${caption_foto_'.$i.'}', ['italic' => true], ['alignment' => 'center']);
-            if ($i % 2 === 0 && $i < 8) {
+            if ($i % 2 === 0 && $i < $photoCount) {
                 $section->addPageBreak();
             }
         }
         $section->addPageBreak();
+        $section->addText('Tanggal pengesahan: ${tanggal_pengesahan}', [], ['alignment' => 'right']);
         $section->addText('${jabatan_penandatangan}', [], ['alignment' => 'right']);
         $section->addTextBreak(3);
         $section->addText('${nama_penandatangan}', ['bold' => true], ['alignment' => 'right']);
@@ -519,7 +616,7 @@ class TrainingActivityReportController extends Controller
         $codes = [
             'nama_pelatihan' => 'Nama pelatihan', 'angkatan' => 'Angkatan', 'bidang_penyelenggara' => 'Bidang penyelenggara', 'periode_pelatihan' => 'Rentang tanggal', 'lokasi_pelatihan' => 'Lokasi', 'metode_pelatihan' => 'Metode',
             'jumlah_peserta' => 'Jumlah peserta disetujui', 'jumlah_instansi' => 'Jumlah instansi', 'total_jp' => 'Total JP', 'total_oj' => 'Total OJ', 'rata_rata_kehadiran' => 'Persentase kehadiran',
-            'nilai_evaluasi_l1' => 'Rata-rata Level 1', 'nilai_evaluasi_l2' => 'Rata-rata post-test Level 2', 'nilai_evaluasi_l3' => 'Rata-rata Level 3 sesuai program', 'nilai_evaluasi_l4' => 'Rata-rata Level 4 sesuai program', 'ringkasan_evaluasi_l34' => 'Narasi ringkas seluruh bagian Evaluasi L3/L4', 'kesimpulan_evaluasi' => 'Kesimpulan evaluasi admin',
+            'nilai_evaluasi_l1' => 'Rata-rata Level 1', 'nilai_evaluasi_l2' => 'Ringkasan Level 2 (nilai akhir jika tersedia, atau posttest)', 'nilai_evaluasi_l3' => 'Rata-rata Level 3 sesuai program', 'nilai_evaluasi_l4' => 'Rata-rata Level 4 sesuai program', 'ringkasan_evaluasi_l34' => 'Narasi ringkas seluruh bagian Evaluasi L3/L4', 'kesimpulan_evaluasi' => 'Kesimpulan evaluasi admin',
             'narasi_background' => 'Latar belakang', 'narasi_legal_basis' => 'Dasar hukum', 'narasi_objectives' => 'Tujuan', 'narasi_implementation' => 'Pelaksanaan', 'narasi_achievements' => 'Capaian', 'narasi_constraints' => 'Kendala', 'narasi_follow_up' => 'Tindak lanjut', 'narasi_conclusion' => 'Kesimpulan', 'narasi_recommendations' => 'Rekomendasi',
             'participant_no' => 'Anchor baris tabel peserta', 'participant_name' => 'Nama peserta', 'participant_nip' => 'NIP/NIK peserta', 'participant_position' => 'Jabatan peserta', 'participant_institution' => 'Instansi peserta',
             'schedule_no' => 'Anchor baris tabel jadwal', 'schedule_date' => 'Tanggal sesi', 'schedule_time' => 'Jam sesi', 'schedule_activity' => 'Materi/kegiatan', 'schedule_teacher' => 'Pengajar', 'schedule_duration' => 'Jumlah JP/OJ',
@@ -527,6 +624,33 @@ class TrainingActivityReportController extends Controller
         ];
 
         $codes += [
+            'acuan_lan' => 'Referensi pedoman sesuai program',
+            'status_dokumen_mutu' => 'Ketersediaan dokumen penjaminan mutu',
+            'sumber_evaluasi_l1' => 'Sumber nilai Level 1',
+            'nilai_posttest_l2' => 'Rerata posttest Level 2',
+            'nilai_akhir_l2' => 'Rerata nilai akhir Level 2',
+            'jumlah_nilai_akhir_l2' => 'Jumlah peserta dengan nilai akhir',
+            'status_penilaian_l2' => 'Sumber dan status penilaian Level 2',
+            'ringkasan_komponen_l2' => 'Bobot, rerata dan jumlah nilai per komponen',
+            'wawancara_selesai_l34' => 'Jumlah wawancara pascapelatihan selesai',
+            'ringkasan_wawancara_l34' => 'Rekap keberlanjutan dan nilai dari wawancara selesai',
+            'kerjasama_pelatihan' => 'Model kerjasama pelatihan',
+            'sumber_anggaran' => 'Sumber anggaran pelatihan',
+            'nomor_laporan' => 'Nomor laporan kegiatan',
+            'tanggal_pengesahan' => 'Tanggal pengesahan laporan',
+            'jenis_pelatihan' => 'Program evaluasi pelatihan',
+            'jumlah_pendaftar' => 'Jumlah peserta yang terdaftar',
+            'assessment_no' => 'Anchor tabel nilai peserta',
+            'assessment_name' => 'Nama peserta yang dinilai',
+            'assessment_scores' => 'Nilai per komponen',
+            'assessment_final' => 'Nilai akhir',
+            'assessment_status' => 'Predikat atau status',
+            'assessment_rank' => 'Peringkat akhir hasil rapat',
+            'document_no' => 'Anchor tabel dokumen penjaminan mutu',
+            'document_group' => 'Tahap dokumen',
+            'document_name' => 'Nama dokumen',
+            'document_status' => 'Status dokumen',
+            'document_file' => 'Nama berkas penjaminan mutu',
             'jumlah_hadir' => 'Total kehadiran peserta-sesi', 'jumlah_izin' => 'Total izin peserta-sesi', 'jumlah_sakit' => 'Total sakit peserta-sesi', 'jumlah_tanpa_keterangan' => 'Tanpa keterangan/belum tercatat',
             'nilai_pretest_l2' => 'Rerata pre-test Level 2', 'peningkatan_l2' => 'Selisih rerata post-test dan pre-test',
             'nilai_penyelenggara_l1' => 'Rerata Level 1 penyelenggara', 'nilai_pengajar_l1' => 'Rerata Level 1 pengajar',

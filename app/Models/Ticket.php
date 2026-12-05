@@ -10,6 +10,10 @@ class Ticket extends Model {
  public function statusHistories(){return $this->hasMany(TicketStatusHistory::class)->orderBy('created_at');}
  public function assignee(){return $this->belongsTo(User::class,'assigned_to');}
  public function creator(){return $this->belongsTo(User::class,'created_by_user_id');}
+ public function serviceDefinition(){return $this->belongsTo(TicketService::class,'service','slug');}
+ public function categoryDefinition(){return $this->belongsTo(TicketCategory::class,'category','slug');}
+ public function getServiceLabelAttribute(){return $this->serviceDefinition?->name ?? ucwords(str_replace('-', ' ', $this->service));}
+ public function getCategoryLabelAttribute(){return $this->categoryDefinition?->name ?? ucwords(str_replace('-', ' ', $this->category));}
  public function getStatusLabelAttribute(){return match($this->status){'BARU'=>'Baru','DIPROSES'=>'Diproses','MENUNGGU_PENGGUNA'=>'Menunggu Respons Pengguna','RESOLVED'=>'Resolved','CLOSED'=>'Closed',default=>ucfirst($this->status)};}
  public function getStatusColorAttribute(){return match($this->status){'BARU'=>'primary','DIPROSES'=>'info','MENUNGGU_PENGGUNA'=>'warning','RESOLVED'=>'success','CLOSED'=>'secondary',default=>'secondary'};}
  public function getSlaIndicatorAttribute(){

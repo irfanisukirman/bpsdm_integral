@@ -102,19 +102,60 @@ class EvaluationLevel1Controller extends Controller
         $adminSummary = EvaluationL1TextSummary::with('reviewer')
             ->where('training_id', $training->id)
             ->first();
-        $aiDraft = session('ai_draft') ?? AiGeneration::where('training_id', $training->id)
+        $aiDraft = $this->latestOrganizerDraft($training, $adminSummary)?->generated_content;
+        $importedRecaps = LevelOneRecapImport::where('training_id', $training->id)
+            ->where('kind', 'penyelenggara')->latest('id')->get();
+        $canGenerateAi = $responses->isNotEmpty() || $this->importedFeedbackGroups($importedRecaps)->isNotEmpty();
+
+        return view('evaluasi.l1_text_summary', compact(
+            'training', 'textQuestions', 'responses', 'responseGroups', 'respondentCount', 'responseRate', 'adminSummary', 'importedRecaps', 'aiDraft', 'canGenerateAi'
+        ));
+    }
+
+    private function latestOrganizerDraft(Training $training, ?EvaluationL1TextSummary $summary): ?AiGeneration
+    {
+        return AiGeneration::where('training_id', $training->id)
             ->where('feature', 'evaluation_l1_organizer_summary')
             ->where('status', 'completed')
             ->whereNotNull('generated_at')
-            ->when($adminSummary?->reviewed_at, fn ($query, $reviewedAt) => $query->where('generated_at', '>', $reviewedAt))
+            ->when($summary?->reviewed_at, fn ($query, $reviewedAt) => $query->where('generated_at', '>', $reviewedAt))
             ->latest('id')
-            ->first()?->generated_content;
-        $importedRecaps = LevelOneRecapImport::where('training_id', $training->id)
-            ->where('kind', 'penyelenggara')->latest('id')->get();
+            ->first();
+    }
 
-        return view('evaluasi.l1_text_summary', compact(
-            'training', 'textQuestions', 'responses', 'responseGroups', 'respondentCount', 'responseRate', 'adminSummary', 'importedRecaps', 'aiDraft'
-        ));
+    private function importedFeedbackGroups($imports): \Illuminate\Support\Collection
+    {
+        return $imports->flatMap(function (LevelOneRecapImport $import) {
+            return collect($import->indicators)->map(function ($indicator, $index) use ($import) {
+                if (($indicator['kind'] ?? null) !== 'text') {
+                    return null;
+                }
+
+                $responses = collect($import->entries)->map(fn ($entry) => $entry['values'][$index] ?? null)
+                    ->filter(fn ($note) => is_string($note) && filled($note))
+                    ->map(fn ($note) => ['note' => $note]);
+
+                return $responses->isEmpty() ? null : [
+                    'question' => (object) ['question_text' => $indicator['label']], 'responses' => $responses,
+                ];
+            })->filter()->values();
+        });
+    }
+
+    public function downloadOrganizerFollowUp($id, \App\Services\OrganizerFollowUpReport $report)
+    {
+        $training = Training::findOrFail($id);
+        $user = Auth::user();
+        abort_unless($user->role === 'superadmin' || ($user->role === 'admin_bidang' && $user->bidang === $training->bidang), 403);
+
+        $summary = EvaluationL1TextSummary::with('reviewer')->where('training_id', $training->id)->first();
+        $draft = $this->latestOrganizerDraft($training, $summary);
+        if (! $summary && ! $draft) {
+            return redirect(route('evall1.organizer-summary', $training->id).'#adminSummaryCard')
+                ->withErrors(['follow_up_report' => 'Buat draf AI atau simpan rangkuman dan rencana tindak lanjut terlebih dahulu.']);
+        }
+
+        return $report->download($training, $summary, $draft);
     }
 
     public function storeOrganizerTextSummary(Request $request, $id)
@@ -155,15 +196,18 @@ class EvaluationLevel1Controller extends Controller
         $questions = Question::forTraining($training, 'l1_penyelenggara', includeHistorical: true)->where('type', 'text')->orderBy('id')->get();
         $responses = EvaluationResultL1::where('training_id', $training->id)->whereNull('schedule_id')
             ->whereIn('question_id', $questions->pluck('id'))->whereNotNull('note')->where('note', '!=', '')->get();
-        if ($responses->isEmpty()) {
+        $imports = LevelOneRecapImport::where('training_id', $training->id)->where('kind', 'penyelenggara')->orderBy('id')->get();
+        $groups = $questions->map(fn ($question) => ['question' => $question, 'responses' => $responses->where('question_id', $question->id)->values()])
+            ->filter(fn ($group) => $group['responses']->isNotEmpty())->values()
+            ->concat($this->importedFeedbackGroups($imports));
+        if ($groups->isEmpty()) {
             return back()->withErrors(['ai' => 'Belum ada saran atau masukan peserta yang dapat dianalisis.']);
         }
-        $groups = $questions->map(fn ($question) => ['question' => $question, 'responses' => $responses->where('question_id', $question->id)->values()]);
-        $sourceHash = hash('sha256', $groups->map(fn ($group) => [$group['question']->id, $group['responses']->pluck('note')->values()->all()])->toJson());
+        $sourceHash = hash('sha256', $groups->map(fn ($group) => [$group['question']->question_text, $group['responses']->pluck('note')->values()->all()])->toJson());
         $generation = AiGeneration::create([
             'training_id' => $training->id, 'user_id' => $user->id, 'feature' => 'evaluation_l1_organizer_summary',
             'model' => $ai->provider().':'.$ai->model(), 'source_hash' => $sourceHash, 'status' => 'processing',
-            'input_summary' => ['questions' => $questions->count(), 'responses' => $responses->count(),
+            'input_summary' => ['questions' => $groups->count(), 'responses' => $groups->sum(fn ($group) => $group['responses']->count()),
                 'respondents' => $responses->pluck('participant_id')->unique()->count(), 'identities_sent' => false],
         ]);
         try {
@@ -174,7 +218,7 @@ class EvaluationLevel1Controller extends Controller
             }
             $generation->update(['status' => 'completed', 'generated_content' => $draft, 'generated_at' => now()]);
             return redirect(route('evall1.organizer-summary', $training->id).'#adminSummaryCard')
-                ->with('ai_draft', $draft)->with('success', 'Draf AI berhasil dibuat. Periksa dan sunting sebelum menyimpannya ke laporan.');
+                ->with('success', 'Draf AI berhasil dibuat. Periksa dan sunting sebelum menyimpannya ke laporan.');
         } catch (\Throwable $exception) {
             report($exception);
             $generation->update(['status' => 'failed', 'error_message' => mb_substr($exception->getMessage(), 0, 2000)]);

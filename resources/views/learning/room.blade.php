@@ -22,7 +22,6 @@
     <p class="text-muted">{{ $training->nama_pelatihan }}</p>
     @if(session('success'))<div class="alert alert-success" role="status">{{ session('success') }}</div>@endif
     @if($errors->any())<div class="alert alert-danger" role="alert">{{ $errors->first() }}</div>@endif
-    @php($percent = $countedActivities->isNotEmpty() ? (int) floor(100 * $finishedCount / $countedActivities->count()) : 0)
     <div class="learning-layout">
     <nav class="card learning-navigation" aria-label="Daftar isi ruang belajar">
         <div class="card-body d-flex align-items-center justify-content-between gap-2 border-bottom">
@@ -53,7 +52,7 @@
     </nav>
     <div>
     @if($countedActivities->isNotEmpty() && $finishedCount === $countedActivities->count())
-        <div class="alert alert-success" role="status">Kelas selesai.</div>
+        <div class="alert alert-success" role="status">Semua aktivitas selesai.</div>
     @endif
     @foreach($sections as $section)
         <section class="card mb-4">
@@ -68,7 +67,8 @@
                         @if($activity->type === 'mini_project')<span class="badge bg-label-secondary">Opsional</span>@endif
                         <div class="ms-auto">
                             @if(!$locked && $activity->completionMode() === 'manual' && !$activity->isChecked($entry)
-                                && ($entry || !in_array($activity->type, ['quiz', 'assignment'], true)))
+                                && ($activity->type !== 'quiz' || $entry)
+                                && ($activity->type !== 'assignment' || $entry?->path))
                                 <form method="POST" action="{{ route('participant.learning.manual', [$training, $activity]) }}">
                                     @csrf
                                     <button class="learning-check text-success" aria-label="Tandai {{ $activity->title }} selesai" title="Tandai selesai"></button>
@@ -136,36 +136,44 @@
                             <p class="small text-muted mb-2">{{ $group ? 'Menunggu penilaian narasumber.' : 'Laporan diterima. Menunggu pembagian kelompok dan penunjukan narasumber.' }}</p>
                         @endif
                         @if($entry?->path)<p class="small mb-2">Laporan terkirim {{ $entry->filename }}</p>@endif
+                        @if(!$entry?->path && (!$activity->due_at?->isPast() || ($entry?->submission_reset['status'] ?? null) === 'approved'))
+                        @if(($entry?->submission_reset['status'] ?? null) === 'approved')
+                            <p class="small text-success mb-2">Pengelola membuka unggahan ulang. Anda dapat mengirim berkas satu kali.</p>
+                        @endif
                         <form method="POST" enctype="multipart/form-data" action="{{ route('participant.learning.assignment', [$training, $activity]) }}"
                               class="d-flex flex-wrap align-items-end gap-2"
-                              @if(isset($entry->result['score'])) onsubmit="return confirm('Mengganti laporan akan menghapus nilai lama dan mengirim laporan untuk dinilai ulang. Lanjutkan?')" @endif>
+                              onsubmit="return confirm('Yakin ingin mengumpulkan laporan ini? Setelah dikirim, unggahan terkunci hingga pengelola melakukan reset.')">
                             @csrf
                             <label>
                                 <span class="form-label">Laporan Mini Project (PDF, maks. 20 MB)</span>
                                 <input class="form-control form-control-sm" type="file" name="submission" accept=".pdf,application/pdf" required>
                             </label>
-                            <button class="btn btn-sm btn-primary">{{ $entry?->path ? 'Ganti Laporan' : 'Kirim Laporan' }}</button>
+                            <button class="btn btn-sm btn-primary">Kirim Laporan</button>
                         </form>
+                        @endif
                     @elseif($activity->type === 'assignment')
                         @if($activity->due_at)<p class="small text-muted mb-2">Tenggat {{ $activity->due_at->format('d-m-Y H:i') }} WIB</p>@endif
-                        @if($entry)
+                        @if($entry?->path)
                             <p class="small mb-2">Berkas terkirim {{ $entry->filename }}</p>
                             @php($score = $entry->result['score'] ?? null)
                             @if($score === null)
                                 <p class="small text-muted mb-2">Menunggu penilaian</p>
                             @else
                                 <p class="small fw-semibold mb-2">Nilai tugas {{ number_format($score, 2, ',', '.') }} / 100</p>
-                                @if(!$activity->due_at?->isPast())<p class="small text-muted mb-2">Jika berkas diganti, tugas akan dinilai ulang.</p>@endif
                             @endif
                         @endif
-                        @if(!$activity->due_at?->isPast())
-                            <form method="POST" enctype="multipart/form-data" action="{{ route('participant.learning.assignment', [$training, $activity]) }}" class="d-flex flex-wrap align-items-end gap-2">
+                        @if(!$entry?->path && (!$activity->due_at?->isPast() || ($entry?->submission_reset['status'] ?? null) === 'approved'))
+                            @if(($entry?->submission_reset['status'] ?? null) === 'approved')
+                                <p class="small text-success mb-2">Pengelola membuka unggahan ulang. Anda dapat mengirim berkas satu kali.</p>
+                            @endif
+                            <form method="POST" enctype="multipart/form-data" action="{{ route('participant.learning.assignment', [$training, $activity]) }}" class="d-flex flex-wrap align-items-end gap-2"
+                                  onsubmit="return confirm('Yakin ingin mengumpulkan tugas ini? Setelah dikirim, unggahan terkunci hingga pengelola melakukan reset.')">
                                 @csrf
                                 <div>
                                     <label class="form-label" for="submission-{{ $activity->id }}">Berkas Jawaban (maks. 20 MB)</label>
                                     <input id="submission-{{ $activity->id }}" class="form-control form-control-sm" type="file" name="submission" required>
                                 </div>
-                                <button class="btn btn-sm btn-primary">{{ $entry ? 'Ganti Berkas' : 'Kirim Tugas' }}</button>
+                                <button class="btn btn-sm btn-primary">Kirim Tugas</button>
                             </form>
                         @endif
                     @endif
