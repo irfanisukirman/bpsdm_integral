@@ -116,7 +116,8 @@ class LearningRoomController extends Controller
         if ($type === 'certificate' && !$training->isPublicProgram()) {
             throw ValidationException::withMessages(['type' => 'Aktivitas Sertifikat tersedia untuk Sistapraja dan MyTalenta Jabar.']);
         }
-        if ($type === 'section' && $activity) {
+        $allowsActiveDates = in_array($type, ['section', 'link'], true);
+        if ($allowsActiveDates && $activity) {
             $request->mergeIfMissing([
                 'active_from' => $activity->active_from?->toDateString(),
                 'active_until' => $activity->active_until?->toDateString(),
@@ -127,9 +128,9 @@ class LearningRoomController extends Controller
             'title' => ['required', 'string', 'max:255'],
             'body' => ['nullable', 'string', 'max:20000'],
             'position' => ['sometimes', 'integer', 'between:0,100000'],
-            'parent_id' => [Rule::requiredIf($type !== 'section'), 'nullable', 'integer'],
-            'active_from' => ['exclude_unless:type,section', 'nullable', 'date_format:Y-m-d'],
-            'active_until' => ['exclude_unless:type,section', 'nullable', 'date_format:Y-m-d',
+            'parent_id' => [Rule::requiredIf(!in_array($type, ['section', 'link'], true)), 'nullable', 'integer'],
+            'active_from' => [Rule::excludeIf(!$allowsActiveDates), 'nullable', 'date_format:Y-m-d'],
+            'active_until' => [Rule::excludeIf(!$allowsActiveDates), 'nullable', 'date_format:Y-m-d',
                 Rule::when($request->filled('active_from'), ['after_or_equal:active_from'])],
             'due_at' => ['nullable', 'date_format:Y-m-d\TH:i'],
             'quiz_phase' => ['exclude_unless:type,quiz', 'nullable', Rule::in(array_keys(LearningActivity::QUIZ_PHASES))],
@@ -184,13 +185,10 @@ class LearningRoomController extends Controller
         $path = $uploaded ? $uploaded->store('learning/materials', 'local') : null;
         abort_if($uploaded && !$path, 500);
         try {
-            $previous = DB::transaction(function () use ($training, $activity, $type, $data, $uploaded, $path, $video, $mode) {
+            $previous = DB::transaction(function () use ($training, $activity, $type, $data, $uploaded, $path, $video, $mode, $allowsActiveDates) {
                 $locked = Training::lockForUpdate()->findOrFail($training->id);
                 if (!$activity && $type === 'certificate' && $this->activities($locked)->where('type', 'certificate')->exists()) {
                     throw ValidationException::withMessages(['type' => 'Ruang belajar ini sudah memiliki aktivitas Sertifikat.']);
-                }
-                if ($type !== 'section') {
-                    $this->activities($locked)->where('type', 'section')->findOrFail($data['parent_id']);
                 }
                 if (!$activity && $type === 'quiz' && $locked->learning_published) {
                     throw ValidationException::withMessages(['type' => 'Sembunyikan kelas sebelum menambahkan kuis baru.']);
@@ -205,7 +203,13 @@ class LearningRoomController extends Controller
                     $item->quiz_phase = $phase;
                 }
                 $item->training()->associate($locked);
-                $parentId = $type === 'section' ? null : (int) $data['parent_id'];
+                $parentId = null;
+                if ($type !== 'section') {
+                    $parent = $data['parent_id'] ?? $item->parent_id;
+                    $parentId = $type === 'link' && $parent === null
+                        ? $this->linkSection($locked)->id
+                        : $this->activities($locked)->where('type', 'section')->findOrFail($parent)->id;
+                }
                 $position = $item->exists && $item->parent_id == $parentId
                     ? $item->position
                     : 1 + (int) $this->activities($locked)->where('parent_id', $parentId)->max('position');
@@ -216,7 +220,7 @@ class LearningRoomController extends Controller
                     'required' => !in_array($type, ['section', 'mini_project', 'certificate'], true),
                     'due_at' => $type === 'assignment' ? ($data['due_at'] ?? null) : null,
                 ]);
-                if ($type === 'section') {
+                if ($allowsActiveDates) {
                     $item->active_from = $data['active_from'] ?? null;
                     $item->active_until = $data['active_until'] ?? null;
                 }
@@ -324,10 +328,13 @@ class LearningRoomController extends Controller
     {
         $participant = $this->participant($request, $training);
         $allSections = $this->sections($training);
+        $activities = $allSections->flatMap->children;
         $today = today('Asia/Jakarta')->toDateString();
         $sections = $allSections->filter(fn (LearningActivity $section) => $section->isActiveOn($today))
             ->load('children.projectGroups.grader');
-        $activities = $allSections->flatMap->children;
+        foreach ($sections as $section) {
+            $section->setRelation('children', $section->children->filter(fn (LearningActivity $activity) => $activity->isActiveOn($today)));
+        }
         $activeActivities = $sections->flatMap->children;
         $completed = LearningProgress::where('participant_id', $participant->id)
             ->whereIn('learning_activity_id', $activities->pluck('id'))->get()->keyBy('learning_activity_id');
@@ -393,7 +400,7 @@ class LearningRoomController extends Controller
             $room = Training::lockForUpdate()->findOrFail($training->id);
             $item = $this->activities($room)->findOrFail($activity->id);
             abort_unless($room->learning_published && $item->completionMode() === 'manual'
-                && $item->sectionIsActiveOn(today('Asia/Jakarta')->toDateString()), 403);
+                && $item->isAvailableOn(today('Asia/Jakarta')->toDateString()), 403);
             $entry = $item->progress()->firstOrNew(['participant_id' => $participant->id]);
             abort_if(($item->type === 'quiz' && !$entry->exists) || ($item->type === 'assignment' && !$entry->path), 403,
                 'Kirim jawaban terlebih dahulu sebelum menandai aktivitas selesai.');
@@ -417,7 +424,7 @@ class LearningRoomController extends Controller
             $room = Training::lockForUpdate()->findOrFail($training->id);
             $item = $this->activities($room)->findOrFail($activity->id);
             abort_unless($room->learning_published && $item->completionMode() === 'auto'
-                && $item->sectionIsActiveOn(today('Asia/Jakarta')->toDateString())
+                && $item->isAvailableOn(today('Asia/Jakarta')->toDateString())
                 && ($item->path ?? $item->video_url) === ($activity->path ?? $activity->video_url), 403);
             $entry = $item->progress()->firstOrNew(['participant_id' => $participant->id]);
             $entry->markAutomaticCompletion();
@@ -464,7 +471,7 @@ class LearningRoomController extends Controller
                         if (!$room?->learning_published) return;
                         $current = $this->activities($room)->find($activity->id);
                         if ($current && $current->path === $activity->path
-                            && $current->sectionIsActiveOn(today('Asia/Jakarta')->toDateString())) {
+                            && $current->isAvailableOn(today('Asia/Jakarta')->toDateString())) {
                             $entry = $current->progress()->firstOrNew(['participant_id' => $participant->id]);
                             $entry->markAutomaticCompletion();
                             $entry->save();
@@ -491,7 +498,7 @@ class LearningRoomController extends Controller
                 abort_unless($room->learning_published, 403);
                 $locked = LearningActivity::lockForUpdate()->findOrFail($activity->id);
                 $this->belongsToTraining($room, $locked, ['assignment', 'mini_project']);
-                abort_unless($locked->sectionIsActiveOn(today('Asia/Jakarta')->toDateString()), 403);
+                abort_unless($locked->isAvailableOn(today('Asia/Jakarta')->toDateString()), 403);
                 $existing = $locked->progress()->firstOrNew(['participant_id' => $participant->id]);
                 $reset = $existing->submission_reset;
                 $reopened = ($reset['status'] ?? null) === 'approved';
@@ -894,7 +901,7 @@ class LearningRoomController extends Controller
             $room = Training::lockForUpdate()->findOrFail($training->id);
             abort_unless($room->learning_published, 403);
             $locked = LearningActivity::lockForUpdate()->findOrFail($activity->id);
-            abort_unless($locked->sectionIsActiveOn(today('Asia/Jakarta')->toDateString()), 403);
+            abort_unless($locked->isAvailableOn(today('Asia/Jakarta')->toDateString()), 403);
             $entry = $locked->progress()->firstOrNew(['participant_id' => $participant->id]);
             $scores = $entry->exists ? $entry->quizScores() : [];
             $limit = $locked->quizAttemptLimit();
@@ -928,6 +935,21 @@ class LearningRoomController extends Controller
         return $this->activities($training)->where('type', 'section')->with('children')->orderBy('position')->orderBy('id')->get();
     }
 
+    private function linkSection(Training $training): LearningActivity
+    {
+        $sections = $this->activities($training)->whereNull('parent_id')->where('type', 'section');
+        $section = (clone $sections)->where('title', 'Tautan')->orderBy('id')->first();
+        if ($section) return $section;
+
+        $section = new LearningActivity([
+            'type' => 'section', 'title' => 'Tautan', 'completion_mode' => 'none',
+            'position' => 1 + (int) $sections->max('position'),
+        ]);
+        $section->training()->associate($training)->save();
+
+        return $section;
+    }
+
     private function activities(Training $training)
     {
         return LearningActivity::where('training_id', $training->id);
@@ -956,10 +978,11 @@ class LearningRoomController extends Controller
         $this->belongsToTraining($training, $activity, $types);
         $participant = $this->participant($request, $training);
         $today = today('Asia/Jakarta')->toDateString();
-        abort_unless($activity->sectionIsActiveOn($today), 403, 'Bagian ini sedang di luar masa aktif.');
+        abort_unless($activity->isAvailableOn($today), 403, 'Aktivitas ini sedang di luar masa aktif.');
         if ($training->learning_sequential) {
             $activities = $this->sections($training)
-                ->filter(fn (LearningActivity $section) => $section->isActiveOn($today))->flatMap->children;
+                ->filter(fn (LearningActivity $section) => $section->isActiveOn($today))->flatMap->children
+                ->filter(fn (LearningActivity $item) => $item->isActiveOn($today));
             $completed = LearningProgress::where('participant_id', $participant->id)
                 ->whereIn('learning_activity_id', $activities->pluck('id'))->get()->keyBy('learning_activity_id');
             $blocked = $this->blockedActivities($training, $activities, $completed);

@@ -27,11 +27,11 @@ class LearningActivity extends Model
             && (!$this->active_until || $date <= $this->active_until->toDateString());
     }
 
-    public function sectionIsActiveOn(string $date): bool
+    public function isAvailableOn(string $date): bool
     {
         $section = self::where('training_id', $this->training_id)->where('type', 'section')->find($this->parent_id);
 
-        return $section?->isActiveOn($date) ?? false;
+        return $this->isActiveOn($date) && $section?->isActiveOn($date);
     }
 
     public function completionMode(): string

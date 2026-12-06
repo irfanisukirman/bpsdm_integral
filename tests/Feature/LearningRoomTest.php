@@ -96,9 +96,7 @@ class LearningRoomTest extends TestCase
         $room = route('participant.learning.room', $training);
 
         $this->actingAs($admin)->get($create)->assertOk()->assertSee('value="link"', false);
-        $this->post($store, ['type' => 'section', 'title' => 'Materi'])->assertRedirect($manage);
-        $section = LearningActivity::where('type', 'section')->firstOrFail();
-        $data = ['type' => 'link', 'title' => 'Referensi', 'parent_id' => $section->id];
+        $data = ['type' => 'link', 'title' => 'Referensi', 'body' => 'Baca bahan rujukan.'];
 
         $this->from($create)->post($store, $data)->assertSessionHasErrors('link_url');
         $this->from($create)->post($store, $data + ['link_url' => 'ftp://example.org/materi'])
@@ -106,15 +104,26 @@ class LearningRoomTest extends TestCase
         $this->post($store, $data + ['link_url' => 'https://example.org/materi'])
             ->assertSessionHasNoErrors()->assertRedirect($manage);
 
-        $link = $section->children()->where('type', 'link')->firstOrFail();
-        $this->get(route('learning.edit', [$training, $link]))->assertOk()->assertSee('https://example.org/materi');
-        $this->put(route('learning.update', [$training, $link]), $data + ['link_url' => 'https://example.org/referensi'])
-            ->assertSessionHasNoErrors()->assertRedirect($manage);
+        $link = LearningActivity::where('type', 'link')->firstOrFail();
+        $this->assertDatabaseHas('learning_activities', ['id' => $link->parent_id, 'type' => 'section', 'title' => 'Tautan']);
+        $this->get(route('learning.edit', [$training, $link]))->assertOk()
+            ->assertSeeInOrder(['Nama Link', 'https://example.org/materi', 'Deskripsi atau Instruksi', 'Masa aktif bagian']);
+        $this->put(route('learning.update', [$training, $link]), $data + [
+            'link_url' => 'https://example.org/referensi',
+            'active_from' => '2026-12-08',
+            'active_until' => '2026-12-09',
+        ])->assertSessionHasNoErrors()->assertRedirect($manage);
+        $this->assertSame($link->parent_id, $link->fresh()->parent_id);
         $this->put(route('learning.publish', $training), ['published' => true])->assertSessionHasNoErrors();
 
+        $mark = route('participant.learning.manual', [$training, $link]);
+        $this->travelTo(\Carbon\Carbon::parse('2026-12-07 12:00', 'Asia/Jakarta'));
+        $this->actingAs($learner)->get($room)->assertOk()->assertDontSee('Buka Link');
+        $this->post($mark)->assertForbidden();
+        $this->travelTo(\Carbon\Carbon::parse('2026-12-09 12:00', 'Asia/Jakarta'));
         $this->actingAs($learner)->get($room)->assertOk()
             ->assertSee('Buka Link')->assertSee('href="https://example.org/referensi" target="_blank" rel="noopener noreferrer"', false);
-        $this->post(route('participant.learning.manual', [$training, $link]))->assertRedirect();
+        $this->post($mark)->assertRedirect();
         $this->assertTrue($link->isChecked($link->progress()->where('participant_id', $participant->id)->firstOrFail()));
     }
 

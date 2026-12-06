@@ -16,6 +16,7 @@
         <form method="POST" enctype="multipart/form-data" action="{{ $editing ? route($training->classroomRoute('update'), [$training, $editing]) : route($training->classroomRoute('store'), $training) }}">
             @csrf
             @if($editing) @method('PUT') @endif
+            @php($selectedType = $editing?->type ?? old('type', 'section'))
             <div class="mb-3">
                 <label for="learningType" class="form-label">Jenis</label>
                 @if($editing)
@@ -24,7 +25,7 @@
                 <select class="form-select" id="learningType" name="type" @disabled($editing)>
                     @foreach(['section' => 'Bagian / Header', ...\App\Models\LearningActivity::TYPES] as $type => $label)
                         @continue($type === 'certificate' && !$training->isPublicProgram())
-                        <option value="{{ $type }}" @selected(old('type', $editing?->type ?? 'section') === $type)>{{ $label }}</option>
+                        <option value="{{ $type }}" @selected($selectedType === $type)>{{ $label }}</option>
                     @endforeach
                 </select>
             </div>
@@ -42,9 +43,9 @@
                 </template>
                 <button type="button" id="addLearningProjectGroup" class="btn btn-sm btn-outline-primary">Tambah Kelompok</button>
             </div>
-            <div class="mb-3" data-learning-types="file video quiz assignment mini_project label announcement image link certificate">
+            <div class="mb-3" data-learning-types="file video quiz assignment mini_project label announcement image certificate" @if($selectedType === 'link') hidden @endif>
                 <label for="learningParent" class="form-label">Bagian</label>
-                <select id="learningParent" class="form-select" name="parent_id">
+                <select id="learningParent" class="form-select" name="parent_id" @disabled($selectedType === 'link')>
                     <option value="">Pilih Bagian</option>
                     @foreach($sections as $section)
                         <option value="{{ $section->id }}" @selected((string) old('parent_id', $editing?->parent_id) === (string) $section->id)>{{ $section->title }}</option>
@@ -52,15 +53,20 @@
                 </select>
             </div>
             <div class="mb-3">
-                <label for="learningTitle" class="form-label">Judul</label>
+                <label id="learningTitleLabel" for="learningTitle" class="form-label">{{ $selectedType === 'link' ? 'Nama Link' : 'Judul' }}</label>
                 <input id="learningTitle" class="form-control" name="title" maxlength="255" value="{{ old('title', $editing?->title) }}" required>
+            </div>
+            <div class="mb-3" data-learning-types="link" @if($selectedType !== 'link') hidden @endif>
+                <label for="learningLinkUrl" class="form-label">Link</label>
+                <input id="learningLinkUrl" class="form-control" name="link_url" type="url" maxlength="2048"
+                       placeholder="https://contoh.id/materi" value="{{ old('link_url', $editing?->link_url) }}" required @disabled($selectedType !== 'link')>
             </div>
             <div class="mb-3">
                 <label for="learningBody" class="form-label">Deskripsi atau Instruksi</label>
                 <textarea id="learningBody" class="form-control" name="body" rows="4">{{ old('body', $editing?->body) }}</textarea>
             </div>
-            @php($showActiveDates = ($editing?->type ?? old('type', 'section')) === 'section')
-            <fieldset class="border rounded p-3 mb-3" data-learning-types="section" aria-describedby="learningActiveHelp" @if(!$showActiveDates) hidden @endif>
+            @php($showActiveDates = in_array($selectedType, ['section', 'link'], true))
+            <fieldset class="border rounded p-3 mb-3" data-learning-types="section link" aria-describedby="learningActiveHelp" @if(!$showActiveDates) hidden @endif>
                 <legend class="float-none w-auto px-2 mb-0 fs-6 fw-semibold">Masa aktif bagian <small class="text-muted fw-normal">(opsional)</small></legend>
                 <div class="row g-3">
                     <div class="col-sm-6">
@@ -74,7 +80,7 @@
                                value="{{ old('active_until', $editing?->active_until?->toDateString()) }}" @disabled(!$showActiveDates)>
                     </div>
                 </div>
-                <p id="learningActiveHelp" class="form-text mb-0">Kosongkan keduanya agar bagian selalu aktif saat kelas terbit. Jika hanya satu tanggal diisi, batas lainnya terbuka. Tanggal mengikuti WIB.</p>
+                <p id="learningActiveHelp" class="form-text mb-0">Kosongkan kedua tanggal jika tidak perlu batas waktu. Jika hanya satu tanggal diisi, batas lainnya terbuka. Tanggal mengikuti WIB.</p>
             </fieldset>
             @if($training->program_evaluasi === 'Teknis')
                 <div class="mb-3" data-learning-types="quiz">
@@ -94,12 +100,6 @@
                        placeholder="https://youtu.be/..." aria-describedby="learningVideoHelp"
                        value="{{ old('video_url', $editing?->video_url) }}">
                 <div id="learningVideoHelp" class="form-text">Tempel tautan video YouTube biasa, Shorts, tautan pendek, atau Vimeo.</div>
-            </div>
-            @php($showLink = old('type', $editing?->type) === 'link')
-            <div class="mb-3" data-learning-types="link" @if(!$showLink) hidden @endif>
-                <label for="learningLinkUrl" class="form-label">URL Link</label>
-                <input id="learningLinkUrl" class="form-control" name="link_url" type="url" maxlength="2048"
-                       placeholder="https://contoh.id/materi" value="{{ old('link_url', $editing?->link_url) }}" required @disabled(!$showLink)>
             </div>
             @if(!$editing || in_array($editing->type, ['file', 'image'], true))
                 @php($showAttachment = in_array(old('type', $editing?->type), ['file', 'image'], true))
@@ -121,10 +121,10 @@
                 <label for="learningDue" class="form-label">Tenggat Pengumpulan (WIB)</label>
                 <input id="learningDue" class="form-control" name="due_at" type="datetime-local" value="{{ old('due_at', $editing?->due_at?->format('Y-m-d\TH:i')) }}">
             </div>
-            <div class="mb-3" data-learning-types="file video quiz assignment label announcement image link">
+            <div class="mb-3" data-learning-types="file video quiz assignment label announcement image" @if($selectedType === 'link') hidden @endif>
                 <label for="learningCompletion" class="form-label">Cara Menandai Aktivitas Selesai</label>
                 @php($mode = old('completion_mode', $editing?->completionMode()))
-                <select class="form-select" name="completion_mode" id="learningCompletion">
+                <select class="form-select" name="completion_mode" id="learningCompletion" @disabled($selectedType === 'link')>
                     <option value="">Bawaan Jenis Aktivitas</option>
                     <option value="auto" @selected($mode === 'auto')>Otomatis</option>
                     <option value="manual" @selected($mode === 'manual')>Manual oleh Peserta</option>
@@ -147,6 +147,7 @@
 <script>
 (() => {
     const type = document.getElementById('learningType');
+    const titleLabel = document.getElementById('learningTitleLabel');
     const fields = document.querySelectorAll('[data-learning-types]');
     const refresh = () => fields.forEach(field => {
         field.hidden = !field.dataset.learningTypes.split(' ').includes(type.value);
@@ -154,6 +155,7 @@
     });
     const refreshCompletion = () => {
         refresh();
+        titleLabel.textContent = type.value === 'link' ? 'Nama Link' : 'Judul';
         const completion = document.getElementById('learningCompletion');
         const auto = completion.querySelector('[value="auto"]');
         auto.disabled = !['file', 'video', 'quiz', 'assignment'].includes(type.value);

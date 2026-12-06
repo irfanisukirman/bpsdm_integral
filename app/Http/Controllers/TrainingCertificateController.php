@@ -165,7 +165,7 @@ class TrainingCertificateController extends Controller
         abort_unless($training->isPublicProgram() && $activity->type === 'certificate'
             && (int) $activity->training_id === (int) $training->id, 404);
         abort_unless($training->learning_published && (!$training->learning_organizer_id || $training->learningOrganizer?->portal_active), 403);
-        abort_unless($activity->sectionIsActiveOn(today('Asia/Jakarta')->toDateString()), 403, 'Bagian ini sedang di luar masa aktif.');
+        abort_unless($activity->isAvailableOn(today('Asia/Jakarta')->toDateString()), 403, 'Bagian ini sedang di luar masa aktif.');
 
         try {
             [$count, $signatureRequest] = $this->issue($training, collect(), null, [], null, $request->user());
