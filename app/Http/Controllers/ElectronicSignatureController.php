@@ -123,8 +123,8 @@ public function create(Request $request, JctClient $jct, ?string $source = null)
     {
         $this->authorizeManager();
         $user = Auth::user();
-        $users = User::withRoles(['penandatangan'])->whereNotNull('nip_nik')->where('nip_nik', '!=', '')
-            ->orderBy('name')->get(['id', 'name', 'nip_nik', 'jabatan', 'bidang']);
+        $users = User::withRoles(['penandatangan'])->withTteNik()
+            ->orderBy('name')->get(['id', 'name', 'nik', 'jabatan', 'bidang']);
         $trainings = Training::query()
             ->when($user->role === 'admin_bidang', fn ($query) => $query->where('bidang', $user->bidang))
             ->whereHas('participantCertificates', fn ($query) => $query->whereNotNull('generated_file_path'))
@@ -324,8 +324,8 @@ private function normalizeJctTemplate(array $item, ?JctSyncService $jctSync = nu
             'jct_training_name' => 'required_if:source_type,jct_certificates|nullable|string|max:255',
             'jct_user_ids' => 'required_if:source_type,jct_certificates|nullable|string|max:50000',
             'reviewer_ids' => 'nullable|array|max:10',
-            'reviewer_ids.*' => ['integer', 'distinct', 'exists:users,id'],
-            'signer_id' => ['required', 'integer', 'exists:users,id', Rule::notIn($request->input('reviewer_ids', []))],
+            'reviewer_ids.*' => ['integer', 'distinct', \App\Support\UserRoles::tteSignerRule()],
+            'signer_id' => ['required', 'integer', \App\Support\UserRoles::tteSignerRule(), Rule::notIn($request->input('reviewer_ids', []))],
         ]);
         $training = null;
         $certificates = collect();
@@ -510,10 +510,10 @@ return $signatureRequest;
             }
             $appearance = $action->actor->role === 'signer' ? $legalNotice->signatureAppearance($pdfPath) : [];
             $pdf = $action->actor->role === 'signer'
-                ? $bsre->signVisible($pdfPath, (string) $action->actor->user->nip_nik, $request->string('passphrase')->toString(), array_merge($appearance, [
+                ? $bsre->signVisible($pdfPath, (string) $action->actor->user->nik, $request->string('passphrase')->toString(), array_merge($appearance, [
                     'image' => 'false', 'linkQR' => route('electronic-signatures.verify', $action->document->verification_token),
                 ]))
-                : $bsre->signInvisible($pdfPath, (string) $action->actor->user->nip_nik, $request->string('passphrase')->toString());
+                : $bsre->signInvisible($pdfPath, (string) $action->actor->user->nik, $request->string('passphrase')->toString());
             $signatureCount = $action->document->actions()->where('status', 'completed')->count() + 1;
             $signedFileName = $this->signedFileName($action->document, $signatureCount);
             $newPath = 'electronic-signatures/'.$action->document->electronic_signature_request_id.'/signed/'.$action->document->id.'/'.$signedFileName;
@@ -527,7 +527,15 @@ return $signatureRequest;
                 if ($next) $next->update(['status' => 'pending']);
                 else {
                     $document->update(['status' => 'completed', 'final_path' => $newPath, 'completed_at' => now()]);
-                    if ($document->participantCertificate) $document->participantCertificate->update(['final_file_path' => $newPath, 'uploaded_at' => now(), 'sent_at' => null, 'sent_by' => null, 'downloaded_at' => null, 'uploaded_by' => Auth::id()]);
+                    if ($document->participantCertificate) {
+                        $publishOnSign = $document->participantCertificate->training->isPublicProgram();
+                        $document->participantCertificate->update([
+                            'final_file_path' => $newPath, 'uploaded_at' => now(),
+                            'sent_at' => $publishOnSign ? now() : null,
+                            'sent_by' => $publishOnSign ? Auth::id() : null,
+                            'downloaded_at' => null, 'uploaded_by' => Auth::id(),
+                        ]);
+                    }
                     if ($document->internshipParticipant) $document->internshipParticipant->update(['certificate_file_path' => $newPath, 'certificate_sent_at' => null, 'certificate_sent_by' => null, 'certificate_downloaded_at' => null]);
                 }
                 if (!$document->request->documents()->where('status', '!=', 'completed')->exists()) $document->request->update(['status' => 'completed', 'completed_at' => now()]);
@@ -710,18 +718,69 @@ return $signatureRequest;
     public function accounts(Request $request)
     {
         abort_unless(Auth::user()->role === 'superadmin', 403); $search = trim((string) $request->query('q'));
-        $accounts = User::withRoles(['penandatangan'])->when($search, fn ($query) => $query->where(fn ($scope) => $scope->where('name', 'like', '%'.$search.'%')->orWhere('nip_nik', 'like', '%'.$search.'%')->orWhere('jabatan', 'like', '%'.$search.'%')))
+        $accounts = User::withRoles(['penandatangan'])->when($search, fn ($query) => $query->where(fn ($scope) => $scope->where('name', 'like', '%'.$search.'%')->orWhere('nik', 'like', '%'.$search.'%')->orWhere('jabatan', 'like', '%'.$search.'%')))
             ->withCount('electronicSignatureActors')->orderBy('name')->paginate(15)->withQueryString();
         return view('electronic-signatures.accounts', compact('accounts', 'search'));
+    }
+
+    public function accountCandidates(Request $request)
+    {
+        abort_unless($request->user()->role === 'superadmin', 403);
+        $data = $request->validate(['q' => 'required|string|min:2|max:100']);
+        $search = '%'.$data['q'].'%';
+        $users = User::query()
+            ->whereNotIn('users.id', User::withRoles(['penandatangan'])->select('users.id'))
+            ->withTteNik()
+            ->where(fn ($query) => $query->where('name', 'like', $search)->orWhere('nik', 'like', $search))
+            ->orderBy('name')->orderBy('id')->limit(20)->get(['id', 'name', 'nik']);
+
+        return response()->json($users)->header('Cache-Control', 'private, no-store');
+    }
+
+    public function attachAccount(Request $request)
+    {
+        abort_unless($request->user()->role === 'superadmin', 403);
+        $data = $request->validate(['user_id' => 'required|integer|exists:users,id']);
+        $user = DB::transaction(function () use ($data) {
+            $user = User::lockForUpdate()->findOrFail($data['user_id']);
+            if (! $user->hasTteNik()) {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'user_id' => 'Lengkapi NIK 16 digit akun pengguna sebelum memberikan peran Penandatangan.',
+                ]);
+            }
+            if ($user->primaryRole() !== 'penandatangan') {
+                $user->roleAssignments()->firstOrCreate(['role' => 'penandatangan']);
+            }
+
+            return $user;
+        });
+
+        return to_route('electronic-signatures.accounts')
+            ->with('success', 'Peran Penandatangan diberikan kepada '.$user->name.'.');
     }
 
     public function storeAccount(Request $request)
     {
         abort_unless(Auth::user()->role === 'superadmin', 403);
-        $data = $request->validate(['name' => 'required|string|max:255', 'nip_nik' => ['required','string','max:50','unique:users,nip_nik','unique:users,username'], 'jabatan' => 'nullable|string|max:255', 'whatsapp' => 'nullable|string|max:30', 'password' => 'required|string|min:8|confirmed']);
-        $identity = preg_replace('/\s+/', '', trim($data['nip_nik']));
-        User::create(['name' => $data['name'], 'username' => $identity, 'nip_nik' => $identity, 'jabatan' => $data['jabatan'] ?? null, 'whatsapp' => $data['whatsapp'] ?? null, 'role' => 'penandatangan', 'user_type_status' => 'approved', 'password' => Hash::make($data['password'])]);
+        if (is_string($request->input('nik'))) {
+            $request->merge(['nik' => preg_replace('/\s+/', '', $request->input('nik'))]);
+        }
+        $data = $request->validate(['name' => 'required|string|max:255', 'nik' => ['required','digits:16','unique:users,nik','unique:users,nip_nik','unique:users,username'], 'jabatan' => 'nullable|string|max:255', 'whatsapp' => 'nullable|string|max:30', 'password' => 'required|string|min:8|confirmed']);
+        $identity = $data['nik'];
+        User::create(['name' => $data['name'], 'username' => $identity, 'nip_nik' => $identity, 'nik' => $identity, 'jabatan' => $data['jabatan'] ?? null, 'whatsapp' => $data['whatsapp'] ?? null, 'role' => 'penandatangan', 'user_type_status' => 'approved', 'password' => Hash::make($data['password'])]);
         return back()->with('success', 'Akun penandatangan berhasil dibuat. Username login: '.$identity);
+    }
+
+    public function updateAccountNik(Request $request, User $user)
+    {
+        abort_unless($request->user()->role === 'superadmin' && $user->hasAssignedRole('penandatangan'), 403);
+        $data = $request->validate([
+            'nik' => ['required', 'digits:16', Rule::unique('users', 'nik')->ignore($user), Rule::unique('users', 'nip_nik')->ignore($user)],
+        ]);
+
+        $user->update(['nik' => $data['nik']]);
+
+        return back()->with('success', 'NIK BSrE penandatangan berhasil disimpan.');
     }
 
     public function updateAccountPassword(Request $request, User $user)
@@ -742,5 +801,5 @@ return $signatureRequest;
     private function authorizeManager(): void { abort_unless(in_array(Auth::user()->role, ['superadmin', 'admin_bidang'], true), 403); }
     private function authorizeTraining(Training $training): void { $user = Auth::user(); abort_unless($user->role === 'superadmin' || ($user->role === 'admin_bidang' && $user->bidang === $training->bidang), 403); }
     private function authorizeView(SignatureRequest $request): void { $user = Auth::user(); abort_unless($user->role === 'superadmin' || $request->created_by === $user->id || $request->actors()->where('user_id', $user->id)->exists() || ($user->role === 'admin_bidang' && filled($user->bidang) && $request->bidang === $user->bidang), 403); }
-    private function authorizeAction(ElectronicSignatureAction $action): void { abort_unless($action->actor->user_id === Auth::id() && $action->status === 'pending', 403, 'Belum menjadi giliran Anda.'); abort_if(blank($action->actor->user->nip_nik), 422, 'NIK/NIP penandatangan belum tersedia.'); }
+    private function authorizeAction(ElectronicSignatureAction $action): void { abort_unless($action->actor->user_id === Auth::id() && $action->status === 'pending', 403, 'Belum menjadi giliran Anda.'); abort_unless($action->actor->user->hasTteNik(), 422, 'NIK penandatangan harus terdiri dari 16 digit.'); }
 }

@@ -23,6 +23,7 @@
         </div><div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mt-3"><small class="text-muted"><i class="bx bx-filter-alt me-1" aria-hidden="true"></i>Pilih wilayah secara berurutan untuk mempersempit hasil.</small><button type="button" id="resetWilayah" class="btn btn-sm btn-outline-secondary"><i class="bx bx-reset me-1" aria-hidden="true"></i>Reset Filter</button></div></div>
         <div class="alumni-map-frame mt-3"><div id="mapAlumni" role="region" aria-label="Peta sebaran alumni Indonesia"></div></div>
         <div class="alumni-map-caption"><div class="d-flex flex-wrap gap-3"><span><i class="alumni-legend-dot is-teal"></i>Koordinat alumni</span><span><i class="alumni-legend-dot is-indigo"></i>Agregat non-3T</span><span><i class="alumni-legend-dot is-rose"></i>Agregat wilayah 3T</span></div><div class="form-check form-switch mb-0"><input class="form-check-input" type="checkbox" role="switch" id="btnTema"><label class="form-check-label" for="btnTema" id="labelTema"><i class="bx bx-moon me-1" aria-hidden="true"></i>Peta gelap</label></div></div>
+        <p class="small text-muted mt-2 mb-0" id="alumniMapStatus" role="status"></p>
         <small class="text-muted d-block mt-1">Lingkaran wilayah menunjukkan rekap kabupaten/kota; titik koordinat mengikuti hasil filter.</small>
     </div>
 </section>

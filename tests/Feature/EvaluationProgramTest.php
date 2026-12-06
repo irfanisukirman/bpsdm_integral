@@ -466,7 +466,36 @@ class EvaluationProgramTest extends TestCase
         $zip = new \ZipArchive; $this->assertTrue($zip->open($download->baseResponse->getFile()->getPathname()));
         $xml = $zip->getFromName('word/document.xml'); $zip->close();
         $dom = new \DOMDocument; $this->assertTrue($dom->loadXML($xml));
-        foreach (['Daftar Pengajar','Rekap Kehadiran','Pengajar Integrasi Uji','Materi Integrasi Uji','Perbaiki koordinasi jadwal.','Pre-test: 50,0','Post-test: 80,0','Level 3: 75,0'] as $text) $this->assertStringContainsString($text,$dom->textContent);
+        foreach (['Daftar Pengajar','Rekap Kehadiran','Pengajar Integrasi Uji','Materi Integrasi Uji','Perbaiki koordinasi jadwal.','Pre-test: 50,0','Post-test: 80,0','Level 3: 75,0','Rekap Penilaian Peserta','Daftar Dokumen Penjaminan Mutu','SK Penetapan Hasil'] as $text) $this->assertStringContainsString($text,$dom->textContent);
+
+        $pdf = $this->post(route('training-activity-report.generate', $training), ['format' => 'pdf'])->assertOk()->assertDownload();
+        $this->assertStringStartsWith('%PDF-', file_get_contents($pdf->baseResponse->getFile()->getPathname()));
+    }
+
+    public function test_activity_report_uses_imports_and_technical_scores_and_distinguishes_legacy_tests(): void
+    {
+        $admin = User::factory()->create(['role' => 'superadmin']);
+        $this->actingAs($admin);
+
+        foreach (['Teknis', 'PKA', 'PKN', 'LATSAR'] as $program) {
+            $training = $this->training($program);
+            $training->forceFill(['technical_l2_recap' => ['weights' => ['participation' => 100], 'pass_score' => 70]])->save();
+            $participant = $training->participants()->create([
+                'name' => 'Peserta Uji', 'nip_nik' => '198001012000011001', 'registration_status' => 'approved',
+            ]);
+            $participant->forceFill(['participation_score' => 87])->save();
+            \App\Models\EvaluationResultL2::create(['participant_id' => $participant->id, 'pretest' => 50, 'postest' => 75]);
+            \App\Models\LevelOneRecapImport::create([
+                'training_id' => $training->id, 'imported_by' => $admin->id, 'kind' => 'penyelenggara',
+                'fingerprint' => hash('sha256', $program), 'filename' => 'hasil.xlsx',
+                'entries' => [['linked_id' => $participant->id, 'average' => 92, 'values' => [92]]],
+                'indicators' => [['kind' => 'score', 'label' => 'Penyelenggaraan']],
+            ]);
+            $data = $this->get(route('training-activity-report.index', $training))->assertOk()->viewData('data');
+            $this->assertSame('92,0', $data['values']['nilai_penyelenggara_l1']);
+            $this->assertSame('75,0', $data['values']['nilai_posttest_l2']);
+            $this->assertSame($program === 'Teknis' ? '87,0' : '-', $data['assessment_rows'][0]['assessment_final']);
+        }
     }
 
 }

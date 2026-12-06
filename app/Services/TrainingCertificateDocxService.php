@@ -5,6 +5,9 @@ namespace App\Services;
 use App\Models\Participant;
 use App\Models\Training;
 use App\Models\TrainingCertificateSetting;
+use Mpdf\QrCode\Output\Png;
+use Mpdf\QrCode\QrCode;
+use PhpOffice\PhpWord\PhpWord;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use PhpOffice\PhpWord\IOFactory;
@@ -15,10 +18,10 @@ class TrainingCertificateDocxService
 {
     public const CODES = [
         'nama', 'nip_nik', 'jabatan', 'instansi', 'foto', 'nomor_sertifikat',
-        'nama_pelatihan', 'tanggal_mulai', 'tanggal_selesai', 'tanggal_sertifikat',
+        'nama_pelatihan', 'tanggal_mulai', 'tanggal_selesai', 'tanggal_sertifikat', 'judul_sertifikat', 'qr_validasi',
     ];
 
-    public function validateTemplate(string $path): array
+    public function validateTemplate(string $path, bool $requiresQr = false): array
     {
         try {
             $word = IOFactory::load($path, 'Word2007');
@@ -40,7 +43,8 @@ class TrainingCertificateDocxService
 
             $variables = (new TemplateProcessor($path))->getVariables();
             $unknown = array_values(array_diff($variables, self::CODES));
-            $missing = array_values(array_diff(['nama', 'nomor_sertifikat'], $variables));
+            $required = $requiresQr ? ['nama', 'nomor_sertifikat', 'qr_validasi'] : ['nama', 'nomor_sertifikat'];
+            $missing = array_values(array_diff($required, $variables));
             if ($unknown !== []) {
                 throw ValidationException::withMessages([
                     'template' => 'Kode template tidak dikenal: '.collect($unknown)->map(fn ($code) => '${'.$code.'}')->join(', ').'.',
@@ -62,19 +66,58 @@ class TrainingCertificateDocxService
         }
     }
 
+    public function writeSampleTemplate(string $path): void
+    {
+        $word = new PhpWord();
+        $word->setDefaultFontName('Calibri');
+        $section = $word->addSection([
+            'paperSize' => 'A4', 'orientation' => 'landscape',
+            'marginLeft' => 1200, 'marginRight' => 1200, 'marginTop' => 900, 'marginBottom' => 900,
+        ]);
+        $center = ['alignment' => 'center', 'spaceAfter' => 160];
+        $section->addText('BPSDM PROVINSI JAWA BARAT', ['size' => 16, 'bold' => true, 'color' => '006B41'], $center);
+        $section->addText('${judul_sertifikat}', ['size' => 31, 'bold' => true, 'color' => '06472E'], $center);
+        $section->addText('Nomor ${nomor_sertifikat}', ['size' => 13], $center);
+        $section->addText('Diberikan kepada', ['size' => 14], $center);
+        $section->addText('${nama}', ['size' => 26, 'bold' => true], $center);
+        $section->addText('atas penyelesaian pembelajaran', ['size' => 14], $center);
+        $section->addText('${nama_pelatihan}', ['size' => 18, 'bold' => true, 'color' => '006B41'], $center);
+        $section->addText('${tanggal_mulai} - ${tanggal_selesai}', ['size' => 12], $center);
+        $section->addText('Diterbitkan ${tanggal_sertifikat}', ['size' => 12], $center);
+        $table = $section->addTable(['alignment' => 'center', 'cellMargin' => 150]);
+        $table->addRow();
+        $table->addCell(3500)->addText('${foto}', [], $center);
+        $table->addCell(3500)->addText('${qr_validasi}', [], $center);
+        IOFactory::createWriter($word, 'Word2007')->save($path);
+    }
+
+    public function photoPath(Participant $participant): ?string
+    {
+        $disk = Storage::disk('public');
+        foreach ([$participant->pasFotoFile?->file_path, $participant->user?->profile_photo] as $photo) {
+            if ($photo && $disk->exists($photo)) {
+                return $disk->path($photo);
+            }
+        }
+
+        return null;
+    }
+
     public function render(
         string $templatePath,
         string $outputPdf,
         Training $training,
         Participant $participant,
         TrainingCertificateSetting $setting,
-        string $certificateNumber
+        string $certificateNumber,
+        ?string $verificationUrl = null
     ): void {
-        $this->validateTemplate($templatePath);
+        $this->validateTemplate($templatePath, $verificationUrl !== null);
         $template = new TemplateProcessor($templatePath);
         $variables = $template->getVariables();
         $values = [
             'nama' => $participant->name,
+            'judul_sertifikat' => $setting->name,
             'nip_nik' => $participant->nip_nik,
             'jabatan' => $participant->jabatan ?: $participant->user?->jabatan ?: '-',
             'instansi' => $participant->instansi ?: $participant->user?->instansi ?: '-',
@@ -89,14 +132,15 @@ class TrainingCertificateDocxService
         }
 
         if (in_array('foto', $variables, true)) {
-            if ($participant->pasFotoFile && Storage::disk('public')->exists($participant->pasFotoFile->file_path)) {
+            $photo = ($setting->include_photo ?? true) ? $this->photoPath($participant) : null;
+            if ($photo) {
                 $size = $setting->photo_size === '2x3' ? ['width' => 76, 'height' => 113] : ['width' => 113, 'height' => 151];
                 $template->setImageValue('foto', [
-                    'path' => Storage::disk('public')->path($participant->pasFotoFile->file_path),
+                    'path' => $photo,
                     'width' => $size['width'], 'height' => $size['height'], 'ratio' => false,
                 ]);
             } else {
-                $template->setValue('foto', 'Foto belum tersedia');
+                $template->setValue('foto', '');
             }
         }
 
@@ -106,9 +150,15 @@ class TrainingCertificateDocxService
         }
 
         $docx = $workingDirectory.DIRECTORY_SEPARATOR.'certificate.docx';
-        $template->saveAs($docx);
-
         try {
+            if ($verificationUrl !== null) {
+                $qrPath = $workingDirectory.DIRECTORY_SEPARATOR.'verification.png';
+                file_put_contents($qrPath, (new Png())->output(new QrCode($verificationUrl), 320));
+                $template->setImageValue('qr_validasi', ['path' => $qrPath, 'width' => 106, 'height' => 106]);
+            } else {
+                $template->setValue('qr_validasi', '');
+            }
+            $template->saveAs($docx);
             $binary = $this->libreOfficeBinary();
             $converted = $workingDirectory.DIRECTORY_SEPARATOR.'certificate.pdf';
             $conversionErrors = [];

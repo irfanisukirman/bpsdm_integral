@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\ComplaintCategory;
 use App\Models\ComplaintTicket;
 use App\Models\Participant;
 use App\Models\Training;
@@ -15,6 +16,33 @@ use Tests\TestCase;
 class ComplaintTest extends TestCase
 {
     use RefreshDatabase;
+
+    public function test_superadmin_manages_widget_categories_without_removing_ticket_history(): void
+    {
+        $admin = User::factory()->create(['role' => 'superadmin']);
+        $participant = User::factory()->create(['role' => 'participant']);
+        $settings = route('complaints.categories.index');
+        $widget = ['widget' => 1, 'mode' => 'report'];
+        $this->actingAs($participant)->post(route('complaints.categories.store'), ['new_name' => 'Akses Materi'])
+            ->assertForbidden();
+        $this->actingAs($admin)->get(route('complaints.inbox'))->assertSee('Kelola Kategori');
+        $this->post(route('complaints.categories.store'), ['new_name' => 'Akses Materi'])->assertRedirect($settings);
+        $category = ComplaintCategory::where('name', 'Akses Materi')->firstOrFail();
+        $this->get($settings)->assertOk()->assertSee('Akses Materi');
+
+        $this->patch(route('complaints.categories.update', $category), ['name' => 'Unduhan Materi'])
+            ->assertRedirect($settings);
+        $this->actingAs($participant)->get(route('complaints.create', $widget))
+            ->assertSee('Unduhan Materi')->assertDontSee('Akses Materi');
+        $payload = ['category' => $category->code, 'message' => 'Materi belum bisa diunduh.'];
+        $this->post(route('complaints.store', $widget), $payload)->assertSessionHasNoErrors()->assertRedirect();
+        $ticket = ComplaintTicket::where('category', $category->code)->firstOrFail();
+
+        $this->actingAs($admin)->delete(route('complaints.categories.destroy', $category))->assertRedirect($settings);
+        $this->get(route('complaints.inbox'))->assertSee('Unduhan Materi')->assertSee($ticket->reference());
+        $this->actingAs($participant)->get(route('complaints.create', $widget))->assertDontSee('Unduhan Materi');
+        $this->post(route('complaints.store', $widget), $payload)->assertSessionHasErrors('category');
+    }
 
     public function test_staff_inbox_summarizes_statuses_and_exports_the_selected_filter(): void
     {
@@ -44,9 +72,11 @@ class ComplaintTest extends TestCase
     {
         $this->get(route('login'))->assertOk()
             ->assertSee('class="btn btn-primary complaint-launcher', false)
-            ->assertSee(route('complaints.guest.availability'))
+            ->assertSee('data-complaint-availability="'.route('complaints.guest.availability', [], false).'"', false)
+            ->assertSee('data-complaint-frame-recovery', false)
             ->assertDontSee('data-complaint-heartbeat', false);
-        $this->get(route('complaints.guest.create', ['widget' => 1]))->assertOk()->assertSee('class="complaint-embedded"', false);
+        $this->get(route('complaints.guest.create', ['widget' => 1]))->assertOk()->assertSee('class="complaint-embedded"', false)
+            ->assertDontSee('class="complaint-widget"', false);
         $this->get(route('complaints.guest.track', ['widget' => 1]))->assertOk()->assertSee('class="complaint-embedded"', false);
         $response = $this->post(route('complaints.guest.store', ['widget' => 1]), [
             'category' => 'account',
@@ -162,7 +192,7 @@ class ComplaintTest extends TestCase
         ])->assertRedirect($chatPage);
         $this->actingAs($participant)->getJson(route('complaints.unread-replies'))->assertOk()
             ->assertJsonPath('count', 1)
-            ->assertJsonPath('url', route('complaints.show', ['ticket' => $ticket, 'widget' => 1]));
+            ->assertJsonPath('url', route('complaints.show', ['ticket' => $ticket, 'widget' => 1], false));
         $firstMessage = $ticket->messages()->oldest('id')->firstOrFail();
         $reply = $ticket->messages()->latest('id')->firstOrFail();
         $firstMessage->forceFill(['created_at' => $reply->created_at])->save();
@@ -224,7 +254,7 @@ class ComplaintTest extends TestCase
     public function test_guest_can_track_a_ticket_and_view_staff_reply_without_login(): void
     {
         Storage::fake('local');
-        $this->get(route('login'))->assertOk()->assertSee('Pengaduan Kendala Login')->assertSee('Lacak Tiket');
+        $this->get(route('login'))->assertOk()->assertSee('Buka bantuan Integral')->assertSee('Lacak Tiket');
         $response = $this->post(route('complaints.guest.store'), [
             'category' => 'account',
             'message' => 'Saya tidak dapat masuk.',

@@ -2,10 +2,11 @@
 @section('title', 'Penilaian Mini Project')
 @section('content')
 <div class="container-xxl container-p-y">
-    <a href="{{ $isEvaluator ? route('pengajar.assessments.index') : route('learning.manage', $training) }}" class="small"><i class="bx bx-arrow-back me-1" aria-hidden="true"></i>{{ $isEvaluator ? 'Daftar Penilaian' : 'Kelola Ruang Belajar' }}</a>
+    <a href="{{ $isEvaluator ? route('pengajar.assessments.index') : route($training->classroomRoute('manage'), $training) }}" class="small"><i class="bx bx-arrow-back me-1" aria-hidden="true"></i>{{ $isEvaluator ? 'Daftar Penilaian' : 'Kelola Ruang Belajar' }}</a>
     <h4 class="mt-2 mb-1">{{ $activity->title }}</h4>
     <p class="text-muted">{{ $training->nama_pelatihan }}</p>
     @if(session('success'))<div class="alert alert-success" role="status">{{ session('success') }}</div>@endif
+    @if($errors->any())<div class="alert alert-danger" role="alert">{{ $errors->first() }}</div>@endif
     <h5 class="mb-3" id="hasil-kelompok">Hasil per Kelompok</h5>
     @forelse($groups as $group)
         <details class="card mb-3" @if($isEvaluator) open @endif>
@@ -27,8 +28,11 @@
                                     @if($result?->path)
                                         <small class="d-block text-muted text-break mb-1">{{ $result->filename }}</small>
                                         <a class="btn btn-sm btn-outline-primary"
-                                           href="{{ route($isEvaluator ? 'pengajar.assessments.project.report' : 'learning.submissions.project.report', [$training, $activity, $participant]) }}"
+                                           href="{{ route($isEvaluator ? 'pengajar.assessments.project.report' : $training->classroomRoute('submissions.project.report'), [$training, $activity, $participant]) }}"
                                            target="_blank" rel="noopener"><i class="bx bx-show me-1" aria-hidden="true"></i>Lihat PDF</a>
+                                        @unless($isEvaluator)
+                                            @include('learning.submission-reset-button', ['entry' => $result])
+                                        @endunless
                                     @else
                                         <span class="text-muted">Belum mengunggah</span>
                                     @endif

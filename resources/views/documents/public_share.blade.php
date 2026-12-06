@@ -22,18 +22,33 @@
 @endphp
 <div class="share-page py-4 py-lg-5">
  <div class="container-fluid share-container px-3 px-lg-5">
-  @if($folder->parent && $folder->parent->is_public && $folder->parent->share_token)
-   <a href="{{route('documents.public',$folder->parent->share_token)}}" class="btn btn-sm btn-light border rounded-pill mb-3"><i class="bx bx-arrow-back me-1"></i>{{Str::limit($folder->parent->name,45)}}</a>
+  @if($folder->id !== $link->id && $folder->parent)
+   <a href="{{route('documents.public',['token'=>$link->share_token,'folder'=>$folder->parent_id])}}" class="btn btn-sm btn-light border rounded-pill mb-3"><i class="bx bx-arrow-back me-1"></i>{{Str::limit($folder->parent->name,45)}}</a>
   @endif
 
   <section class="share-hero shadow-sm mb-4">
    <div class="text-center position-relative">
     <img class="share-logo" src="https://res.cloudinary.com/dnwyqw6gn/image/upload/v1786770700/Integral_1_ykmzxx.png" alt="INTEGRAL">
-    <span class="read-only-badge"><i class="bx bx-show me-1"></i>Hanya lihat</span>
+    <span class="read-only-badge"><i class="bx {{ $canEdit ? 'bx-edit' : 'bx-show' }} me-1"></i>{{ $canEdit ? 'Editor' : 'Hanya lihat' }}</span>
     <h2 class="text-white fw-bold mt-3 mb-1">{{$folder->name}}</h2>
     <p class="text-white-50 mb-0">Folder dokumen bersama · BPSDM Provinsi Jawa Barat</p>
    </div>
   </section>
+
+  @if(session('success'))<div class="alert alert-success">{{ session('success') }}</div>@endif
+  @if($errors->any())<div class="alert alert-danger">{{ $errors->first() }}</div>@endif
+  @if($canEdit)
+   <section class="content-section mb-4">
+    <h5>Unggah atau Perbarui Berkas</h5>
+    <p class="small text-muted">Unggah berkas dengan nama yang sama untuk membuat versi baru. Versi sebelumnya disimpan.</p>
+    <form method="POST" enctype="multipart/form-data" action="{{ route('documents.public.upload', $link->share_token) }}" class="d-flex flex-column flex-sm-row gap-2">
+     @csrf
+     <input type="hidden" name="folder_id" value="{{ $folder->id }}">
+     <input class="form-control" type="file" name="attachments[]" aria-label="Pilih berkas" multiple required>
+     <button class="btn btn-success text-nowrap">Unggah Berkas</button>
+    </form>
+   </section>
+  @endif
 
   <div class="row g-3 mb-4">
    <div class="col-4"><div class="summary-card"><i class="bx bxs-folder text-warning"></i><div><strong>{{$stats['folders']}}</strong><span>Folder</span></div></div></div>
@@ -47,7 +62,7 @@
     <div class="row g-3">
      @foreach($children as $sub)
       <div class="col-sm-6 col-lg-4 col-xl-3">
-       <a href="{{route('documents.public',$sub->share_token)}}" class="folder-tile">
+       <a href="{{route('documents.public',['token'=>$link->share_token,'folder'=>$sub->id])}}" class="folder-tile">
         <span class="folder-icon"><i class="bx bxs-folder"></i></span>
         <span class="folder-info"><strong title="{{$sub->name}}">{{$sub->name}}</strong><small>{{$sub->files_count}} berkas · {{$sub->children_count}} folder</small></span>
         <i class="bx bx-chevron-right ms-auto text-muted"></i>
@@ -60,7 +75,7 @@
 
   @if($files->isNotEmpty())
    <section class="content-section">
-    <div class="section-heading"><div><h5><i class="bx bx-file-blank text-primary me-2"></i>Berkas</h5><p>{{$files->count()}} berkas tersedia untuk dilihat</p></div><span class="badge bg-label-primary"><i class="bx bx-lock-alt me-1"></i>Read-only</span></div>
+    <div class="section-heading"><div><h5><i class="bx bx-file-blank text-primary me-2"></i>Berkas</h5><p>{{$files->count()}} berkas tersedia</p></div></div>
     <div class="file-list">
      @foreach($files as $file)
       @php([$fileIcon,$fileColor]=$iconFor($file->file_type))
@@ -68,9 +83,12 @@
        <span class="file-icon bg-label-{{$fileColor}}"><i class="bx {{$fileIcon}}"></i></span>
        <div class="file-details"><strong title="{{$file->display_name}}">{{$file->display_name}}</strong><span>{{strtoupper($file->file_type)}} · {{$formatSize($file->file_size)}} · diperbarui {{$file->updated_at->translatedFormat('d M Y')}}</span></div>
        @if(in_array(strtolower($file->file_type),$previewable,true))
-        <a href="{{route('documents.public.file',[$folder->share_token,$file])}}" target="_blank" rel="noopener" class="btn btn-outline-primary text-nowrap"><i class="bx bx-show-alt me-1"></i>Lihat</a>
+        <a href="{{route('documents.public.file',[$link->share_token,$file])}}" target="_blank" rel="noopener" class="btn btn-outline-primary text-nowrap"><i class="bx bx-show-alt me-1"></i>Lihat</a>
        @else
         <span class="badge bg-label-secondary text-wrap text-center">Pratinjau belum tersedia</span>
+       @endif
+       @if($canEdit)
+        <a href="{{ route('documents.public.download', [$link->share_token, $file]) }}" class="btn btn-outline-success text-nowrap"><i class="bx bx-download me-1"></i>Unduh</a>
        @endif
       </div>
      @endforeach

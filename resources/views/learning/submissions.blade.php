@@ -2,7 +2,7 @@
 @section('title', 'Hasil Peserta')
 @section('content')
 <div class="container-xxl container-p-y">
-    <a href="{{ route('learning.manage', $training) }}" class="small"><i class="bx bx-arrow-back me-1"></i>Kembali ke Ruang Belajar</a>
+    <a href="{{ route($training->classroomRoute('manage'), $training) }}" class="small"><i class="bx bx-arrow-back me-1"></i>Kembali ke Ruang Belajar</a>
     <h4 class="mt-2 mb-1">Hasil Peserta</h4>
     <p class="text-muted">{{ $activity->title }}</p>
     @if(session('success'))<div class="alert alert-success" role="status">{{ session('success') }}</div>@endif
@@ -22,13 +22,14 @@
                                 {{ number_format($submission->quizGrade($activity->quiz['grade_method'] ?? 'highest'), 2, ',', '.') }}
                                 <small class="d-block text-muted">{{ count($submission->quizScores()) }} percobaan</small>
                             @else
-                                <a href="{{ route('learning.submissions.download', [$training, $activity, $submission]) }}"><i class="bx bx-download me-1"></i>{{ $submission->filename }}</a>
+                                <a href="{{ route($training->classroomRoute('submissions.download'), [$training, $activity, $submission]) }}"><i class="bx bx-download me-1"></i>{{ $submission->filename }}</a>
+                                @include('learning.submission-reset-button', ['entry' => $submission])
                             @endif
                         </td>
                         @if($assignment)
                             <td>
                                 @include('learning.grade-form', [
-                                    'gradeAction' => route('learning.submissions.grade', [$training, $activity, $submission]),
+                                    'gradeAction' => route($training->classroomRoute('submissions.grade'), [$training, $activity, $submission]),
                                     'participantName' => $submission->participant->name,
                                 ])
                             </td>

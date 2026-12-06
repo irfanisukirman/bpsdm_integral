@@ -8,7 +8,7 @@ class LearningActivity extends Model
 {
     public const TYPES = [
         'file' => 'File Materi', 'video' => 'Video Embed', 'quiz' => 'Kuis',
-        'assignment' => 'Penugasan', 'mini_project' => 'Mini Project', 'label' => 'Label', 'announcement' => 'Pengumuman', 'image' => 'Gambar',
+        'certificate' => 'Sertifikat', 'assignment' => 'Penugasan', 'mini_project' => 'Mini Project', 'label' => 'Label', 'announcement' => 'Pengumuman', 'image' => 'Gambar',
         'link' => 'Link',
     ];
     public const TRACKED = ['file', 'video', 'quiz', 'assignment', 'mini_project'];
@@ -16,11 +16,27 @@ class LearningActivity extends Model
     public const QUIZ_GRADES = ['highest' => 'Nilai Tertinggi', 'average' => 'Rata-rata', 'latest' => 'Percobaan Terakhir'];
 
     protected $guarded = ['id', 'training_id'];
-    protected $casts = ['required' => 'boolean', 'quiz' => 'array', 'due_at' => 'datetime'];
+    protected $casts = [
+        'required' => 'boolean', 'quiz' => 'array', 'due_at' => 'datetime',
+        'active_from' => 'date', 'active_until' => 'date',
+    ];
+
+    public function isActiveOn(string $date): bool
+    {
+        return (!$this->active_from || $this->active_from->toDateString() <= $date)
+            && (!$this->active_until || $date <= $this->active_until->toDateString());
+    }
+
+    public function sectionIsActiveOn(string $date): bool
+    {
+        $section = self::where('training_id', $this->training_id)->where('type', 'section')->find($this->parent_id);
+
+        return $section?->isActiveOn($date) ?? false;
+    }
 
     public function completionMode(): string
     {
-        if ($this->type === 'section') return 'none';
+        if (in_array($this->type, ['section', 'certificate'], true)) return 'none';
         if (in_array($this->completion_mode, ['auto', 'manual'], true)) return $this->completion_mode;
 
         return in_array($this->type, self::TRACKED, true) ? 'auto' : 'manual';
@@ -28,7 +44,12 @@ class LearningActivity extends Model
 
     public function countsTowardCompletion(): bool
     {
-        return !in_array($this->type, ['section', 'mini_project'], true);
+        return !in_array($this->type, ['section', 'mini_project', 'certificate'], true);
+    }
+
+    public function countsTowardProgress(): bool
+    {
+        return !in_array($this->type, ['section', 'certificate'], true);
     }
 
     public function isChecked(?LearningProgress $entry): bool

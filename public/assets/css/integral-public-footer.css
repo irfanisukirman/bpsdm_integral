@@ -1,0 +1,15 @@
+.integral-public-footer {
+    background: #004d29;
+    padding: 80px 0 30px;
+    color: #fff;
+}
+.integral-public-footer .btn-outline-white {
+    border-color: rgba(255, 255, 255, .6);
+}
+.integral-public-footer .btn-outline-white:hover,
+.integral-public-footer .btn-outline-white:focus-visible {
+    background: rgba(255, 255, 255, .15);
+}
+@media (max-width: 575.98px) {
+    .integral-public-footer { padding-top: 48px; }
+}

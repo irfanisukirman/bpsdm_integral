@@ -11,6 +11,7 @@ class LearningProgress extends Model
     protected $casts = [
         'result' => 'array',
         'summary_scores' => 'array',
+        'submission_reset' => 'array',
         'automatic_completed_at' => 'datetime',
         'manual_completed_at' => 'datetime',
     ];

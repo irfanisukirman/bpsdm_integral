@@ -11,7 +11,7 @@
     data-complaint-last-message="{{ $ticket->messages->last()?->id ?? 0 }}">
     <div class="d-flex flex-wrap gap-2 justify-content-between align-items-start mb-3">
         <div>
-            <h1 class="h4 mb-1">{{ $ticket->chat_name ? 'Chat dengan Admin' : \App\Models\ComplaintTicket::CATEGORIES[$ticket->category] }}</h1>
+            <h1 class="h4 mb-1">{{ $ticket->chat_name ? 'Chat dengan Admin' : $ticket->categoryLabel() }}</h1>
             @if($staff && $ticket->chat_name)
                 <p class="mb-1"><strong>{{ $ticket->chat_name }}</strong> · {{ $ticket->chat_institution }}</p>
             @endif
@@ -21,7 +21,7 @@
                 <p class="small mb-0 mt-2" data-complaint-presence="{{ $online ? 'online' : 'offline' }}" role="status">{{ $online ? 'Admin online · Chat tersedia' : 'Admin offline · Pengaduan tetap diterima' }}</p>
             @endif
         </div>
-        <a class="btn btn-outline-secondary" href="{{ route($guest ? 'complaints.guest.track' : ($staff ? 'complaints.inbox' : 'complaints.index'), ['widget' => $widget ? 1 : null]) }}">
+        <a class="btn btn-outline-secondary" href="{{ route($guest ? 'complaints.guest.track' : ($staff ? 'complaints.inbox' : ($widget ? 'complaints.index' : 'complaints.mine')), ['widget' => $widget ? 1 : null]) }}">
             {{ $guest ? 'Lacak Tiket Lain' : 'Kembali' }}
         </a>
     </div>

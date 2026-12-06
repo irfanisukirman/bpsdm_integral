@@ -51,8 +51,8 @@
             <td>
                 Mengetahui,<br>Kasubag/Atasan
                 <div class="signature-space"></div>
-                <strong>{{ $a->supervisor->name }}</strong><br>
-                <span>NIP/NIK. {{ $a->supervisor->nip_nik ?: '-' }}</span>
+                <strong>{{ $a->supervisor?->name ?? 'Kasubag belum ditetapkan' }}</strong><br>
+                <span>NIP/NIK. {{ $a->supervisor?->nip_nik ?: '-' }}</span>
             </td>
         </tr>
     </table>

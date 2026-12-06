@@ -35,6 +35,11 @@
             </div>
         @endif
 
+        @if($independentTrainings->isNotEmpty())
+            @include('participant.independent-trainings')
+        @endif
+
+        <h2 class="h5 fw-bold mb-3">Pelatihan Khusus</h2>
         <div class="row justify-content-center g-4">
             @if($myTrainings->isNotEmpty())
                 {{-- KONDISI: JIKA ADA PELATIHAN (DAFTAR CARD) --}}
@@ -136,7 +141,7 @@
                                     </div>
                                 @elseif($isPending)
                                     <div class="alert bg-label-secondary border-0 p-3 text-center">
-                                        <i class="bx bx-loader-circle bx-spin me-1"></i> <small>Menunggu verifikasi NIP oleh Admin...</small>
+                                        <i class="bx bx-loader-circle bx-spin me-1"></i> <small>Pendaftaran sedang menunggu persetujuan pengelola.</small>
                                     </div>
                                 @endif
                                 </div>
@@ -145,6 +150,11 @@
                             <div class="card-footer border-top bg-transparent pt-3 pb-3">
                                 @if ($isApproved)
                                     <div class="d-grid d-md-flex gap-2">
+                                        @if($t->learning_published)
+                                            <a href="{{ route('participant.learning.room', $t) }}" class="btn btn-success">
+                                                <i class="bx bx-book-open me-1" aria-hidden="true"></i>Buka Ruang Belajar
+                                            </a>
+                                        @endif
                                         <button type="button" class="btn btn-outline-primary flex-md-shrink-0" data-bs-toggle="modal" data-bs-target="#scheduleModal{{ $t->id }}">
                                             <i class="bx bx-calendar-event me-1"></i> JADWAL ACARA
                                             <span class="badge bg-primary ms-1">{{ $t->schedules->count() }}</span>
@@ -176,7 +186,7 @@
                             <div class="training-empty-icon bg-label-primary" aria-hidden="true"><i class="bx bx-book-open"></i></div>
                             <div class="training-empty-copy">
                                 <h3 class="fw-bold mb-2">Mulai Pelatihan Anda</h3>
-                                <p class="text-muted mb-0">Anda belum terdaftar dalam pelatihan aktif. Gunakan <strong>Kode Undangan</strong> dari panitia penyelenggara untuk mengikuti pelatihan.</p>
+                                <p class="text-muted mb-0">Anda belum terdaftar dalam pelatihan khusus yang aktif. Gunakan <strong>Kode Undangan</strong> dari panitia penyelenggara untuk mengikuti pelatihan.</p>
                             </div>
                             <button type="button" class="btn btn-primary training-empty-action" data-bs-toggle="modal" data-bs-target="#modalJoinGlobal">
                                 <i class="bx bx-plus-circle me-2 fs-4"></i>Ikuti Pelatihan Baru

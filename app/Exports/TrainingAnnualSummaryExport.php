@@ -32,6 +32,8 @@ class TrainingAnnualSummaryExport extends DefaultValueBinder implements FromQuer
         return [
             'Nama Pelatihan', 'Tanggal Mulai', 'Tanggal Selesai', 'Metode Pelatihan',
             'Angkatan', 'Total JP', 'Jumlah Peserta', 'Status',
+            'Bidang Penyelenggara', 'Program Evaluasi', 'Model Pelatihan',
+            'Lokasi', 'Target Peserta', 'Kerjasama', 'Sumber Anggaran', 'Tahapan Pelatihan',
         ];
     }
 
@@ -54,6 +56,19 @@ class TrainingAnnualSummaryExport extends DefaultValueBinder implements FromQuer
             (int) $training->jp,
             (int) $training->approved_participants_count,
             $status,
+            $training->bidang,
+            $training->program_evaluasi,
+            ucfirst($training->model ?? ''),
+            $training->lokasi,
+            $training->jumlah_peserta === null ? null : (int) $training->jumlah_peserta,
+            $training->kerjasama,
+            $training->sumber_anggaran,
+            $training->stages->map(fn ($stage) => sprintf('%s | %s | %s s.d. %s',
+                $stage->nama_tahapan,
+                ucfirst($stage->metode ?? ''),
+                Carbon::parse($stage->tgl_mulai, 'Asia/Jakarta')->format('d/m/Y'),
+                Carbon::parse($stage->tgl_selesai, 'Asia/Jakarta')->format('d/m/Y'),
+            ))->implode("\n") ?: null,
         ];
     }
 
@@ -75,13 +90,17 @@ class TrainingAnnualSummaryExport extends DefaultValueBinder implements FromQuer
 
     public function columnWidths(): array
     {
-        return ['A' => 55, 'B' => 17, 'C' => 17, 'D' => 23, 'E' => 14, 'F' => 12, 'G' => 18, 'H' => 18];
+        return [
+            'A' => 55, 'B' => 17, 'C' => 17, 'D' => 23, 'E' => 14, 'F' => 12, 'G' => 18, 'H' => 18,
+            'I' => 35, 'J' => 20, 'K' => 19, 'L' => 30, 'M' => 16, 'N' => 25, 'O' => 20, 'P' => 72,
+        ];
     }
 
     public function styles(Worksheet $sheet): array
     {
         $sheet->freezePane('A2');
-        $sheet->setAutoFilter('A1:H'.$sheet->getHighestRow());
+        $sheet->setAutoFilter('A1:P'.$sheet->getHighestRow());
+        $sheet->getStyle('P1:P'.$sheet->getHighestRow())->getAlignment()->setWrapText(true);
 
         return [1 => ['font' => ['bold' => true]]];
     }

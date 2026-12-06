@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Exports\ComplaintInboxExport;
+use App\Models\ComplaintCategory;
 use App\Models\ComplaintTicket;
 use App\Models\NotificationRead;
 use App\Models\Training;
@@ -44,7 +45,7 @@ class ComplaintController extends Controller
 
         return $this->privateJson([
             'count' => $tickets->count(),
-            'url' => $latest ? route('complaints.show', ['ticket' => $latest, 'widget' => 1]) : null,
+            'url' => $latest ? route('complaints.show', ['ticket' => $latest, 'widget' => 1], false) : null,
         ]);
     }
 
@@ -57,7 +58,7 @@ class ComplaintController extends Controller
             $query = ComplaintTicket::staffInbox($request->user());
             $statusCounts = (clone $query)->selectRaw('status, COUNT(*) AS total')
                 ->groupBy('status')->pluck('total', 'status')->all();
-            $query->with(['user:id,name', 'assignee:id,name']);
+            $query->with(['user:id,name', 'assignee:id,name', 'firstStaffResponse', 'resolutionNotice']);
         } else {
             $query = ComplaintTicket::where('user_id', $request->user()->id);
         }
@@ -68,15 +69,16 @@ class ComplaintController extends Controller
 
             return redirect()->route('complaints.inbox', ['status' => $status ?: null]);
         }
-        $tickets = $query->with('training:id,nama_pelatihan')
+        $tickets = $query->with(['training:id,nama_pelatihan', 'categoryDefinition'])
             ->when(isset(ComplaintTicket::STATUSES[$status]), fn ($query) => $query->where('status', $status))
             ->latest('updated_at')->orderByDesc('id')->paginate(15)->withQueryString();
 
         $widget = !$staff && $request->boolean('widget');
+        $hasLegacyTickets = !$staff && !$widget && \App\Models\Ticket::where('created_by_user_id', $request->user()->id)->exists();
 
         $unreadChatIds = $staff ? array_fill_keys($notifications->unreadStaffChatIds($request->user()), true) : [];
 
-        return $this->privateView('complaints.index', compact('tickets', 'staff', 'status', 'widget', 'statusCounts', 'unreadChatIds'));
+        return $this->privateView('complaints.index', compact('tickets', 'staff', 'status', 'widget', 'statusCounts', 'unreadChatIds', 'hasLegacyTickets'));
     }
 
     public function export(Request $request)
@@ -111,11 +113,15 @@ class ComplaintController extends Controller
         $trainings = $guest || $mode === 'chat' ? collect() : $this->availableTrainings($request->user())
             ->orderBy('nama_pelatihan')->get(['id', 'nama_pelatihan', 'angkatan']);
 
-        $widget = $request->boolean('widget');
+        $widget = $guest || $request->boolean('widget');
 
         $view = $widget && $mode === 'chat' ? 'complaints.chat' : 'complaints.create';
 
-        return $this->privateView($view, compact('guest', 'category', 'trainingId', 'trainings', 'widget', 'mode'));
+        $categories = $view === 'complaints.create'
+            ? ComplaintCategory::where('is_active', true)->orderBy('id')->pluck('name', 'code')
+            : collect();
+
+        return $this->privateView($view, compact('guest', 'category', 'categories', 'trainingId', 'trainings', 'widget', 'mode'));
     }
 
     public function store(Request $request)
@@ -125,7 +131,7 @@ class ComplaintController extends Controller
 
     public function guestStore(Request $request)
     {
-        return $this->createTicket($request, null);
+        return $this->createTicket($request, $request->user());
     }
 
     private function createTicket(Request $request, ?User $owner)
@@ -136,7 +142,7 @@ class ComplaintController extends Controller
             'chat_name' => ['required', 'string', 'max:100'],
             'chat_institution' => ['required', 'string', 'max:150'],
         ] : [
-            'category' => ['required', Rule::in(array_keys(ComplaintTicket::CATEGORIES))],
+            'category' => ['required', Rule::exists('complaint_categories', 'code')->where('is_active', true)],
             'training_id' => ['nullable', 'integer', 'min:1'],
             'guest_name' => ['nullable', 'string', 'max:100'],
         ];
@@ -165,6 +171,10 @@ class ComplaintController extends Controller
                 'category' => $category,
                 'status' => 'received',
             ]);
+            $ticket->forceFill([
+                'sla_respond_hours' => config('complaints.sla_response_hours'),
+                'sla_resolve_hours' => config('complaints.sla_resolution_hours'),
+            ])->save();
             $ticket->messages()->create([
                 'user_id' => $owner?->id,
                 'body' => $data['message'] ?? '',
@@ -375,6 +385,12 @@ class ComplaintController extends Controller
                 'attachment' => $attachment,
             ]);
             $ticket->status = $status;
+            if ($staff && ($message !== null || $attachment)) {
+                $ticket->first_response_at ??= $ticket->firstStaffResponse?->created_at ?? now();
+            }
+            if ($status === 'resolved') {
+                $ticket->resolved_at ??= now();
+            }
             $ticket->touch();
         });
     }
@@ -413,7 +429,7 @@ class ComplaintController extends Controller
                 'from_staff' => true,
                 'body' => 'Status tiket diubah menjadi '.ComplaintTicket::STATUSES['resolved'].'.',
             ]);
-            $locked->update(['status' => 'resolved']);
+            $locked->forceFill(['status' => 'resolved', 'resolved_at' => now()])->save();
         });
 
         return redirect()->route('complaints.inbox')->with('success', 'Tiket ditandai selesai.');

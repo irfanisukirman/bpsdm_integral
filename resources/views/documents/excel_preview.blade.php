@@ -5,12 +5,12 @@
   <header class="viewer-header mb-3">
    <img src="https://res.cloudinary.com/dnwyqw6gn/image/upload/v1786770700/Integral_1_ykmzxx.png" alt="INTEGRAL" class="viewer-logo">
    <div class="viewer-title"><span class="badge bg-label-success mb-2"><i class="bx bx-spreadsheet me-1"></i>Pratinjau Excel · Hanya lihat</span><h4 class="fw-bold mb-1 text-truncate" title="{{$file->display_name}}">{{$file->display_name}}</h4><p class="text-muted mb-0">{{$folder->name}} · {{max(0,$totalRows-1)}} baris data · {{$totalColumns}} kolom</p></div>
-   <a href="{{route('documents.public',$folder->share_token)}}" class="btn btn-outline-secondary viewer-back"><i class="bx bx-arrow-back me-1"></i>Kembali ke folder</a>
+   <a href="{{route('documents.public',['token'=>$token,'folder'=>$folder->id])}}" class="btn btn-outline-secondary viewer-back"><i class="bx bx-arrow-back me-1"></i>Kembali ke folder</a>
   </header>
 
   <nav class="sheet-tabs mb-3" aria-label="Daftar sheet">
    @foreach($worksheets as $worksheet)
-    <a class="sheet-tab {{$worksheet['worksheetName']===$sheetName?'active':''}}" href="{{route('documents.public.excel',[$folder->share_token,$file])}}?{{http_build_query(['sheet'=>$worksheet['worksheetName'],'page'=>1])}}"><i class="bx bx-table me-1"></i>{{$worksheet['worksheetName']}}<small>{{$worksheet['totalRows']}} baris</small></a>
+    <a class="sheet-tab {{$worksheet['worksheetName']===$sheetName?'active':''}}" href="{{route('documents.public.excel',[$token,$file])}}?{{http_build_query(['sheet'=>$worksheet['worksheetName'],'page'=>1])}}"><i class="bx bx-table me-1"></i>{{$worksheet['worksheetName']}}<small>{{$worksheet['totalRows']}} baris</small></a>
    @endforeach
   </nav>
 
@@ -28,7 +28,7 @@
     </table>
    </div>
    @if($lastPage>1)
-    <div class="viewer-pagination"><span>Halaman {{$page}} dari {{$lastPage}}</span><div class="btn-group"><a class="btn btn-outline-primary {{$page<=1?'disabled':''}}" href="{{$page>1?route('documents.public.excel',[$folder->share_token,$file]).'?'.http_build_query(['sheet'=>$sheetName,'page'=>$page-1]):'#'}}"><i class="bx bx-chevron-left"></i> Sebelumnya</a><a class="btn btn-outline-primary {{$page>=$lastPage?'disabled':''}}" href="{{$page<$lastPage?route('documents.public.excel',[$folder->share_token,$file]).'?'.http_build_query(['sheet'=>$sheetName,'page'=>$page+1]):'#'}}">Berikutnya <i class="bx bx-chevron-right"></i></a></div></div>
+    <div class="viewer-pagination"><span>Halaman {{$page}} dari {{$lastPage}}</span><div class="btn-group"><a class="btn btn-outline-primary {{$page<=1?'disabled':''}}" href="{{$page>1?route('documents.public.excel',[$token,$file]).'?'.http_build_query(['sheet'=>$sheetName,'page'=>$page-1]):'#'}}"><i class="bx bx-chevron-left"></i> Sebelumnya</a><a class="btn btn-outline-primary {{$page>=$lastPage?'disabled':''}}" href="{{$page<$lastPage?route('documents.public.excel',[$token,$file]).'?'.http_build_query(['sheet'=>$sheetName,'page'=>$page+1]):'#'}}">Berikutnya <i class="bx bx-chevron-right"></i></a></div></div>
    @endif
   </section>
   <p class="text-center text-muted small mt-3"><i class="bx bx-lock-alt me-1"></i>Dokumen ditampilkan dalam mode baca saja. Data tidak dapat diedit dari halaman ini.</p>

@@ -85,6 +85,23 @@
             </div>
         @endforeach
     </div>
+    <div class="row g-3 mb-4" aria-label="Ringkasan kategori profil">
+        @foreach(\App\Models\User::PROFILE_CATEGORIES as $key => $label)
+            <div class="col-6">
+                <div class="card border-0 shadow-sm h-100">
+                    <div class="card-body d-flex align-items-center gap-3 p-3">
+                        <span class="avatar-initial rounded {{ $key === 'asn' ? 'bg-label-success' : 'bg-label-warning' }} p-2">
+                            <i class="bx {{ $key === 'asn' ? 'bx-id-card' : 'bx-group' }}" aria-hidden="true"></i>
+                        </span>
+                        <div>
+                            <div class="h5 mb-0 text-dark">{{ number_format($profileCategoryCounts[$key] ?? 0, 0, ',', '.') }}</div>
+                            <small class="text-muted">{{ $label }}</small>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        @endforeach
+    </div>
     <div class="card shadow-sm border-0">
         <div class="table-responsive users-table-scroll">
             <table class="table table-hover users-table mb-0">
@@ -92,7 +109,7 @@
                     <tr>
                         <th>Nama & Role</th>
                         <th>Kategori & Bidang</th>
-                        <th>Username / NIP</th>
+                        <th>Username / Identitas</th>
                         <th>WhatsApp</th>
                         <th class="text-end users-actions-cell">Aksi</th>
                     </tr>
@@ -133,12 +150,20 @@
                             <small class="text-muted d-block" style="font-size: 11px; line-height: 1.35; max-width: 280px;">
                                 {{ $isAdmin ? ($user->bidang ?: 'Akses lintas bidang') : ($user->instansi ?: 'Data instansi belum diisi') }}
                             </small>
+                            @if($user->primaryRole() === 'participant' || $user->profileCategoryLabel())
+                                <div class="small mt-1">
+                                    <span class="text-muted">Kategori pengguna</span>
+                                    <span class="badge {{ $user->profileCategoryLabel() ? 'bg-label-success' : 'bg-label-secondary' }}">
+                                        {{ $user->profileCategoryLabel() ?? 'Belum dipilih' }}
+                                    </span>
+                                </div>
+                            @endif
                         </td>
                         <td>
                             <div class="d-flex flex-column">
                                 <code class="text-primary fw-bold" style="font-size: 12px;">{{ $user->username }}</code>
                                 @if($user->nip_nik)
-                                    <small class="text-danger" style="font-size: 10px;">NIP: {{ $user->nip_nik }}</small>
+                                    <small class="text-danger" style="font-size: 10px;">{{ $user->profile_category === 'public' ? 'NIK' : 'NIP/NIK' }}: {{ $user->nip_nik }}</small>
                                 @endif
                             </div>
                         </td>

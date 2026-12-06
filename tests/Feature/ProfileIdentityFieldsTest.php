@@ -26,6 +26,88 @@ class ProfileIdentityFieldsTest extends TestCase
         ],$overrides);
     }
 
+    public function test_saved_profile_categories_are_visible_to_users_and_admins(): void
+    {
+        $asn = User::factory()->create(['role' => 'participant', 'profile_category' => 'asn']);
+        $public = User::factory()->create(['role' => 'participant', 'profile_category' => 'public']);
+        $legacy = User::factory()->create(['role' => 'participant', 'profile_category' => null]);
+        $admin = User::factory()->create(['role' => 'superadmin']);
+
+        $this->actingAs($asn)->get(route('profile.edit'))->assertOk()
+            ->assertSeeText('Kategori pengguna')->assertSeeText('ASN')->assertDontSeeText('Masyarakat (Non-ASN)')->assertDontSeeText('Simpan Kategori');
+        $this->actingAs($public)->get(route('profile.edit'))->assertOk()->assertSeeText('Masyarakat (Non-ASN)');
+        $this->actingAs($legacy)->get(route('profile.edit'))->assertOk()->assertSeeText('Belum dipilih');
+        $this->actingAs($admin)->get(route('users.index'))->assertOk()
+            ->assertViewHas('profileCategoryCounts', fn ($counts) => (int) $counts['asn'] === 1 && (int) $counts['public'] === 1 && $counts->count() === 2)
+            ->assertSee('Ringkasan kategori profil')->assertSeeText('Kategori pengguna')->assertSeeText('Masyarakat (Non-ASN)')->assertSeeText('Belum dipilih');
+    }
+
+    public function test_participant_can_choose_missing_category_from_profile(): void
+    {
+        $user = User::factory()->create([
+            'role' => 'participant',
+            'profile_category' => null,
+            'nip_nik' => '3273010101900001',
+        ]);
+        $this->actingAs($user)->get(route('profile.edit'))->assertOk()
+            ->assertSeeText('Simpan Kategori')->assertSeeText('Masyarakat (Non-ASN)');
+
+        $this->patch(route('profile.category'), ['profile_category' => 'invalid'])
+            ->assertSessionHasErrors('profile_category');
+        $this->assertNull($user->fresh()->profile_category);
+        $this->patch(route('profile.category'), ['profile_category' => 'public', 'name' => 'Diabaikan'])
+            ->assertSessionHasNoErrors()->assertRedirect(route('profile.edit'));
+        $user->refresh();
+        $this->assertSame('public', $user->profile_category);
+        $this->assertSame('3273010101900001', $user->nip_nik);
+        $this->assertNotSame('Diabaikan', $user->name);
+        $this->get(route('profile.edit'))->assertSeeText('Masyarakat (Non-ASN)')->assertDontSeeText('Simpan Kategori');
+
+        $this->patch(route('profile.category'), ['profile_category' => 'asn'])->assertRedirect(route('profile.edit'));
+        $this->assertSame('public', $user->fresh()->profile_category);
+    }
+
+    public function test_public_participant_can_complete_and_update_profile_without_employment_fields(): void
+    {
+        $user = User::factory()->create(['role' => 'participant']);
+        $payload = $this->payload([
+            'profile_category' => 'public',
+            'profile_residence' => 'outside_west_java',
+        ]);
+
+        $this->actingAs($user)->post(route('participant.profile.store'), $payload)
+            ->assertSessionHasErrors('profile_residence');
+
+        $payload = array_replace($payload, [
+            'provinsi' => 'JAWA TENGAH',
+            'kota' => 'KOTA SEMARANG',
+            'kecamatan' => 'BANYUMANIK',
+            'kelurahan' => 'SRONDOL WETAN',
+            'address' => 'Jl. Contoh, Semarang',
+        ]);
+        foreach (['nip', 'employment_status_id', 'jabatan', 'golongan', 'institution_id'] as $field) {
+            unset($payload[$field]);
+        }
+
+        $this->post(route('participant.profile.store'), $payload)
+            ->assertSessionHasNoErrors()->assertRedirect(route('participant.dashboard'));
+
+        $user->refresh();
+        $this->assertSame('public', $user->profile_category);
+        $this->assertSame($payload['nik'], $user->nip_nik);
+        $this->assertSame('JAWA TENGAH', $user->provinsi);
+        $this->assertNull($user->nip);
+        $this->assertNull($user->institution_id);
+        $this->assertNull($user->employment_status_id);
+
+        $this->get(route('profile.edit'))->assertOk()
+            ->assertDontSee('name="nip"', false)
+            ->assertDontSee('name="employment_status_id"', false);
+        $this->put(route('profile.update'), $payload)
+            ->assertSessionHasNoErrors();
+        $this->assertSame($payload['nik'], $user->fresh()->nip_nik);
+    }
+
     public function test_complete_profile_saves_identity_and_address_fields(): void
     {
         $user = User::factory()->create([
@@ -53,7 +135,7 @@ class ProfileIdentityFieldsTest extends TestCase
             ->assertDontSee('id="profileStepper"', false);
 
         $address = "Jl. Ir. H. Juanda No. 1, Bandung\nRT 01/RW 02";
-        $payload = $this->payload(['address' => $address]);
+        $payload = $this->payload(['address' => $address, 'profile_category' => 'asn', 'profile_residence' => 'west_java']);
         unset($payload['latitude'], $payload['longitude']);
 
         $this->from(route('participant.profile.complete'))

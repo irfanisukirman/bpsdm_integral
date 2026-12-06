@@ -9,15 +9,6 @@ class ComplaintTicket extends Model
 {
     public const STAFF_ROLES = ['superadmin', 'admin_bidang'];
 
-    public const CATEGORIES = [
-        'account' => 'Akun & Login',
-        'attendance' => 'Presensi',
-        'training' => 'Jadwal & Pelaksanaan Pelatihan',
-        'evaluation' => 'Evaluasi & Sertifikat',
-        'application' => 'Kendala Aplikasi',
-        'other' => 'Lainnya',
-    ];
-
     public const TRAINING_CATEGORIES = ['attendance', 'training', 'evaluation'];
 
     public const STATUSES = [
@@ -29,6 +20,18 @@ class ComplaintTicket extends Model
     protected $fillable = ['user_id', 'training_id', 'guest_name', 'chat_name', 'chat_institution', 'tracking_hash', 'category', 'status', 'assigned_to'];
 
     protected $hidden = ['tracking_hash'];
+
+    protected $casts = ['first_response_at' => 'datetime', 'resolved_at' => 'datetime'];
+
+    public function categoryDefinition()
+    {
+        return $this->belongsTo(ComplaintCategory::class, 'category', 'code');
+    }
+
+    public function categoryLabel(): string
+    {
+        return $this->categoryDefinition?->name ?? $this->category;
+    }
 
     public function user()
     {
@@ -58,6 +61,44 @@ class ComplaintTicket extends Model
     public function firstCustomerMessage()
     {
         return $this->hasOne(ComplaintMessage::class)->ofMany(['id' => 'min'], fn ($query) => $query->where('from_staff', false));
+    }
+
+    public function firstStaffResponse()
+    {
+        return $this->hasOne(ComplaintMessage::class)->ofMany(['id' => 'min'], fn ($query) => $query
+            ->where('from_staff', true)
+            ->where(fn ($reply) => $reply->whereNotNull('attachment')
+                ->orWhere(fn ($text) => $text->where('body', '!=', '')->where('body', 'not like', 'Status tiket diubah menjadi %.'))));
+    }
+
+    public function resolutionNotice()
+    {
+        return $this->hasOne(ComplaintMessage::class)->ofMany(['id' => 'min'], fn ($query) => $query->where('from_staff', true)
+            ->where('body', 'Status tiket diubah menjadi '.self::STATUSES['resolved'].'.'));
+    }
+
+    public function sla(): array
+    {
+        $response = $this->first_response_at ?? $this->firstStaffResponse?->created_at;
+        $resolution = $this->resolved_at ?? $this->resolutionNotice?->created_at;
+
+        return [
+            'Respons' => $this->slaTarget((float) ($this->sla_respond_hours ?? config('complaints.sla_response_hours')), $response),
+            'Penyelesaian' => $this->slaTarget((float) ($this->sla_resolve_hours ?? config('complaints.sla_resolution_hours')), $resolution),
+        ];
+    }
+
+    private function slaTarget(float $hours, ?\Carbon\CarbonInterface $completedAt): array
+    {
+        $deadline = $this->created_at->copy()->addSeconds((int) round($hours * 3600));
+        [$label, $tone] = match (true) {
+            $completedAt !== null => $completedAt->lte($deadline) ? ['Tepat waktu', 'success'] : ['Terlambat', 'danger'],
+            $this->isResolved() => ['Waktu tidak tercatat', 'secondary'],
+            now()->gt($deadline) => ['Lewat batas', 'danger'],
+            default => ['Menunggu', 'warning'],
+        };
+
+        return compact('deadline', 'label', 'tone');
     }
 
     public function latestCustomerMessage()

@@ -92,6 +92,9 @@ class PkpLevel2Test extends TestCase
                 && $rows[$third->id]['final'] === 80.4 && $rows[$third->id]['final_rank'] === 3;
         });
         $this->assertDatabaseHas('pkp_level2_changes', ['action' => 'Penetapan Hasil Rapat', 'reason' => 'Keputusan rapat']);
+        $report = $this->get(route('training-activity-report.index', $training))->assertOk()->viewData('data');
+        $this->assertSame(3, $report['values']['jumlah_nilai_akhir_l2']);
+        $this->assertSame(3, collect($report['assessment_rows'])->firstWhere('assessment_name', $third->name)['assessment_rank']);
         $dashboard = route('evall12.dashboard', $training);
         $this->get($dashboard)->assertOk()->assertSee('Komponen Nilai Level 2 PKP')->assertSee('Peringkat Final')
             ->assertDontSee('id="learningChart"', false)

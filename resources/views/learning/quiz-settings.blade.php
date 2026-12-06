@@ -2,7 +2,7 @@
 @section('title', 'Pengaturan Soal')
 @section('content')
 <div class="container-xxl container-p-y">
-    <a href="{{ route('learning.manage', $training) }}" class="small"><i class="bx bx-arrow-back me-1"></i>Kelola Ruang Belajar</a>
+    <a href="{{ route($training->classroomRoute('manage'), $training) }}" class="small"><i class="bx bx-arrow-back me-1"></i>Kelola Ruang Belajar</a>
     <h4 class="mt-2 mb-1">Pengaturan Soal</h4>
     <p class="text-muted">{{ $activity->title }}</p>
     @if(session('success'))<div class="alert alert-success" role="status">{{ session('success') }}</div>@endif
@@ -18,10 +18,10 @@
           <div class="modal-body">
             <p class="text-muted mb-3">Isi lembar <strong>Soal</strong> pada template Excel. Contoh pengisian tersedia di lembar <strong>Contoh</strong>. Impor menambahkan soal ke daftar yang ada.</p>
             @error('question_file')<div class="alert alert-danger" role="alert">{{ $message }}</div>@enderror
-            <a class="btn btn-outline-primary" href="{{ route('learning.quiz.template', [$training, $activity]) }}">
+            <a class="btn btn-outline-primary" href="{{ route($training->classroomRoute('quiz.template'), [$training, $activity]) }}">
                 <i class="bx bx-download me-1" aria-hidden="true"></i>Unduh Template Excel
             </a>
-            <form method="POST" class="mt-3" enctype="multipart/form-data" action="{{ route('learning.quiz.import', [$training, $activity]) }}">
+            <form method="POST" class="mt-3" enctype="multipart/form-data" action="{{ route($training->classroomRoute('quiz.import'), [$training, $activity]) }}">
                 @csrf
                 <fieldset @disabled(!$editable) aria-describedby="quizImportHelp">
                     <label class="form-label" for="quizQuestionFile">Unggah File Soal (.xlsx)</label>
@@ -55,7 +55,7 @@
                 <div class="d-flex flex-wrap gap-2">
                     <button type="button" class="btn btn-outline-primary" data-bs-toggle="modal" data-bs-target="#quizImportModal"><i class="bx bx-spreadsheet me-1" aria-hidden="true"></i>Impor Soal Excel</button>
                     <button type="button" class="btn btn-primary" @disabled(!$editable) data-bs-toggle="modal" data-bs-target="#quizQuestionModal" data-question-id="new"
-                            data-question-action="{{ route('learning.quiz.questions.store', [$training, $activity]) }}"><i class="bx bx-plus me-1" aria-hidden="true"></i>Tambah Soal</button>
+                            data-question-action="{{ route($training->classroomRoute('quiz.questions.store'), [$training, $activity]) }}"><i class="bx bx-plus me-1" aria-hidden="true"></i>Tambah Soal</button>
                 </div>
             </div>
             <div class="table-responsive">
@@ -73,9 +73,9 @@
                                     <div class="d-flex flex-wrap gap-2">
                                         <button type="button" class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#quizQuestionModal"
                                                 data-question-id="{{ $item['id'] }}" data-question="{{ json_encode($item, JSON_THROW_ON_ERROR) }}"
-                                                data-question-action="{{ route('learning.quiz.questions.update', [$training, $activity, $item['id']]) }}">{{ $editable ? 'Edit' : 'Lihat' }}</button>
+                                                data-question-action="{{ route($training->classroomRoute('quiz.questions.update'), [$training, $activity, $item['id']]) }}">{{ $editable ? 'Edit' : 'Lihat' }}</button>
                                         @if($editable)
-                                            <form method="POST" action="{{ route('learning.quiz.questions.destroy', [$training, $activity, $item['id']]) }}" onsubmit="return confirm('Hapus soal ini?')">
+                                            <form method="POST" action="{{ route($training->classroomRoute('quiz.questions.destroy'), [$training, $activity, $item['id']]) }}" onsubmit="return confirm('Hapus soal ini?')">
                                                 @csrf @method('DELETE')
                                                 <button type="submit" class="btn btn-outline-danger btn-sm">Hapus</button>
                                             </form>
@@ -94,7 +94,7 @@
     @include('evaluasi.partials.l2-quiz-question-modal')
     <section class="card card-body">
         <h5>Pengaturan Kuis</h5>
-        <form method="POST" action="{{ route('learning.quiz.update', [$training, $activity]) }}">
+        <form method="POST" action="{{ route($training->classroomRoute('quiz.update'), [$training, $activity]) }}">
             @csrf @method('PUT')
             <fieldset @disabled(!$editable)>
                 <div class="mb-3">

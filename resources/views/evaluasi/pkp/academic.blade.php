@@ -22,7 +22,7 @@
         @endforeach
         <div class="d-flex flex-wrap gap-2">
             <button class="btn btn-primary">Simpan Pemetaan</button>
-            <a class="btn btn-outline-primary" href="{{ route('learning.manage', $training) }}">Kelola Ruang Belajar</a>
+            <a class="btn btn-outline-primary" href="{{ route($training->classroomRoute('manage'), $training) }}">Kelola Ruang Belajar</a>
         </div>
     </form>
 </div>

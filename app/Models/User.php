@@ -10,6 +10,41 @@ class User extends Authenticatable
 {
     use HasFactory, Notifiable;
 
+    public const PROFILE_CATEGORIES = [
+        'asn' => 'ASN',
+        'public' => 'Masyarakat (Non-ASN)',
+    ];
+
+    public function profileCategoryLabel(): ?string
+    {
+        return self::PROFILE_CATEGORIES[$this->profile_category] ?? null;
+    }
+
+    public function learningOrganizer()
+    {
+        return $this->belongsTo(LearningOrganizer::class);
+    }
+
+    public function canManageTraining(Training $training): bool
+    {
+        return match ($this->role) {
+            'superadmin' => true,
+            'admin_bidang' => $training->learning_organizer_id === null && filled($this->bidang) && $training->bidang === $this->bidang,
+            'penyelenggara_pelatihan' => $training->isPublicProgram() && $training->learning_organizer_id !== null
+                && (int) $training->learning_organizer_id === (int) $this->learning_organizer_id,
+            default => false,
+        };
+    }
+
+    public function publicTrainingSpace(): ?string
+    {
+        return match ($this->profile_category) {
+            'asn' => 'sistapraja',
+            'public' => 'my-talenta-jabar',
+            default => null,
+        };
+    }
+
     private ?string $activeRoleContext = null;
 
     private ?string $activeBidangContext = null;
@@ -37,6 +72,16 @@ class User extends Authenticatable
     public function scopeWithRoles($query, array $roles)
     {
         return $query->where(fn ($q) => $q->whereIn('users.role', $roles)->orWhereHas('roleAssignments', fn ($assignments) => $assignments->whereIn('role', $roles)));
+    }
+
+    public function scopeWithTteNik($query)
+    {
+        return $query->whereRaw('LENGTH(users.nik) = 16');
+    }
+
+    public function hasTteNik(): bool
+    {
+        return preg_match('/^[0-9]{16}$/D', (string) $this->nik) === 1;
     }
 
     public function scopeWithRoleInBidang($query, string $role, string $bidang)
@@ -79,7 +124,7 @@ class User extends Authenticatable
         'name', 'username', 'google_id', 'avatar', 'whatsapp', 'role', 'user_type', 'user_type_status', 'bidang',
         'nip_nik', 'nip', 'nik', 'gender', 'birth_place', 'birth_date', 'jabatan', 'golongan', 'instansi', 'institution_id',
         'institution_scope', 'institution_municipality_id',
-        'provinsi', 'kota', 'kecamatan', 'kelurahan', 'address', 'latitude', 'longitude',
+        'profile_category', 'provinsi', 'kota', 'kecamatan', 'kelurahan', 'address', 'latitude', 'longitude',
         'status_kepegawaian', 'employment_status_id', 'password', 'profile_photo', 'must_complete_profile', 'must_change_password',
     ];
 
@@ -153,9 +198,33 @@ class User extends Authenticatable
         return $this->belongsTo(EmploymentStatus::class);
     }
 
+    public function canAccessDailyReports(): bool
+    {
+        $status = $this->employmentStatus?->code ?? $this->status_kepegawaian;
+
+        return strtoupper(trim((string) $status)) === 'PPPK-PW'
+            && $this->institution?->is_internal_bpsdm === true;
+    }
+
     public function dailyReportAssignment()
     {
         return $this->hasOne(DailyReportAssignment::class);
+    }
+
+    public function createDailyReportAssignment(int $createdBy): DailyReportAssignment
+    {
+        $identity = strtolower($this->username);
+        if (!filter_var($identity, FILTER_VALIDATE_EMAIL) || DailyReportAssignment::where('employee_email', $identity)->exists()) {
+            $identity = 'user-'.$this->id;
+        }
+
+        return $this->dailyReportAssignment()->create([
+            'employee_email' => $identity,
+            'institution_id' => $this->institution_id,
+            'start_date' => today(),
+            'is_active' => true,
+            'created_by' => $createdBy,
+        ]);
     }
 
     public function activeDailyReportAssignment()
@@ -179,27 +248,11 @@ class User extends Authenticatable
     }
 
     /**
-     * Status kepegawaian ASN P3K-PW (flag tanpa kolom baru).
-     */
-    public function isPppkPw(): bool
-    {
-        return strtoupper((string) $this->status_kepegawaian) === 'PPPK-PW';
-    }
-
-    /**
      * Filter pengguna berstatus ASN P3K-PW.
      */
     public function scopePppkPw($query)
     {
         return $query->where('status_kepegawaian', 'PPPK-PW');
-    }
-
-    /**
-     * Akses menu Laporan di sidebar: P3K-PW, superadmin juga diperbolehkan.
-     */
-    public function canAccessLaporan(): bool
-    {
-        return $this->isPppkPw() || $this->role === 'superadmin';
     }
 
     public function assignedTickets()

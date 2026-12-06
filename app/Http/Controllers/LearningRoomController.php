@@ -28,15 +28,20 @@ class LearningRoomController extends Controller
         $this->manager($request, $training);
         if ($request->filled('edit')) {
             $activity = $this->activities($training)->findOrFail($request->query('edit'));
-            return to_route('learning.edit', [$training, $activity]);
+            return to_route($training->classroomRoute('edit'), [$training, $activity]);
         }
-        if ($request->boolean('add')) return to_route('learning.create', $training);
+        if ($request->boolean('add')) return to_route($training->classroomRoute('create'), $training);
 
         $sections = $this->sections($training);
         $layoutVersion = $this->layoutVersion($sections);
-        $workplaces = LearningProgressSheet::groupOptions($training, false);
-        $municipalities = LearningProgressSheet::groupOptions($training, true);
-        return view('learning.manage', compact('training', 'sections', 'layoutVersion', 'workplaces', 'municipalities'));
+        $programSpace = $training->program_space;
+        $data = compact('training', 'sections', 'layoutVersion', 'programSpace');
+        if (!isset(Training::PROGRAM_SPACES[$programSpace])) {
+            $data['workplaces'] = LearningProgressSheet::groupOptions($training, false);
+            $data['municipalities'] = LearningProgressSheet::groupOptions($training, true);
+        }
+
+        return view('learning.manage', $data);
     }
 
     public function exportProgress(Request $request, Training $training, string $group)
@@ -58,6 +63,7 @@ class LearningRoomController extends Controller
 
         return view('learning.activity-editor', [
             'training' => $training,
+            'programSpace' => $training->program_space,
             'sections' => $this->sections($training),
             'editing' => $activity?->load('projectGroups'),
             'projectParticipants' => $training->participants()->where('registration_status', 'approved')->orderBy('name')->get(['id', 'name', 'nip_nik']),
@@ -69,19 +75,25 @@ class LearningRoomController extends Controller
     {
         $this->manager($request, $training);
         $data = $request->validate(['published' => ['required', 'boolean']]);
-        DB::transaction(function () use ($training, $data) {
+        $isProgram = isset(Training::PROGRAM_SPACES[$training->program_space]);
+        DB::transaction(function () use ($training, $data, $isProgram) {
             $locked = Training::lockForUpdate()->findOrFail($training->id);
-            if ($data['published'] && (
+            if (!$isProgram && $data['published'] && (
                 !$this->activities($locked)->whereNotNull('parent_id')->exists()
                 || $this->activities($locked)->where('type', 'quiz')->get()->contains(fn ($quiz) => empty($quiz->quiz['questions']))
             )) {
                 throw ValidationException::withMessages(['published' => 'Tambahkan aktivitas dan isi soal setiap kuis sebelum menerbitkan kelas.']);
             }
-            if ($data['published'] && $this->activities($locked)->where('type', 'video')->whereNull('path')->whereNull('video_url')->exists()) {
+            if (!$isProgram && $data['published'] && $this->activities($locked)->where('type', 'video')->whereNull('path')->whereNull('video_url')->exists()) {
                 throw ValidationException::withMessages(['published' => 'Tambahkan tautan atau MP4 untuk semua aktivitas video sebelum menerbitkan kelas.']);
             }
             $locked->forceFill(['learning_published' => $data['published']])->save();
         });
+        if ($isProgram) {
+            return to_route(Training::programListRoute($training->program_space))->with('success',
+                $data['published'] ? 'Pelatihan diaktifkan.' : 'Pelatihan dinonaktifkan.');
+        }
+
         return back()->with('success', 'Status penerbitan kelas diperbarui.');
     }
 
@@ -101,12 +113,24 @@ class LearningRoomController extends Controller
             $request->merge(['type' => $activity->type]);
         }
         $type = $activity?->type ?? $request->input('type');
+        if ($type === 'certificate' && !$training->isPublicProgram()) {
+            throw ValidationException::withMessages(['type' => 'Aktivitas Sertifikat tersedia untuk Sistapraja dan MyTalenta Jabar.']);
+        }
+        if ($type === 'section' && $activity) {
+            $request->mergeIfMissing([
+                'active_from' => $activity->active_from?->toDateString(),
+                'active_until' => $activity->active_until?->toDateString(),
+            ]);
+        }
         $data = $request->validate([
             'type' => ['required', Rule::in(['section', ...array_keys(LearningActivity::TYPES)])],
             'title' => ['required', 'string', 'max:255'],
             'body' => ['nullable', 'string', 'max:20000'],
             'position' => ['sometimes', 'integer', 'between:0,100000'],
             'parent_id' => [Rule::requiredIf($type !== 'section'), 'nullable', 'integer'],
+            'active_from' => ['exclude_unless:type,section', 'nullable', 'date_format:Y-m-d'],
+            'active_until' => ['exclude_unless:type,section', 'nullable', 'date_format:Y-m-d',
+                Rule::when($request->filled('active_from'), ['after_or_equal:active_from'])],
             'due_at' => ['nullable', 'date_format:Y-m-d\TH:i'],
             'quiz_phase' => ['exclude_unless:type,quiz', 'nullable', Rule::in(array_keys(LearningActivity::QUIZ_PHASES))],
             'completion_mode' => ['nullable', Rule::in(['manual', 'auto'])],
@@ -124,6 +148,8 @@ class LearningRoomController extends Controller
                     'video' => 'mimes:mp4',
                     default => 'mimes:pdf,doc,docx,ppt,pptx,xls,xlsx,zip,txt',
                 }, 'max:20480'],
+        ], [
+            'active_until.after_or_equal' => 'Tanggal akhir harus sama dengan atau setelah tanggal mulai.',
         ]);
         if (isset($data['grader_user_id']) && !User::eligibleTeachers()->whereKey($data['grader_user_id'])->exists()) {
             throw ValidationException::withMessages(['grader_user_id' => 'Pilih akun pengajar yang dapat mengakses Portal Narasumber.']);
@@ -160,6 +186,9 @@ class LearningRoomController extends Controller
         try {
             $previous = DB::transaction(function () use ($training, $activity, $type, $data, $uploaded, $path, $video, $mode) {
                 $locked = Training::lockForUpdate()->findOrFail($training->id);
+                if (!$activity && $type === 'certificate' && $this->activities($locked)->where('type', 'certificate')->exists()) {
+                    throw ValidationException::withMessages(['type' => 'Ruang belajar ini sudah memiliki aktivitas Sertifikat.']);
+                }
                 if ($type !== 'section') {
                     $this->activities($locked)->where('type', 'section')->findOrFail($data['parent_id']);
                 }
@@ -183,10 +212,14 @@ class LearningRoomController extends Controller
                 $item->fill([
                     'type' => $type, 'title' => $data['title'], 'body' => $data['body'] ?? null,
                     'position' => $data['position'] ?? $position, 'parent_id' => $parentId,
-                    'completion_mode' => $type === 'section' ? 'none' : $mode,
-                    'required' => !in_array($type, ['section', 'mini_project'], true),
+                    'completion_mode' => in_array($type, ['section', 'certificate'], true) ? 'none' : $mode,
+                    'required' => !in_array($type, ['section', 'mini_project', 'certificate'], true),
                     'due_at' => $type === 'assignment' ? ($data['due_at'] ?? null) : null,
                 ]);
+                if ($type === 'section') {
+                    $item->active_from = $data['active_from'] ?? null;
+                    $item->active_until = $data['active_until'] ?? null;
+                }
                 if (isset($data['link_url'])) {
                     $item->link_url = $data['link_url'];
                 }
@@ -215,7 +248,7 @@ class LearningRoomController extends Controller
             throw $exception;
         }
         if ($previous) Storage::disk('local')->delete($previous);
-        return to_route('learning.manage', $training)->with('success', 'Aktivitas berhasil disimpan.');
+        return to_route($training->classroomRoute('manage'), $training)->with('success', 'Aktivitas berhasil disimpan.');
     }
 
     private function embedUrl(string $url): string
@@ -290,17 +323,28 @@ class LearningRoomController extends Controller
     public function room(Request $request, Training $training)
     {
         $participant = $this->participant($request, $training);
-        $sections = $this->sections($training)->load('children.projectGroups.grader');
-        $activities = $sections->flatMap->children;
+        $allSections = $this->sections($training);
+        $today = today('Asia/Jakarta')->toDateString();
+        $sections = $allSections->filter(fn (LearningActivity $section) => $section->isActiveOn($today))
+            ->load('children.projectGroups.grader');
+        $activities = $allSections->flatMap->children;
+        $activeActivities = $sections->flatMap->children;
         $completed = LearningProgress::where('participant_id', $participant->id)
             ->whereIn('learning_activity_id', $activities->pluck('id'))->get()->keyBy('learning_activity_id');
-        $countedActivities = $activities->filter(fn (LearningActivity $activity) => $activity->countsTowardCompletion());
-        $finishedCount = $countedActivities->filter(fn ($activity) => $activity->isChecked($completed->get($activity->id)))->count();
-        $blocked = $this->blockedActivities($training, $activities, $completed);
-        $projectGroups = $activities->where('type', 'mini_project')
+        $completion = app(\App\Services\LearningCompletion::class)->summarize($activities, $completed);
+        $courseComplete = $completion['complete'];
+        $certificate = $training->isPublicProgram() && $courseComplete ? $participant->certificate : null;
+        $canRequestCertificate = $courseComplete && !$certificate?->generated_file_path && !$certificate?->final_file_path
+            && $activeActivities->contains('type', 'certificate')
+            && \App\Models\TrainingCertificateSetting::where('training_id', $training->id)->first()?->readyForParticipant();
+        $countedActivities = $completion['counted'];
+        $finishedCount = $completion['finished'];
+        $percent = $completion['percent'];
+        $blocked = $this->blockedActivities($training, $activeActivities, $completed);
+        $projectGroups = $activeActivities->where('type', 'mini_project')
             ->mapWithKeys(fn ($activity) => [$activity->id => $activity->projectGroups
                 ->first(fn ($group) => in_array($participant->id, $group->participant_ids, true))]);
-        return view('learning.room', compact('training', 'sections', 'countedActivities', 'finishedCount', 'completed', 'blocked', 'projectGroups'));
+        return view('learning.room', compact('training', 'sections', 'countedActivities', 'finishedCount', 'percent', 'completed', 'blocked', 'projectGroups', 'courseComplete', 'certificate', 'canRequestCertificate'));
     }
 
     public function deleteActivity(Request $request, Training $training, LearningActivity $activity)
@@ -324,7 +368,7 @@ class LearningRoomController extends Controller
         $message = $activity->type === 'section'
             ? 'Bagian berhasil dihapus.'
             : 'Aktivitas dan seluruh penyelesaian peserta berhasil dihapus.';
-        return to_route('learning.manage', $training)->with('success', $message);
+        return to_route($training->classroomRoute('manage'), $training)->with('success', $message);
     }
 
     public function material(Request $request, Training $training, LearningActivity $activity)
@@ -348,9 +392,10 @@ class LearningRoomController extends Controller
         DB::transaction(function () use ($training, $activity, $participant) {
             $room = Training::lockForUpdate()->findOrFail($training->id);
             $item = $this->activities($room)->findOrFail($activity->id);
-            abort_unless($room->learning_published && $item->completionMode() === 'manual', 403);
+            abort_unless($room->learning_published && $item->completionMode() === 'manual'
+                && $item->sectionIsActiveOn(today('Asia/Jakarta')->toDateString()), 403);
             $entry = $item->progress()->firstOrNew(['participant_id' => $participant->id]);
-            abort_if(in_array($item->type, ['quiz', 'assignment'], true) && !$entry->exists, 403,
+            abort_if(($item->type === 'quiz' && !$entry->exists) || ($item->type === 'assignment' && !$entry->path), 403,
                 'Kirim jawaban terlebih dahulu sebelum menandai aktivitas selesai.');
             if (!$entry->exists) $entry->automatic_checked = false;
             $entry->markManualCompletion();
@@ -372,6 +417,7 @@ class LearningRoomController extends Controller
             $room = Training::lockForUpdate()->findOrFail($training->id);
             $item = $this->activities($room)->findOrFail($activity->id);
             abort_unless($room->learning_published && $item->completionMode() === 'auto'
+                && $item->sectionIsActiveOn(today('Asia/Jakarta')->toDateString())
                 && ($item->path ?? $item->video_url) === ($activity->path ?? $activity->video_url), 403);
             $entry = $item->progress()->firstOrNew(['participant_id' => $participant->id]);
             $entry->markAutomaticCompletion();
@@ -417,7 +463,8 @@ class LearningRoomController extends Controller
                         $room = Training::lockForUpdate()->find($training->id);
                         if (!$room?->learning_published) return;
                         $current = $this->activities($room)->find($activity->id);
-                        if ($current && $current->path === $activity->path) {
+                        if ($current && $current->path === $activity->path
+                            && $current->sectionIsActiveOn(today('Asia/Jakarta')->toDateString())) {
                             $entry = $current->progress()->firstOrNew(['participant_id' => $participant->id]);
                             $entry->markAutomaticCompletion();
                             $entry->save();
@@ -433,33 +480,64 @@ class LearningRoomController extends Controller
     public function assignment(Request $request, Training $training, LearningActivity $activity)
     {
         $participant = $this->access($request, $training, $activity, ['assignment', 'mini_project']);
-        abort_if($activity->due_at?->isPast(), 403, 'Tenggat pengumpulan sudah lewat.');
         $isProject = $activity->type === 'mini_project';
         $formats = $isProject ? 'mimes:pdf' : 'mimes:pdf,doc,docx,ppt,pptx,xls,xlsx,zip,txt,jpg,jpeg,png';
         $file = $request->validate(['submission' => ['required', 'file', $formats, 'max:20480']])['submission'];
         $path = $file->store('learning/submissions', 'local');
         abort_unless($path, 500);
         try {
-            $previous = DB::transaction(function () use ($training, $activity, $participant, $file, $path, $isProject) {
+            DB::transaction(function () use ($training, $activity, $participant, $file, $path) {
                 $room = Training::lockForUpdate()->findOrFail($training->id);
                 abort_unless($room->learning_published, 403);
                 $locked = LearningActivity::lockForUpdate()->findOrFail($activity->id);
-                abort_if($locked->due_at?->isPast(), 403, 'Tenggat pengumpulan sudah lewat.');
+                $this->belongsToTraining($room, $locked, ['assignment', 'mini_project']);
+                abort_unless($locked->sectionIsActiveOn(today('Asia/Jakarta')->toDateString()), 403);
                 $existing = $locked->progress()->firstOrNew(['participant_id' => $participant->id]);
-                $oldPath = $existing->path;
-                if ($isProject && $oldPath && !$existing->automatic_checked) {
-                    $existing->automatic_completed_at ??= $existing->updated_at;
+                $reset = $existing->submission_reset;
+                $reopened = ($reset['status'] ?? null) === 'approved';
+                abort_if(filled($existing->path), 403, 'Berkas sudah dikirim. Pengelola pelatihan dapat membuka unggahan ulang.');
+                abort_if(!$reopened && $locked->due_at?->isPast(), 403, 'Tenggat pengumpulan sudah lewat.');
+                if ($reopened) {
+                    $existing->submission_reset = array_replace($reset, ['status' => 'used']);
                 }
                 $existing->markAutomaticCompletion();
                 $existing->fill(['path' => $path, 'filename' => $file->getClientOriginalName(), 'result' => null])->save();
-                return $oldPath;
             });
         } catch (\Throwable $exception) {
             Storage::disk('local')->delete($path);
             throw $exception;
         }
-        if ($previous) Storage::disk('local')->delete($previous);
         return back()->with('success', $isProject ? 'Laporan Mini Project berhasil dikirim.' : 'Penugasan berhasil dikirim.');
+    }
+
+    public function resetSubmission(Request $request, Training $training, LearningActivity $activity, int $submission)
+    {
+        $this->managerActivity($request, $training, $activity, ['assignment', 'mini_project']);
+        $version = $request->validate(['submission_version' => 'required|string|size:64'])['submission_version'];
+        $path = DB::transaction(function () use ($request, $training, $activity, $submission, $version) {
+            $room = Training::lockForUpdate()->findOrFail($training->id);
+            $item = $this->activities($room)->lockForUpdate()->findOrFail($activity->id);
+            $this->managerActivity($request, $room, $item, ['assignment', 'mini_project']);
+            $entry = $item->progress()->whereKey($submission)->whereNotNull('path')
+                ->whereHas('participant', fn ($query) => $query->where('training_id', $room->id)->where('registration_status', 'approved'))
+                ->lockForUpdate()->firstOrFail();
+            if (!hash_equals(hash('sha256', $entry->path), $version)) {
+                throw ValidationException::withMessages(['submission_version' => 'Berkas sudah berubah. Periksa unggahan terbaru sebelum melakukan reset.']);
+            }
+            $path = $entry->path;
+            $entry->fill([
+                'submission_reset' => ['status' => 'approved', 'reset_at' => now()->toISOString(), 'reset_by' => $request->user()->id],
+                'path' => null, 'filename' => null, 'result' => null, 'summary_scores' => null,
+                'automatic_checked' => false, 'manual_checked' => false,
+                'automatic_completed_at' => null, 'manual_completed_at' => null,
+            ]);
+            LearningProgress::withoutTimestamps(fn () => $entry->save());
+
+            return $path;
+        });
+        Storage::disk('local')->delete($path);
+
+        return back()->with('success', 'Pengumpulan direset. Peserta dapat mengunggah ulang.');
     }
 
     public function submissions(Request $request, Training $training, LearningActivity $activity)
@@ -468,7 +546,8 @@ class LearningRoomController extends Controller
         if ($activity->type === 'mini_project') {
             return $this->projectRoster($request, $training, $activity);
         }
-        $submissions = $activity->progress()->with('participant')->latest()->paginate(20);
+        $submissions = $activity->progress()->when($activity->type === 'assignment', fn ($query) => $query->whereNotNull('path'))
+            ->with('participant')->latest()->paginate(20);
         return view('learning.submissions', compact('training', 'activity', 'submissions'));
     }
 
@@ -781,7 +860,7 @@ class LearningRoomController extends Controller
             }
             $quiz->update(['quiz' => $settings, 'revision' => $quiz->revision + 1]);
         });
-        return to_route('learning.quiz.settings', [$training, $activity])->with('success', 'Kuis berhasil diperbarui.');
+        return to_route($training->classroomRoute('quiz.settings'), [$training, $activity])->with('success', 'Kuis berhasil diperbarui.');
     }
 
     public function quiz(Request $request, Training $training, LearningActivity $activity)
@@ -815,6 +894,7 @@ class LearningRoomController extends Controller
             $room = Training::lockForUpdate()->findOrFail($training->id);
             abort_unless($room->learning_published, 403);
             $locked = LearningActivity::lockForUpdate()->findOrFail($activity->id);
+            abort_unless($locked->sectionIsActiveOn(today('Asia/Jakarta')->toDateString()), 403);
             $entry = $locked->progress()->firstOrNew(['participant_id' => $participant->id]);
             $scores = $entry->exists ? $entry->quizScores() : [];
             $limit = $locked->quizAttemptLimit();
@@ -856,7 +936,8 @@ class LearningRoomController extends Controller
     private function manager(Request $request, Training $training): void
     {
         $user = $request->user();
-        abort_unless($user->role === 'superadmin' || ($user->role === 'admin_bidang' && $user->bidang === $training->bidang), 403);
+        abort_unless($user->canManageTraining($training), 403);
+        abort_unless($request->routeIs($training->classroomRoute('*')), 404);
     }
 
     private function managerActivity(Request $request, Training $training, LearningActivity $activity, array $types): void
@@ -874,8 +955,11 @@ class LearningRoomController extends Controller
     {
         $this->belongsToTraining($training, $activity, $types);
         $participant = $this->participant($request, $training);
+        $today = today('Asia/Jakarta')->toDateString();
+        abort_unless($activity->sectionIsActiveOn($today), 403, 'Bagian ini sedang di luar masa aktif.');
         if ($training->learning_sequential) {
-            $activities = $this->sections($training)->flatMap->children;
+            $activities = $this->sections($training)
+                ->filter(fn (LearningActivity $section) => $section->isActiveOn($today))->flatMap->children;
             $completed = LearningProgress::where('participant_id', $participant->id)
                 ->whereIn('learning_activity_id', $activities->pluck('id'))->get()->keyBy('learning_activity_id');
             $blocked = $this->blockedActivities($training, $activities, $completed);
@@ -904,7 +988,8 @@ class LearningRoomController extends Controller
     private function participant(Request $request, Training $training): Participant
     {
         $user = $request->user();
-        abort_unless($training->learning_published && $user->role === 'participant', 403);
+        abort_unless($training->learning_published && $user->role === 'participant'
+            && (!$training->learning_organizer_id || $training->learningOrganizer?->portal_active), 403);
         $approved = $training->participants()->where('registration_status', 'approved');
         $participant = (clone $approved)->where('user_id', $user->id)->first();
         if (!$participant && filled($user->nip_nik)) {

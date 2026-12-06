@@ -8,6 +8,8 @@ use Illuminate\Routing\Controllers\HasMiddleware;
 use Illuminate\Routing\Controllers\Middleware;
 use Illuminate\Support\Str; 
 use App\Models\User;
+use App\Models\LearningOrganizer;
+use App\Models\Training;
 use App\Models\LoginHelpSetting;
 use Laravel\Socialite\Facades\Socialite; 
 use Illuminate\Support\Facades\Auth; // Penting untuk Auth::login
@@ -51,9 +53,27 @@ class LoginController extends Controller implements HasMiddleware
         ];
     }
 
-    public function showLoginForm()
+    public function showLoginForm(Request $request)
     {
-        return view('auth.login', ['loginHelp' => LoginHelpSetting::current()]);
+        $portal = $this->loginPortal($request);
+        $programToken = $request->query('program');
+        if ($portal && is_string($programToken) && Str::isUuid($programToken)
+            && $portal->trainings()->visibleInCatalog()->where('proper_uid', $programToken)
+                ->whereIn('program_space', array_keys(Training::PROGRAM_SPACES))
+                ->whereIn('registration_mode', ['public', 'approval'])->exists()) {
+            $request->session()->put('url.intended', route('participant.program-registration', $programToken));
+        }
+
+        return view('auth.login', ['loginHelp' => LoginHelpSetting::current(), 'portal' => $portal]);
+    }
+
+    private function loginPortal(Request $request): ?LearningOrganizer
+    {
+        $slug = $request->query('portal');
+
+        return is_string($slug) && strlen($slug) <= 140
+            ? LearningOrganizer::where('portal_slug', $slug)->where('portal_active', true)->first()
+            : null;
     }
 
     protected function attemptLogin(Request $request)
@@ -82,6 +102,8 @@ class LoginController extends Controller implements HasMiddleware
     }
     protected function authenticated(Request $request, $user)
     {
+        $request->session()->put('auth.login_portal_id', $this->loginPortal($request)?->id);
+
         if ($user->role === 'evaluator') return redirect()->route('post-evaluation.index');
         if ($user->role === 'intern' && $user->user_type_status !== 'approved') {
             Auth::logout();
@@ -103,14 +125,17 @@ class LoginController extends Controller implements HasMiddleware
     /**
      * Redirect ke Google OAuth.
      */
-    public function redirectToGoogle() {
+    public function redirectToGoogle(Request $request) {
+        $request->session()->put('auth.google_portal_id', $this->loginPortal($request)?->id);
+
         return Socialite::driver('google')->redirect();
     }
 
     /**
      * Handle Callback dari Google.
      */
-    public function handleGoogleCallback() {
+    public function handleGoogleCallback(Request $request) {
+        $portalId = $request->session()->pull('auth.google_portal_id');
         try {
             $user = Socialite::driver('google')->user();
             
@@ -144,6 +169,8 @@ class LoginController extends Controller implements HasMiddleware
                 Auth::login($newUser);
             }
 
+            $request->session()->put('auth.login_portal_id', $portalId);
+
             $assignment = \App\Models\DailyReportAssignment::whereRaw('LOWER(employee_email) = ?', [strtolower((string) $user->email)])->first();
             if ($assignment && ! $assignment->user_id) {
                 $internal = $assignment->institution;
@@ -165,13 +192,21 @@ class LoginController extends Controller implements HasMiddleware
         } catch (\Exception $e) {
             // Log error untuk debug jika diperlukan: \Log::error($e->getMessage());
             //dd($e->getMessage()); 
-            return redirect('/login')->with('error', 'Gagal login via Google. Silakan coba lagi.');
+            $portal = $portalId ? LearningOrganizer::where('portal_active', true)->find($portalId) : null;
+            return to_route('login', $portal ? ['portal' => $portal->portal_slug] : [])
+                ->with('error', 'Gagal login via Google. Silakan coba lagi.');
         }
     }
 
-    protected function loggedOut(Request $request)
+    public function logout(Request $request)
     {
-        // Arahkan ke rute landing page (/)
-        return redirect('/');
-    }   
+        $portalId = $request->session()->get('auth.login_portal_id');
+        $this->guard()->logout();
+        $request->session()->invalidate();
+        $request->session()->regenerateToken();
+
+        $portal = $portalId ? LearningOrganizer::where('portal_active', true)->find($portalId) : null;
+
+        return $portal ? to_route('organizer.portal', $portal->portal_slug) : to_route('login');
+    }
 }

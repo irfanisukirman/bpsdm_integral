@@ -22,7 +22,6 @@ use App\Models\AssetBooking;
 use App\Models\AssetLoanRequest;
 use App\Models\AssetPublicReservation;
 use App\Models\AgendaSchedule;
-use App\Models\Ticket;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
@@ -60,7 +59,6 @@ class NotificationCenter
         if (in_array($user->role, ['superadmin', 'admin_bidang'], true)) {
             $items = $items->merge($this->adminItems($user));
             $items = $items->merge($this->adminPartnerItems($user));
-            $items = $items->merge($this->ticketingItems($user));
         }
         if (in_array($user->role, ['superadmin', 'admin_aset', 'admin_bidang'], true)) {
             $items = $items->merge($this->assetLoanItems($user));
@@ -81,37 +79,6 @@ class NotificationCenter
             $item['due_at'] ?? '9999-12-31 23:59:59',
             $item['title']
         ))->values();
-    }
-
-    private function ticketingItems(User $user): Collection
-    {
-        $query = Ticket::whereIn('status', ['BARU', 'DIPROSES', 'MENUNGGU_PENGGUNA'])
-            ->whereNotIn('status', ['RESOLVED', 'CLOSED']);
-        if ($user->role !== 'superadmin') {
-            $query->where('bidang', $user->bidang);
-        }
-        $tickets = $query->latest()->get();
-        if ($tickets->isEmpty()) {
-            return collect();
-        }
-        $baru = $tickets->where('status', 'BARU')->count();
-        $waiting = $tickets->where('status', 'MENUNGGU_PENGGUNA')->count();
-        $overdue = $tickets->filter(fn ($t) => $t->sla_indicator === 'terlewati')->count();
-        $level = $overdue > 0 ? 'danger' : ($baru > 0 ? 'warning' : 'info');
-        $parts = [];
-        if ($baru) $parts[] = $baru.' tiket baru';
-        if ($waiting) $parts[] = $waiting.' menunggu pengguna';
-        if ($overdue) $parts[] = $overdue.' melewati SLA';
-        $key = 'ticketing-'.$user->id.'-'.now()->format('YmdHi').'-'.$tickets->max('updated_at')->timestamp;
-        return collect([$this->item(
-            $key,
-            'Tiket Hotline menunggu penanganan',
-            implode(' · ', $parts ?: ['Beberapa tiket aktif.']),
-            $level,
-            'bx-support',
-            route('ticketing.dashboard'),
-            'Kelola tiket'
-        )]);
     }
 
     public function unreadComplaintReplies(User $user): Collection
@@ -142,10 +109,11 @@ class NotificationCenter
             }
             $assigned = ComplaintTicket::where('assigned_to', $user->id)->where('status', '!=', 'resolved')
                 ->whereIntegerNotInRaw('id', $this->readComplaintIds($user, 'complaint-assigned-'))
+                ->with('categoryDefinition')
                 ->get()->toBase()->map(fn ($ticket) => $this->item(
                     'complaint-assigned-'.$ticket->id,
                     'Pengaduan diteruskan kepada Anda',
-                    $ticket->reference().' · '.ComplaintTicket::CATEGORIES[$ticket->category],
+                    $ticket->reference().' · '.$ticket->categoryLabel(),
                     'info', 'bx-message-rounded-dots', route('complaints.show', $ticket),
                     'Buka pengaduan', $ticket->updated_at->format('Y-m-d H:i:s')
                 ));
@@ -277,6 +245,7 @@ class NotificationCenter
     {
         $items = collect();
         $participants = Participant::with(['training.schedules', 'certificate'])
+            ->whereHas('training', fn ($query) => $query->visibleInCatalog())
             ->where(function ($query) {
                 $query->where('registration_status', 'approved')
                     ->orWhereNull('registration_status');
@@ -286,6 +255,10 @@ class NotificationCenter
                     ->orWhere('nip_nik', $user->nip_nik ?: $user->username);
             })->get();
 
+        $completedPrograms = app(LearningCompletion::class)->completedParticipantIds($participants->filter(
+            fn ($participant) => $participant->training?->isPublicProgram() && $participant->certificate?->sent_at
+        ))->flip();
+
         foreach ($participants as $participant) {
             $training = $participant->training;
             if (!$training) {
@@ -294,7 +267,8 @@ class NotificationCenter
 
             $detailUrl = route('participant.training.show', $training->id);
             $certificate = $participant->certificate;
-            if ($certificate?->final_file_path && $certificate->sent_at && !$certificate->downloaded_at) {
+            if ($certificate?->final_file_path && $certificate->sent_at && !$certificate->downloaded_at
+                && (!$training->isPublicProgram() || $completedPrograms->has($participant->id))) {
                 $items->push($this->item(
                     'certificate-issued-'.$certificate->id.'-'.$certificate->sent_at?->timestamp,
                     'Sertifikat pelatihan telah terbit',
@@ -312,7 +286,7 @@ class NotificationCenter
                 'Pas foto' => $participant->pas_foto_file_id,
             ])->filter(fn ($value) => blank($value))->keys();
 
-            if ($missingDocuments->isNotEmpty()) {
+            if (!$training->isPublicProgram() && $missingDocuments->isNotEmpty()) {
                 $items->push($this->item(
                     'participant-docs-'.$participant->id,
                     'Dokumen peserta belum lengkap',

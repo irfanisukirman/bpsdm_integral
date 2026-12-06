@@ -142,6 +142,7 @@ class DocumentController extends Controller
 
         $folder->is_public = $newStatus;
         $folder->share_token = $folder->is_public ? Str::random(40) : null;
+        $folder->share_permission = 'viewer';
         $folder->save();
 
         $this->updateChildrenPrivacy($folder->id, $newStatus);
@@ -159,6 +160,9 @@ class DocumentController extends Controller
             $child->is_public = $isPublic;
             // Jika public buat token baru (atau pertahankan jika sudah ada), jika private hapus token
             $child->share_token = $isPublic ? ($child->share_token ?? Str::random(40)) : null;
+            if (!$isPublic) {
+                $child->share_permission = 'viewer';
+            }
             $child->save();
 
             // Panggil kembali fungsi ini untuk mengecek jika ada subfolder di dalam child
@@ -237,6 +241,39 @@ class DocumentController extends Controller
         abort_unless(app(DocumentAccessService::class)->canManage(Auth::user(),$folder),403);$folder->load(['permissions.user','permissions.sharer']);return view('documents.sharing',compact('folder'));
     }
 
+    public function updateShareLink(Request $request, Folder $folder)
+    {
+        abort_unless(app(DocumentAccessService::class)->canManage($request->user(), $folder), 403);
+        $permission = $request->validate(['share_permission' => 'required|in:disabled,viewer,editor'])['share_permission'];
+
+        DB::transaction(function () use ($folder, $permission) {
+            $locked = Folder::query()->lockForUpdate()->findOrFail($folder->id);
+            if ($permission === 'editor') {
+                abort_unless($this->folderIsWritable($locked), 422, 'Folder arsip bersifat baca saja.');
+            }
+            $locked->is_public = $permission !== 'disabled';
+            $locked->share_token = !$locked->is_public ? null
+                : ($permission === 'editor' && $locked->share_permission !== 'editor' ? Str::random(40) : ($locked->share_token ?: Str::random(40)));
+            $locked->share_permission = $locked->is_public ? $permission : 'viewer';
+            $locked->save();
+        });
+        LogHelper::record('Dokumen', 'Memperbarui akses tautan folder '.$folder->name.' menjadi '.$permission);
+
+        return back()->with('success', 'Akses tautan folder berhasil disimpan.');
+    }
+
+    private function folderIsWritable(Folder $folder): bool
+    {
+        do {
+            if ($folder->is_archived || ($folder->document_year && $folder->document_year < now()->year)) {
+                return false;
+            }
+            $folder = $folder->parent;
+        } while ($folder);
+
+        return true;
+    }
+
     public function searchShareUsers(Request $request)
     {
         $query=trim((string)$request->query('q'));if(mb_strlen($query)<2)return response()->json([]);
@@ -271,13 +308,15 @@ class DocumentController extends Controller
     /**
      * Link Publik untuk akses folder bersama
      */
-    public function share($token)
+    public function share(Request $request, string $token)
     {
-        $folder = Folder::with([
+        $link = $this->sharedLink($token);
+        $folder = $this->sharedFolder($link, $request->integer('folder') ?: $link->id);
+        $folder->load([
             'parent',
             'children' => fn ($query) => $query->where('is_public', true)->orderBy('name')->withCount(['files', 'children']),
             'files' => fn ($query) => $query->orderBy('display_name'),
-        ])->where('share_token', $token)->where('is_public', true)->firstOrFail();
+        ]);
 
         $files = $folder->files;
         $children = $folder->children;
@@ -287,16 +326,66 @@ class DocumentController extends Controller
             'size' => (int) $files->sum('file_size'),
         ];
 
-        return view('documents.public_share', compact('folder', 'files', 'children', 'stats'));
+        $canEdit = $link->share_permission === 'editor' && $this->folderIsWritable($folder);
+
+        return response()->view('documents.public_share', compact('folder', 'files', 'children', 'stats', 'link', 'canEdit'))
+            ->header('Referrer-Policy', 'no-referrer')->header('Cache-Control', 'private, no-store');
+    }
+
+    public function uploadSharedFiles(Request $request, string $token)
+    {
+        $link = $this->sharedLink($token);
+        abort_unless($link->share_permission === 'editor', 403);
+        $data = $request->validate([
+            'folder_id' => 'required|integer',
+            'attachments' => 'required|array|max:10',
+            'attachments.*' => 'required|file|max:20480|mimes:pdf,doc,docx,xls,xlsx,ppt,pptx,jpg,jpeg,png,gif,webp,txt,csv|extensions:pdf,doc,docx,xls,xlsx,ppt,pptx,jpg,jpeg,png,gif,webp,txt,csv',
+        ]);
+        $paths = [];
+        try {
+            DB::transaction(function () use ($token, $data, &$paths) {
+                $link = $this->sharedLink($token, true);
+                abort_unless($link->share_permission === 'editor', 403);
+                $folder = $this->sharedFolder($link, (int) $data['folder_id'], true);
+                abort_unless($this->folderIsWritable($folder), 403);
+                foreach ($data['attachments'] as $upload) {
+                    $name = Str::limit($upload->getClientOriginalName(), 255, '');
+                    $path = $upload->store('documents/shared-link', 'local');
+                    abort_unless(is_string($path), 500, 'Berkas tidak dapat disimpan.');
+                    $paths[] = $path;
+                    $file = $folder->files()->where('display_name', $name)->first();
+                    $attributes = ['storage_disk' => 'local', 'file_path' => $path, 'content_hash' => null,
+                        'file_type' => strtolower($upload->getClientOriginalExtension()),
+                        'file_size' => $upload->getSize()];
+                    if ($file) {
+                        $file->versions()->create([
+                            'version_number' => ((int) $file->versions()->max('version_number')) + 1,
+                            'storage_disk' => $file->storage_disk ?: 'public', 'file_path' => $file->file_path,
+                            'file_type' => $file->file_type, 'file_size' => $file->file_size,
+                            'uploaded_by' => $file->user_id, 'notes' => 'Versi aktif sebelum pembaruan melalui tautan editor.',
+                        ]);
+                        $file->update($attributes);
+                    } else {
+                        $folder->files()->create($attributes + ['display_name' => $name, 'user_id' => $folder->user_id]);
+                    }
+                }
+            });
+        } catch (\Throwable $exception) {
+            Storage::disk('local')->delete($paths);
+            throw $exception;
+        }
+
+        return redirect()->route('documents.public', ['token' => $token, 'folder' => $data['folder_id']])
+            ->with('success', 'Berkas berhasil diunggah.');
     }
 
     public function previewSharedFile(string $token, File $file)
     {
-        $folder = $this->authorizeSharedFile($token, $file);
+        $this->authorizeSharedFile($token, $file);
         $extension = strtolower($file->file_type ?: pathinfo($file->display_name, PATHINFO_EXTENSION));
 
         if (in_array($extension, ['xls', 'xlsx'], true)) {
-            return redirect()->route('documents.public.excel', [$folder->share_token, $file]);
+            return redirect()->route('documents.public.excel', [$token, $file]);
         }
 
         abort_unless(in_array($extension, ['pdf', 'jpg', 'jpeg', 'png', 'gif', 'webp'], true), 415, 'Format berkas ini belum mendukung pratinjau.');
@@ -307,6 +396,19 @@ class DocumentController extends Controller
             'Content-Disposition' => 'inline; filename="'.addslashes($file->display_name).'"',
             'X-Content-Type-Options' => 'nosniff',
             'Cache-Control' => 'private, no-store, max-age=0',
+        ]);
+    }
+
+    public function downloadSharedFile(string $token, File $file)
+    {
+        $link = $this->sharedLink($token);
+        $folder = $this->sharedFolder($link, (int) $file->folder_id);
+        abort_unless($link->share_permission === 'editor' && $this->folderIsWritable($folder), 403);
+        $disk = Storage::disk($file->storage_disk ?: 'public');
+        abort_unless($disk->exists($file->file_path), 404);
+
+        return $disk->download($file->file_path, $file->display_name, [
+            'Cache-Control' => 'private, no-store', 'Referrer-Policy' => 'no-referrer', 'X-Content-Type-Options' => 'nosniff',
         ]);
     }
 
@@ -351,14 +453,32 @@ class DocumentController extends Controller
             abort(422, 'Dokumen Excel tidak dapat dipratinjau. Pastikan file tidak rusak atau diproteksi kata sandi.');
         }
 
-        return view('documents.excel_preview', compact('folder', 'file', 'worksheets', 'sheetName', 'header', 'rows', 'page', 'lastPage', 'totalRows', 'totalColumns'));
+        return response()->view('documents.excel_preview', compact('folder', 'file', 'worksheets', 'sheetName', 'header', 'rows', 'page', 'lastPage', 'totalRows', 'totalColumns', 'token'))
+            ->header('Referrer-Policy', 'no-referrer')->header('Cache-Control', 'private, no-store');
     }
 
     private function authorizeSharedFile(string $token, File $file): Folder
     {
-        $folder = Folder::where('share_token', $token)->where('is_public', true)->firstOrFail();
-        abort_unless((int) $file->folder_id === (int) $folder->id, 404);
-        return $folder;
+        return $this->sharedFolder($this->sharedLink($token), (int) $file->folder_id);
+    }
+
+    private function sharedLink(string $token, bool $lock = false): Folder
+    {
+        return Folder::where('share_token', $token)->where('is_public', true)
+            ->when($lock, fn ($query) => $query->lockForUpdate())->firstOrFail();
+    }
+
+    private function sharedFolder(Folder $link, int $id, bool $lock = false): Folder
+    {
+        $folder = $id === $link->id ? $link : Folder::where('is_public', true)
+            ->when($lock, fn ($query) => $query->lockForUpdate())->findOrFail($id);
+        for ($ancestor = $folder; $ancestor && $ancestor->is_public; $ancestor = $ancestor->parent) {
+            if ($ancestor->id === $link->id) {
+                return $folder;
+            }
+        }
+
+        abort(404);
     }
 
     public function viewFile($id)

@@ -144,6 +144,7 @@
                             <span class="align-middle">Profil Saya</span>
                         </a>
                     </li>
+                    @include('layouts.role-access')
                     <li>
                         <div class="dropdown-divider"></div>
                     </li>

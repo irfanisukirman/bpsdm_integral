@@ -35,4 +35,37 @@ class TrainingFundingFieldsTest extends TestCase
         $this->assertNull($training->fresh()->kerjasama);
         $this->assertSame('APBD', $training->fresh()->sumber_anggaran);
     }
+
+    public function test_training_thumbnail_is_optional_and_can_be_replaced(): void
+    {
+        $disk = \Illuminate\Support\Facades\Storage::fake('public');
+        $admin = User::factory()->create(['role' => 'superadmin']);
+        $data = [
+            'nama_pelatihan' => 'Pelatihan Thumbnail', 'bidang' => 'Bidang A', 'program_evaluasi' => 'Teknis',
+            'model' => 'standar', 'metode' => 'klasikal', 'lokasi' => 'BPSDM', 'angkatan' => 'I',
+            'jumlah_peserta' => 10, 'jp' => 10, 'tgl_mulai' => '2026-11-20', 'tgl_selesai' => '2026-11-22',
+        ];
+
+        $this->actingAs($admin)->get(route('trainings.create'))->assertOk()->assertSee('Thumbnail Pelatihan');
+        $this->post(route('trainings.store'), $data)->assertRedirect(route('trainings.index'));
+        $this->get(route('trainings.index'))->assertOk()->assertSee('man-with-laptop-light.png');
+
+        $image = \Illuminate\Http\UploadedFile::fake()->image('pelatihan.png');
+        $this->post(route('trainings.store'), array_replace($data, ['nama_pelatihan' => 'Pelatihan Bergambar', 'thumbnail' => $image]))
+            ->assertRedirect(route('trainings.index'))->assertSessionHasNoErrors();
+        $training = Training::where('nama_pelatihan', 'Pelatihan Bergambar')->sole();
+        $upload = $training->thumbnail_path;
+        $disk->assertExists($upload);
+        $this->get(route('trainings.index'))->assertOk()->assertSee($disk->url($upload));
+
+        $update = route('trainings.update', $training);
+        $data['nama_pelatihan'] = $training->nama_pelatihan;
+        $this->put($update, $data)->assertRedirect(route('trainings.index'));
+        $this->assertSame($upload, $training->fresh()->thumbnail_path);
+        $this->put($update, $data + ['thumbnail' => \Illuminate\Http\UploadedFile::fake()->image('baru.jpg')])
+            ->assertRedirect(route('trainings.index'))->assertSessionHasNoErrors();
+        $disk->assertExists($training->fresh()->thumbnail_path);
+        $disk->assertMissing($upload);
+    }
+
 }

@@ -84,12 +84,44 @@ class LevelOneRecapImportTest extends TestCase
         $this->get(route('dashboard'))->assertOk()->assertViewHas('avgL1', 91.5)
             ->assertViewHas('avgL3', 80.0)->assertViewHas('avgL4', 100.0);
         $this->get(route('evall1.organizer-summary', $training))->assertOk()
-            ->assertSee('Perlu tambahan contoh')->assertSee($participant->name);
+            ->assertSee('Perlu tambahan contoh')->assertSee($participant->name)->assertSee('Laporan Tindak Lanjut');
+        $followUp = route('evall1.organizer-summary.follow-up', $training);
+        $this->get($followUp)->assertSessionHasErrors('follow_up_report');
+        config()->set(['services.ai.provider' => 'gemini', 'services.gemini.api_key' => 'test', 'services.gemini.model' => 'test']);
+        \Illuminate\Support\Facades\Http::fake(['*' => \Illuminate\Support\Facades\Http::response([
+            'candidates' => [['content' => ['parts' => [['text' => json_encode([
+                'conclusion' => 'Peserta meminta variasi materi & contoh.',
+                'follow_up' => "1. Tambah studi kasus.\n2. Perbarui modul.",
+            ])]]]]],
+        ])]);
+        $this->post(route('evall1.organizer-summary.ai', $training))->assertSessionHasNoErrors();
+        \Illuminate\Support\Facades\Http::assertSent(function ($request) use ($participant) {
+            $payload = $request['contents'][0]['parts'][0]['text'];
+
+            return str_contains($payload, 'Perlu tambahan contoh') && !str_contains($payload, $participant->name);
+        });
+        $entries = $organization->entries;
+        $entries[0]['average'] = $entries[0]['values'][0] = 95;
+        $organization->update(['entries' => $entries]);
+        $download = $this->get($followUp)->assertDownload('Laporan_Tindak_Lanjut_pelatihan_uji_impor.docx');
+        $path = $download->baseResponse->getFile()->getPathname();
+        $zip = new \ZipArchive;
+        $this->assertTrue($zip->open($path));
+        $xml = $zip->getFromName('word/document.xml');
+        $zip->close();
+        $dom = new \DOMDocument;
+        $this->assertTrue($dom->loadXML($xml));
+        foreach (['90,0/100', 'Draf AI', 'Formulir 13', 'variasi materi & contoh', 'Tambah studi kasus', 'Penanggung Jawab'] as $text) {
+            $this->assertStringContainsString($text, $dom->textContent);
+        }
+        $this->assertStringNotContainsString($participant->name, $dom->textContent);
+        $this->assertStringNotContainsString('Perlu tambahan contoh', $dom->textContent);
         $this->get(route('evall1.recap-import.download', [$training, $speaker]))
             ->assertDownload("rekap-lama-narasumber-{$speaker->id}.xlsx");
 
         $other = User::factory()->create(['role' => 'admin_bidang', 'bidang' => 'Bidang B']);
         $this->actingAs($other)->get($index)->assertForbidden();
+        $this->get($followUp)->assertForbidden();
         $this->get(route('evall1.index', $training))->assertOk()->assertDontSee('Perlu tambahan contoh');
         $this->post($preview, ['file' => $this->workbook($organizationRows)])->assertForbidden();
     }

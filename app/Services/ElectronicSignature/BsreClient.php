@@ -40,8 +40,8 @@ class BsreClient
         if (!is_file($pdfPath) || !is_readable($pdfPath)) {
             throw new ElectronicSignatureException('File PDF yang akan ditandatangani tidak ditemukan.');
         }
-        if (trim($nik) === '' || trim($passphrase) === '') {
-            throw new ElectronicSignatureException('NIK dan passphrase BSrE wajib diisi.');
+        if (! preg_match('/^[0-9]{16}$/D', $nik) || trim($passphrase) === '') {
+            throw new ElectronicSignatureException('NIK 16 digit dan passphrase BSrE wajib diisi.');
         }
 
         try {

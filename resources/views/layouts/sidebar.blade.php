@@ -1,15 +1,18 @@
-@php $menuNoticeCount = fn (string $key) => (int) ($menuNotificationCounts[$key] ?? 0); @endphp
+@php
+    $menuNoticeCount = fn (string $key) => (int) ($menuNotificationCounts[$key] ?? 0);
+    $sidebarOrganizer = auth()->user()->role === 'penyelenggara_pelatihan' ? auth()->user()->learningOrganizer : null;
+@endphp
 <aside id="layout-menu" class="layout-menu menu-vertical menu bg-menu-theme shadow-sm">
     <!-- Logo & Brand -->
     <div class="app-brand demo" style="height: 75px;">
         <a href="{{ route('dashboard') }}" class="app-brand-link">
             <span class="app-brand-logo demo">
                 {{-- LOGO INTEGRAL --}}
-                <img src="{{ asset('assets/img/favicon/inte.png') }}" 
-                     alt="Integral Logo" 
-                     style="width: 32px; filter: drop-shadow(0px 2px 4px rgba(0, 77, 41, 0.2));">
+                <img src="{{ $sidebarOrganizer?->logo_url ?? asset('assets/img/favicon/inte.png') }}"
+                     alt=""
+                     style="width: 32px; height: 32px; object-fit: contain; filter: drop-shadow(0px 2px 4px rgba(0, 77, 41, 0.2));">
             </span>
-            <span class="app-brand-text demo menu-text fw-bolder ms-2 text-uppercase" style="letter-spacing: 1px; font-size: 1.25rem;">Integral</span>
+            <span class="app-brand-text demo menu-text fw-bolder ms-2 text-uppercase" style="letter-spacing: 1px; font-size: {{ $sidebarOrganizer ? '0.9rem' : '1.25rem' }};" title="{{ $sidebarOrganizer?->name ?? 'Integral' }}">{{ \Illuminate\Support\Str::limit($sidebarOrganizer?->name ?? 'Integral', 28) }}</span>
         </a>
 
         <a href="javascript:void(0);" class="layout-menu-toggle menu-link text-large ms-auto d-block d-xl-none">
@@ -24,7 +27,6 @@
     <div class="menu-inner-shadow"></div>
 
     <ul class="menu-inner py-3">
-        @include('layouts.role-access')
         @if(in_array(Auth::user()->role, ['superadmin', 'admin_bidang'], true))
             <li class="menu-item {{ request()->routeIs('dashboard') ? 'active' : '' }}"><a href="{{ route('dashboard') }}" class="menu-link"><i class="menu-icon bx bx-home-circle"></i><div class="fw-bold">Dashboard Admin</div></a></li>
         @endif
@@ -33,6 +35,7 @@
                 <a href="{{ route('ai-assistant.index') }}" class="menu-link"><i class="menu-icon bx bx-bot"></i><div class="fw-bold">Asisten AI</div></a>
             </li>
         @endif
+
         @if(in_array(Auth::user()->role, ['superadmin', 'admin_bidang'], true))
             <li class="menu-item {{ request()->routeIs('complaints.inbox') ? 'active' : '' }}">
                 <a href="{{ route('complaints.inbox') }}" class="menu-link" data-complaint-heartbeat="{{ route('complaints.heartbeat') }}">
@@ -58,7 +61,7 @@
             </li>
         @endif
 
-        @if(Auth::user()->role === 'participant' && Auth::user()->activeDailyReportAssignment()->exists())
+        @if(Auth::user()->canAccessDailyReports())
             <li class="menu-item {{ request()->routeIs('daily-reports.*') ? 'active' : '' }}"><a href="{{route('daily-reports.index')}}" class="menu-link"><i class="menu-icon bx bx-notepad"></i><div class="fw-bold">Laporan Harian</div></a></li>
         @endif
         @if(Auth::user()->role === 'kasubag_pppk_pw')
@@ -100,6 +103,24 @@
             </li>
         @elseif(Auth::user()->role === 'mitra')
             <li class="menu-item {{ request()->routeIs('mitra.dashboard') ? 'active' : '' }}"><a href="{{ route('mitra.dashboard') }}" class="menu-link"><i class="menu-icon bx bx-user-plus"></i><div class="fw-bold">Pengajuan Mitra</div></a></li>
+        @elseif(Auth::user()->role === 'penyelenggara_pelatihan')
+            <li class="menu-header small text-uppercase"><span class="menu-header-text text-wrap">{{ Auth::user()->learningOrganizer?->name ?? 'Penyelenggara Pelatihan' }}</span></li>
+            @foreach(\App\Models\Training::PROGRAM_SPACES as $space => $label)
+                <li class="menu-item {{ request()->routeIs($space.'.index', $space.'.kelas.*') || ($programSpace ?? null) === $space ? 'active' : '' }}">
+                    <a href="{{ route($space.'.index') }}" class="menu-link">
+                        <img class="menu-icon flex-shrink-0" src="{{ asset('assets/img/icons/'.$space.'.png') }}" alt="" width="22" height="22" style="object-fit: contain;">
+                        <div>{{ $label }}</div>
+                    </a>
+                </li>
+            @endforeach
+            <li class="menu-item {{ request()->routeIs('organizer.participants') ? 'active' : '' }}">
+                <a href="{{ route('organizer.participants') }}" class="menu-link"><i class="menu-icon bx bx-group" aria-hidden="true"></i><div>Kelola User</div></a>
+            </li>
+            @if(Auth::user()->learningOrganizer?->portal_active)
+                <li class="menu-item"><a href="{{ route('organizer.portal', Auth::user()->learningOrganizer->portal_slug) }}" class="menu-link">
+                    <i class="menu-icon bx bx-globe" aria-hidden="true"></i><div>Portal Penyelenggara</div>
+                </a></li>
+            @endif
         @elseif(Auth::user()->role === 'penandatangan')
             {{-- Dashboard akun penandatangan adalah Pusat Tanda Tangan Elektronik di atas. --}}
         @else
@@ -107,7 +128,7 @@
         @endif
 
         @if(in_array(Auth::user()->role, ['superadmin', 'admin_bidang']))
-            <li class="menu-item {{ request()->is('trainings*') && !request()->is('*attendance*') && !request()->is('*monitoring*') && !request()->is('*evaluasi*') ? 'active' : '' }}">
+            <li class="menu-item {{ !isset(\App\Models\Training::PROGRAM_SPACES[$programSpace ?? 'pelatihan']) && request()->is('trainings*') && !request()->is('*attendance*') && !request()->is('*monitoring*') && !request()->is('*evaluasi*') ? 'active' : '' }}">
                 <a href="{{ route('trainings.index') }}" class="menu-link"><i class="menu-icon bx bx-collection"></i><div>Daftar Pelatihan</div>@if($menuNoticeCount('trainings'))<span class="badge bg-danger rounded-pill ms-auto menu-notification-badge" title="Notifikasi baru">{{$menuNoticeCount('trainings')>99?'99+':$menuNoticeCount('trainings')}}</span>@endif</a>
             </li>
 
@@ -118,14 +139,24 @@
                 <a href="{{ route('teacher-schedules.index') }}" class="menu-link"><i class="menu-icon bx bx-calendar-week"></i><div>Jadwal Pengajar</div></a>
             </li>
         @elseif(Auth::user()->role === 'participant')
+            @if($participantTrainingSpace = Auth::user()->publicTrainingSpace())
+                <li class="menu-header small text-uppercase"><span class="menu-header-text">Pelatihan Umum</span></li>
+                <li class="menu-item {{ request()->routeIs('participant.'.$participantTrainingSpace) ? 'active' : '' }}">
+                    <a href="{{ route('participant.'.$participantTrainingSpace) }}" class="menu-link">
+                        <img class="menu-icon flex-shrink-0" src="{{ asset('assets/img/icons/'.$participantTrainingSpace.'.png') }}" alt="" width="22" height="22" style="object-fit: contain;">
+                        <div>{{ $participantTrainingSpace === 'sistapraja' ? 'Sistapraja' : 'MyTalenta Jabar' }}</div>
+                    </a>
+                </li>
+            @endif
+            <li class="menu-header small text-uppercase"><span class="menu-header-text">Pelatihan Khusus</span></li>
             <li class="menu-item {{ request()->routeIs('participant.trainings') ? 'active' : '' }}">
                 <a href="{{ route('participant.trainings') }}" class="menu-link"><i class="menu-icon bx bx-list-ul"></i><div>Daftar Pelatihan</div>@if($menuNoticeCount('participant_trainings'))<span class="badge bg-danger rounded-pill ms-auto menu-notification-badge" title="Notifikasi baru">{{$menuNoticeCount('participant_trainings')>99?'99+':$menuNoticeCount('participant_trainings')}}</span>@endif</a>
             </li>
         @endif
 
         @if(!in_array(Auth::user()->role, ['superadmin', 'admin_bidang'], true))
-            <li class="menu-item {{ request()->routeIs('hotline.my') ? 'active' : '' }}">
-                <a href="{{ route('hotline.my') }}" class="menu-link"><i class="menu-icon bx bx-support"></i><div>Aduan Saya</div></a>
+            <li class="menu-item {{ request()->routeIs('complaints.mine', 'complaints.index', 'hotline.my') ? 'active' : '' }}">
+                <a href="{{ route('complaints.mine') }}" class="menu-link"><i class="menu-icon bx bx-support"></i><div>Aduan Saya</div></a>
             </li>
         @endif
 
@@ -146,16 +177,23 @@
                     <div>Kelola Alumni</div>
                 </a>
             </li>
-        @endif
-
-        @if(Auth::user()->canAccessLaporan())
-            <li class="menu-header small text-uppercase"><span class="menu-header-text">Pelaporan</span></li>
-            <li class="menu-item {{ request()->routeIs('laporan.*') ? 'active' : '' }}">
-                <a href="{{ route('laporan.index') }}" class="menu-link">
-                    <i class="menu-icon bx bx-file"></i>
-                    <div class="fw-bold">Laporan</div>
+            <li class="menu-header small text-uppercase">
+                <span class="menu-header-text text-wrap">Pembelajaran Mandiri dan Micro Teaching</span>
+            </li>
+            <li class="menu-item {{ request()->routeIs('learning-organizers.*') ? 'active' : '' }}">
+                <a href="{{ route('learning-organizers.index') }}" class="menu-link">
+                    <i class="menu-icon bx bx-buildings"></i><div>Kelola Penyelenggara</div>
                 </a>
             </li>
+            @foreach(\App\Models\Training::PROGRAM_SPACES as $space => $label)
+                <li class="menu-item {{ request()->routeIs($space.'.index') || ($programSpace ?? null) === $space ? 'active' : '' }}">
+                    <a href="{{ route($space.'.index') }}" class="menu-link">
+                        <img class="menu-icon flex-shrink-0" src="{{ asset('assets/img/icons/'.$space.'.png') }}"
+                             alt="" width="22" height="22" style="object-fit: contain;">
+                        <div>{{ $label }}</div>
+                    </a>
+                </li>
+            @endforeach
         @endif
 
         @if(in_array(Auth::user()->role, \App\Support\UserRoles::MONITORING, true))
@@ -323,7 +361,7 @@
             <li class="menu-item {{ request()->is('users*') ? 'active' : '' }}">
                 <a href="{{ route('users.index') }}" class="menu-link">
                     <i class="menu-icon tf-icons bx bx-shield-quarter"></i>
-                    <div>Kelola User PIC</div>
+                    <div>Kelola User</div>
                 </a>
             </li>
             <li class="menu-item {{ request()->routeIs('workforce-masters.*') ? 'active' : '' }}"><a href="{{route('workforce-masters.index')}}" class="menu-link"><i class="menu-icon bx bx-list-ul"></i><div>Master Kepegawaian</div></a></li>
@@ -362,37 +400,6 @@
             </li>
         @endif
 
-        @if(in_array(Auth::user()->role, ['superadmin', 'admin_bidang']))
-            <li class="menu-header small text-uppercase"><span class="menu-header-text">Kelola Layanan</span></li>
-            <li class="menu-item {{ request()->routeIs('ticketing.*') && !request()->routeIs('ticketing.master.*') ? 'active' : '' }}">
-                <a href="{{ route('ticketing.dashboard') }}" class="menu-link"><i class="menu-icon tf-icons bx bx-support"></i><div>Manajemen Layanan</div>@if($menuNoticeCount('ticketing'))<span class="badge bg-danger rounded-pill ms-auto menu-notification-badge" title="Tiket menunggu tindakan">{{$menuNoticeCount('ticketing')>99?'99+':$menuNoticeCount('ticketing')}}</span>@endif</a>
-            </li>
-            @if(Auth::user()->role === 'superadmin')
-            <li class="menu-item {{ request()->routeIs('ticketing.master.*') ? 'active open' : '' }}">
-                <a href="javascript:void(0);" class="menu-link menu-toggle">
-                    <i class="menu-icon tf-icons bx bx-cog"></i>
-                    <div>Master Data</div>
-                </a>
-                <ul class="menu-sub">
-                    <li class="menu-item {{ request()->routeIs('ticketing.master.categories*') ? 'active' : '' }}">
-                        <a href="{{ route('ticketing.master.categories') }}" class="menu-link"><div>Kategori Aduan</div></a>
-                    </li>
-                    <li class="menu-item {{ request()->routeIs('ticketing.master.services*') ? 'active' : '' }}">
-                        <a href="{{ route('ticketing.master.services') }}" class="menu-link"><div>Layanan</div></a>
-                    </li>
-                    <li class="menu-item {{ request()->routeIs('ticketing.master.bidang*') ? 'active' : '' }}">
-                        <a href="{{ route('ticketing.master.bidang') }}" class="menu-link"><div>Bidang</div></a>
-                    </li>
-                    <li class="menu-item {{ request()->routeIs('ticketing.master.routing*') ? 'active' : '' }}">
-                        <a href="{{ route('ticketing.master.routing') }}" class="menu-link"><div>Routing</div></a>
-                    </li>
-                    <li class="menu-item {{ request()->routeIs('ticketing.master.sla*') ? 'active' : '' }}">
-                        <a href="{{ route('ticketing.master.sla') }}" class="menu-link"><div>SLA</div></a>
-                    </li>
-                </ul>
-            </li>
-            @endif
-        @endif
         <li class="menu-spacer" aria-hidden="true"></li>
 
     </ul>

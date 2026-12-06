@@ -1,6 +1,9 @@
 (() => {
     const form = document.getElementById('reusableForm');
-    const steps = [...form.querySelectorAll('.profile-step')];
+    const allSteps = [...form.querySelectorAll('.profile-step')];
+    const category = form.elements.profile_category;
+    const asnStep = form.querySelector('[data-asn-step]');
+    let steps = allSteps;
     const links = [...document.querySelectorAll('[data-go-step]')];
     const previous = document.getElementById('profilePrevious');
     const next = document.getElementById('profileNext');
@@ -17,10 +20,20 @@
         status.textContent = submitting ? 'Profil sedang disimpan…' : `Langkah ${current + 1} dari ${steps.length}`;
     }
 
+    function applyCategory() {
+        const skipAsn = category?.value === 'public';
+        if (asnStep) asnStep.querySelector('fieldset').disabled = skipAsn;
+        steps = allSteps.filter(step => step !== asnStep || !skipAsn);
+        form.ownerDocument.querySelector('.profile-progress').style.setProperty('--profile-step-count', steps.length);
+    }
+
     function show(index, focus = true) {
         current = index;
-        steps.forEach((step, i) => { step.hidden = i !== index; });
-        links.forEach((link, i) => {
+        allSteps.forEach(step => { step.hidden = step !== steps[index]; });
+        links.forEach(link => {
+            const i = steps.indexOf(allSteps[Number(link.dataset.goStep)]);
+            link.closest('li').hidden = i < 0;
+            link.querySelector('span').textContent = i + 1;
             link.classList.toggle('is-complete', i < index);
             if (i === index) link.setAttribute('aria-current', 'step');
             else link.removeAttribute('aria-current');
@@ -72,7 +85,11 @@
     }
     previous.addEventListener('click', () => go(current - 1));
     next.addEventListener('click', () => go(current + 1));
-    links.forEach(link => link.addEventListener('click', () => go(Number(link.dataset.goStep))));
+    links.forEach(link => link.addEventListener('click', () => go(steps.indexOf(allSteps[Number(link.dataset.goStep)]))));
+    category?.addEventListener('change', () => {
+        applyCategory();
+        show(0, false);
+    });
     form.addEventListener('submit', event => {
         if (submit.disabled) { event.preventDefault(); return; }
         for (let i = 0; i < steps.length; i++) {
@@ -85,6 +102,7 @@
         if (event.persisted) setSubmitting(false);
     });
     // Server validation returns to the section containing the first invalid field.
+    applyCategory();
     const invalidNames = JSON.parse(form.dataset.errorFields || '[]');
     const invalidStep = steps.findIndex(step => [...step.querySelectorAll('[name]')].some(field => invalidNames.includes(field.name)));
     show(invalidStep >= 0 ? invalidStep : 0, false);

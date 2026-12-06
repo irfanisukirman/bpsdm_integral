@@ -1,11 +1,14 @@
 @extends('layouts.master')
 
 @section('content')
+@php
+    $isProgramSpace = isset(\App\Models\Training::PROGRAM_SPACES[$programSpace]);
+@endphp
 <h4 class="fw-bold py-3 mb-4">
-    <span class="text-muted fw-light">Pelatihan /</span> Edit Pelatihan
+    <a class="text-muted fw-light" href="{{ route(\App\Models\Training::programListRoute($programSpace)) }}">{{ \App\Models\Training::PROGRAM_SPACES[$programSpace] ?? 'Pelatihan' }}</a> / Edit Pelatihan
 </h4>
 
-<form action="{{ route('trainings.update', $training->id) }}" method="POST">
+<form action="{{ route('trainings.update', $training->id) }}" method="POST" enctype="multipart/form-data">
     @csrf
     @method('PUT')
     
@@ -19,8 +22,17 @@
                         <input type="text" name="nama_pelatihan" class="form-control" value="{{ $training->nama_pelatihan }}" required>
                     </div>
                     <div class="mb-3">
+                        <label for="trainingThumbnail" class="form-label">Thumbnail Pelatihan <span class="text-muted">(opsional)</span></label>
+                        <input id="trainingThumbnail" type="file" name="thumbnail" accept="image/jpeg,image/png,image/webp"
+                               class="form-control @error('thumbnail') is-invalid @enderror">
+                        <div class="form-text">Disarankan 1280 &times; 720 piksel (16:9). JPG, PNG, atau WebP, maksimal 2 MB.</div>
+                        @error('thumbnail')<div class="invalid-feedback">{{ $message }}</div>@enderror
+                    </div>
+                    <div class="mb-3">
                         <label class="form-label">Penyelenggara Pelatihan</label>
-                        @if(auth()->user()->role === 'admin_bidang')
+                        @if($training->learning_organizer_id)
+                            <input type="text" class="form-control bg-light" value="{{ $training->learningOrganizer->name }}" readonly>
+                        @elseif(auth()->user()->role === 'admin_bidang')
                         <input type="hidden" name="bidang" value="{{ auth()->user()->bidang }}">
                         <input type="text" class="form-control bg-light" value="{{ auth()->user()->bidang }}" readonly>
                         <div class="form-text">Penyelenggara mengikuti bidang pada akun Anda.</div>
@@ -36,6 +48,7 @@
                         @endif
                     </div>
 
+                    @unless($isProgramSpace)
                     <div class="mb-3">
                         <label class="form-label fw-bold text-primary">PROGRAM EVALUASI L3 & L4</label>
                         <select name="program_evaluasi" class="form-select border-primary" required>
@@ -48,18 +61,27 @@
                         </select>
                         <div class="form-text">Pilih kelompok pertanyaan Evaluasi L3 & L4 yang sesuai. Pilihan tidak bergantung pada bidang penyelenggara.</div>
                     </div>
+                    @endunless
 
-                    @if($training->model === 'standar')
+                    @if($isProgramSpace || $training->model === 'standar')
                     <div class="mb-3">
-                        <label class="form-label fw-bold text-primary">METODE PELATIHAN</label>
+                        <label class="form-label fw-bold text-primary">{{ $isProgramSpace ? 'Jenis Pembelajaran' : 'METODE PELATIHAN' }}</label>
                         <select name="metode" class="form-select border-primary" required>
-                            <option value="klasikal" {{ $training->metode == 'klasikal' ? 'selected' : '' }}>Klasikal</option>
-                            <option value="full learning" {{ $training->metode == 'full learning' ? 'selected' : '' }}>Full Learning</option>
+                            @if($isProgramSpace)
+                                <option value="" disabled @selected(!isset(\App\Models\Training::PROGRAM_SPACE_METHODS[old('metode', $training->metode)]))>Pilih jenis pembelajaran</option>
+                                @foreach(\App\Models\Training::PROGRAM_SPACE_METHODS as $value => $label)
+                                    <option value="{{ $value }}" @selected(old('metode', $training->metode) === $value)>{{ $label }}</option>
+                                @endforeach
+                            @else
+                                <option value="klasikal" {{ $training->metode == 'klasikal' ? 'selected' : '' }}>Klasikal</option>
+                                <option value="full learning" {{ $training->metode == 'full learning' ? 'selected' : '' }}>Full Learning</option>
+                            @endif
                         </select>
                     </div>
                     @endif
 
                     @include('trainings.partials.cooperation-funding')
+                    @if($isProgramSpace) @include('trainings.partials.program-registration-settings') @endif
                     <div class="row">
                         <div class="col-md-4 mb-3">
                             <label class="form-label">Angkatan</label>
@@ -130,11 +152,11 @@
                     </div>
                     <div class="row">
                         <div class="col-6 mb-3">
-                            <label class="form-label small">TGL MULAI GLOBAL</label>
+                            <label class="form-label small">Tanggal Mulai</label>
                             <input type="date" name="tgl_mulai" class="form-control" value="{{ $training->tgl_mulai }}" required>
                         </div>
                         <div class="col-6 mb-3">
-                            <label class="form-label small">TGL SELESAI GLOBAL</label>
+                            <label class="form-label small">Tanggal Selesai</label>
                             <input type="date" name="tgl_selesai" class="form-control" value="{{ $training->tgl_selesai }}" required>
                         </div>
                     </div>

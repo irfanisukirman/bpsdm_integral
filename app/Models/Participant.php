@@ -8,6 +8,13 @@ class Participant extends Model
 {
     protected $table = 'participants';
 
+    protected static function booted(): void
+    {
+        static::creating(function (Participant $participant) {
+            $participant->program_space = Training::whereKey($participant->training_id)->value('program_space') ?? 'pelatihan';
+        });
+    }
+
     protected $fillable = [
         'training_id',
         'user_id',

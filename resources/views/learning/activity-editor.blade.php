@@ -2,7 +2,7 @@
 @section('title', $editing ? 'Edit Bagian atau Aktivitas' : 'Tambah Bagian atau Aktivitas')
 @section('content')
 <div class="container-xxl container-p-y">
-    <a href="{{ route('learning.manage', $training) }}" class="small"><i class="bx bx-arrow-back me-1" aria-hidden="true"></i>Kelola Ruang Belajar</a>
+    <a href="{{ route($training->classroomRoute('manage'), $training) }}" class="small"><i class="bx bx-arrow-back me-1" aria-hidden="true"></i>Kelola Ruang Belajar</a>
     <h4 class="mt-2 mb-1">{{ $editing ? 'Edit Bagian atau Aktivitas' : 'Tambah Bagian atau Aktivitas' }}</h4>
     <p class="text-muted">{{ $training->nama_pelatihan }}</p>
     <div class="card card-body" style="max-width: 48rem">
@@ -13,7 +13,7 @@
                 </ul>
             </div>
         @endif
-        <form method="POST" enctype="multipart/form-data" action="{{ $editing ? route('learning.update', [$training, $editing]) : route('learning.store', $training) }}">
+        <form method="POST" enctype="multipart/form-data" action="{{ $editing ? route($training->classroomRoute('update'), [$training, $editing]) : route($training->classroomRoute('store'), $training) }}">
             @csrf
             @if($editing) @method('PUT') @endif
             <div class="mb-3">
@@ -23,6 +23,7 @@
                 @endif
                 <select class="form-select" id="learningType" name="type" @disabled($editing)>
                     @foreach(['section' => 'Bagian / Header', ...\App\Models\LearningActivity::TYPES] as $type => $label)
+                        @continue($type === 'certificate' && !$training->isPublicProgram())
                         <option value="{{ $type }}" @selected(old('type', $editing?->type ?? 'section') === $type)>{{ $label }}</option>
                     @endforeach
                 </select>
@@ -41,8 +42,8 @@
                 </template>
                 <button type="button" id="addLearningProjectGroup" class="btn btn-sm btn-outline-primary">Tambah Kelompok</button>
             </div>
-            <div class="mb-3" data-learning-types="file video quiz assignment mini_project label announcement image link">
-                <label for="learningParent" class="form-label">Header</label>
+            <div class="mb-3" data-learning-types="file video quiz assignment mini_project label announcement image link certificate">
+                <label for="learningParent" class="form-label">Bagian</label>
                 <select id="learningParent" class="form-select" name="parent_id">
                     <option value="">Pilih Bagian</option>
                     @foreach($sections as $section)
@@ -58,6 +59,23 @@
                 <label for="learningBody" class="form-label">Deskripsi atau Instruksi</label>
                 <textarea id="learningBody" class="form-control" name="body" rows="4">{{ old('body', $editing?->body) }}</textarea>
             </div>
+            @php($showActiveDates = ($editing?->type ?? old('type', 'section')) === 'section')
+            <fieldset class="border rounded p-3 mb-3" data-learning-types="section" aria-describedby="learningActiveHelp" @if(!$showActiveDates) hidden @endif>
+                <legend class="float-none w-auto px-2 mb-0 fs-6 fw-semibold">Masa aktif bagian <small class="text-muted fw-normal">(opsional)</small></legend>
+                <div class="row g-3">
+                    <div class="col-sm-6">
+                        <label for="learningActiveFrom" class="form-label">Tanggal mulai</label>
+                        <input id="learningActiveFrom" type="date" name="active_from" class="form-control"
+                               value="{{ old('active_from', $editing?->active_from?->toDateString()) }}" @disabled(!$showActiveDates)>
+                    </div>
+                    <div class="col-sm-6">
+                        <label for="learningActiveUntil" class="form-label">Tanggal akhir</label>
+                        <input id="learningActiveUntil" type="date" name="active_until" class="form-control"
+                               value="{{ old('active_until', $editing?->active_until?->toDateString()) }}" @disabled(!$showActiveDates)>
+                    </div>
+                </div>
+                <p id="learningActiveHelp" class="form-text mb-0">Kosongkan keduanya agar bagian selalu aktif saat kelas terbit. Jika hanya satu tanggal diisi, batas lainnya terbuka. Tanggal mengikuti WIB.</p>
+            </fieldset>
             @if($training->program_evaluasi === 'Teknis')
                 <div class="mb-3" data-learning-types="quiz">
                     <label for="learningQuizPhase" class="form-label">Jenis Kuis</label>
@@ -113,8 +131,14 @@
                 </select>
                 <div class="form-text">Ceklis otomatis tersedia untuk unduhan materi, video, kuis, dan penugasan.</div>
             </div>
+            @if($training->isPublicProgram())
+                <div class="alert alert-info" data-learning-types="certificate" hidden>
+                    Sertifikat bisa diunduh setelah peserta menyelesaikan pembelajaran dan pengelola mengirim sertifikat final.
+                    <a href="{{ route('training-certificates.index', $training) }}" class="alert-link">Atur Template dan Nomor Sertifikat</a>
+                </div>
+            @endif
             <button class="btn btn-primary">Simpan</button>
-            <a class="btn btn-outline-secondary" href="{{ route('learning.manage', $training) }}">Batal</a>
+            <a class="btn btn-outline-secondary" href="{{ route($training->classroomRoute('manage'), $training) }}">Batal</a>
         </form>
     </div>
 </div>

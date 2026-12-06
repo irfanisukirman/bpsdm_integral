@@ -13,6 +13,7 @@
         <div class="d-flex flex-wrap gap-2">
             <a href="#adminSummaryCard" class="btn btn-warning"><i class="bx bx-edit me-1"></i>{{ $adminSummary ? 'Perbarui Kesimpulan' : 'Isi Kesimpulan' }}</a>
             <a href="{{ route('evall12.export_word', $training->id) }}" class="btn btn-primary"><i class="bx bxs-file-doc me-1"></i>Download Laporan L1 &amp; L2</a>
+            <a href="{{ route('evall1.organizer-summary.follow-up', $training->id) }}" class="btn btn-success"><i class="bx bx-list-check me-1"></i>Laporan Tindak Lanjut</a>
         </div>
     </div>
 
@@ -125,13 +126,13 @@
                 <div class="d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-3">
                     <div class="d-flex align-items-start gap-3"><span class="ai-draft-icon"><i class="bx bx-bot"></i></span><div><strong class="d-block">Asisten AI untuk Draf Rangkuman</strong><small class="text-muted">AI hanya menerima pertanyaan dan jawaban anonim, tanpa nama, NIP/NIK, atau identitas peserta.</small></div></div>
                     <form method="POST" action="{{ route('evall1.organizer-summary.ai', $training->id) }}" onsubmit="this.querySelector('button').disabled=true;this.querySelector('button').innerHTML='Menganalisis...';">@csrf
-                        <button class="btn btn-primary text-nowrap" @disabled($responses->isEmpty())><i class="bx bx-sparkles me-1"></i>Buat Draf dengan AI</button>
+                        <button class="btn btn-primary text-nowrap" @disabled(!$canGenerateAi)><i class="bx bx-sparkles me-1"></i>Buat Draf dengan AI</button>
                     </form>
                 </div>
                 @if(session('ai_error'))<div class="alert alert-danger small mb-0 mt-3"><i class="bx bx-error-circle me-1"></i><strong>AI belum dapat membuat draf.</strong><div>{{ session('ai_error') }}</div></div>@endif
                 @if($aiDraft)<div class="alert alert-warning small mb-0 mt-3"><i class="bx bx-check-shield me-1"></i><strong>Draf AI sudah dimasukkan ke editor.</strong> Periksa sebelum menyimpan ke laporan.</div>@endif
             </div>            <div class="alert alert-info border-0 small">
-                <i class="bx bx-info-circle me-1"></i>Jawaban asli dan identitas peserta hanya menjadi bahan telaah internal. Laporan Word hanya mencantumkan kesimpulan dan tindak lanjut yang ditulis pada form ini.
+                <i class="bx bx-info-circle me-1"></i>Laporan Tindak Lanjut memuat nilai penyelenggara terbaru dan rangkuman yang tersedia. Draf AI diberi label untuk ditelaah. Jawaban mentah dan identitas responden tidak disertakan.
             </div>
             <form method="POST" action="{{ route('evall1.organizer-summary.store', $training->id) }}">
                 @csrf @method('PUT')
