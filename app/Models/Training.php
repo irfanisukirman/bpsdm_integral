@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Carbon\Carbon;
 
@@ -15,9 +16,36 @@ class Training extends Model
 
     protected $hidden = ['registration_password_hash', 'registration_password_encrypted'];
 
+    public function scopeVisibleInCatalog(Builder $query): Builder
+    {
+        return $query->where(fn ($visibility) => $visibility
+            ->whereNotIn('program_space', array_keys(self::PROGRAM_SPACES))
+            ->orWhere('learning_published', true))
+            ->where(fn ($portal) => $portal->whereNull('learning_organizer_id')
+                ->orWhereHas('learningOrganizer', fn ($organizer) => $organizer->where('portal_active', true)));
+    }
+
+    public function scopeForPublicCatalog(Builder $query, string $today): Builder
+    {
+        return $query->withCount(['participants as approved_participants_count' => fn ($participants) => $participants->where('registration_status', 'approved')])
+            ->orderByRaw('CASE WHEN tgl_mulai <= ? AND tgl_selesai >= ? THEN 0 WHEN tgl_mulai > ? THEN 1 ELSE 2 END', [$today, $today, $today])
+            ->orderByRaw('CASE WHEN tgl_mulai > ? THEN tgl_mulai END ASC', [$today])
+            ->orderByDesc('tgl_mulai')->orderByDesc('id');
+    }
+
     public static function programListRoute(?string $space): string
     {
         return isset(self::PROGRAM_SPACES[$space]) ? $space.'.index' : 'trainings.index';
+    }
+
+    public function learningOrganizer()
+    {
+        return $this->belongsTo(LearningOrganizer::class);
+    }
+
+    public function isPublicProgram(): bool
+    {
+        return isset(self::PROGRAM_SPACES[$this->program_space]);
     }
 
     public function classroomRoute(string $action): string
@@ -61,6 +89,7 @@ class Training extends Model
         'angkatan',
         'kerjasama',
         'program_space',
+        'learning_organizer_id',
         'registration_mode',
         'registration_password_hash',
         'registration_password_encrypted',

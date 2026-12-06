@@ -2,14 +2,267 @@
 
 namespace Tests\Feature;
 
+use App\Models\LearningActivity;
 use App\Models\Training;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 class TrainingProgramSpaceTest extends TestCase
 {
     use RefreshDatabase;
+
+    public function test_program_certificates_support_qr_release_and_signature_queue(): void
+    {
+        Storage::fake('local');
+        $admin = User::factory()->create(['role' => 'superadmin']);
+        $signer = User::factory()->create(['role' => 'penandatangan', 'nik' => '3273000000000201']);
+        $learner = User::factory()->create(['role' => 'participant', 'profile_category' => 'public', 'nip_nik' => '3273000000000210']);
+        $training = Training::create([
+            'nama_pelatihan' => 'Kelas QR MyTalenta', 'program_space' => 'my-talenta-jabar', 'bidang' => 'Bidang Uji',
+            'model' => 'standar', 'metode' => 'mooc', 'lokasi' => 'Daring', 'angkatan' => 'I',
+            'jumlah_peserta' => 20, 'jp' => 8, 'tgl_mulai' => '2026-12-05', 'tgl_selesai' => '2026-12-06',
+        ]);
+        $training->forceFill(['learning_published' => true])->save();
+        $participant = $training->participants()->create([
+            'user_id' => $learner->id, 'name' => $learner->name, 'nip_nik' => $learner->nip_nik, 'registration_status' => 'approved',
+        ]);
+        $this->actingAs($admin)->post(route('my-talenta-jabar.kelas.store', $training), ['type' => 'section', 'title' => 'Modul'])->assertSessionHasNoErrors();
+        $section = LearningActivity::where('training_id', $training->id)->sole();
+        $store = route('my-talenta-jabar.kelas.store', $training);
+        $this->post($store, ['type' => 'label', 'title' => 'Materi', 'parent_id' => $section->id])->assertSessionHasNoErrors();
+        $this->post($store, ['type' => 'certificate', 'title' => 'Sertifikat', 'parent_id' => $section->id])->assertSessionHasNoErrors();
+        $activity = $section->children()->where('type', 'certificate')->sole();
+        $material = $section->children()->where('type', 'label')->sole();
+        $material->progress()->create([
+            'participant_id' => $participant->id, 'manual_checked' => true,
+        ]);
+
+        $service = app(\App\Services\TrainingCertificateDocxService::class);
+        $download = $this->get(route('training-certificates.template', $training))
+            ->assertDownload('Template-Sertifikat-A4-Landscape.docx');
+        $templatePath = $download->baseResponse->getFile()->getPathname();
+        $this->assertContains('qr_validasi', $service->validateTemplate($templatePath, true));
+        $upload = new \Illuminate\Http\UploadedFile($templatePath, 'template.docx', null, UPLOAD_ERR_OK, true);
+
+        $setting = route('training-certificates.setting', $training);
+        $settings = [
+            'name' => 'Sertifikat Pelatihan', 'number_format' => 'QR/{X:3}/{TAHUN}', 'start_sequence' => 1,
+            'issued_at' => '2026-12-06', 'photo_size' => '3x4', 'include_photo' => '0',
+        ];
+        $this->post($setting, $settings + ['requires_signature' => '0', 'template' => $upload])->assertSessionHasNoErrors();
+        $this->mock(\App\Services\TrainingCertificateDocxService::class, function ($mock) {
+            $mock->makePartial()->shouldReceive('render')->twice()->andReturnUsing(
+                function ($template, $pdf, $training, $participant, $settings, $number, $qrUrl) {
+                    $this->assertFalse($settings->include_photo);
+                    if ($settings->requires_signature) {
+                        $this->assertNull($qrUrl);
+                    } else {
+                        $this->assertStringContainsString('/verifikasi-sertifikat-program/', $qrUrl);
+                    }
+                    file_put_contents($pdf, '%PDF-example');
+                }
+            );
+        });
+
+        $generate = route('participant.learning.certificate', [$training, $activity]);
+        $room = route('participant.learning.room', $training);
+        $this->get(route('training-certificates.index', $training))
+            ->assertOk()->assertSee('Status Sertifikat Peserta')->assertDontSee('id="generateForm"', false);
+        $this->post(route('training-certificates.generate', $training))->assertForbidden();
+        $this->post($generate)->assertForbidden();
+
+        $this->actingAs($learner)->get($room)->assertOk()->assertSee('Buat Sertifikat');
+        $this->post($generate)->assertSessionHasNoErrors()->assertSessionHas('success');
+        $certificate = $participant->certificate()->sole();
+        $originalPath = $certificate->final_file_path;
+        $verify = route('program-certificates.verify', $certificate->verification_token);
+        $this->assertNotNull($certificate->sent_at);
+        $this->assertSame(0, $certificate->electronicSignatureDocuments()->count());
+        $this->post($generate)->assertRedirect($room.'#aktivitas-'.$activity->id);
+        $this->assertSame($originalPath, $certificate->fresh()->final_file_path);
+
+        $this->app['auth']->guard()->logout();
+        $this->get($verify)->assertOk()->assertSee('Kelas QR MyTalenta')->assertSee($learner->name)
+            ->assertSee('Sertifikat Terverifikasi')->assertDontSee($learner->nip_nik);
+        $this->actingAs($learner)->get($room)->assertOk()->assertSee('Unduh Sertifikat')->assertDontSee('Buat Sertifikat');
+        $this->get(route('participant-certificates.download', $certificate))->assertDownload();
+
+        $tteLearner = User::factory()->create(['role' => 'participant', 'profile_category' => 'public', 'nip_nik' => '3273000000000220']);
+        $tteParticipant = $training->participants()->create([
+            'user_id' => $tteLearner->id, 'name' => $tteLearner->name, 'nip_nik' => $tteLearner->nip_nik, 'registration_status' => 'approved',
+        ]);
+        $this->actingAs($admin)->post($setting, $settings + ['requires_signature' => '1', 'signer_user_id' => $signer->id])->assertSessionHasNoErrors();
+        $this->actingAs($tteLearner)->post($generate)->assertSessionHasErrors('certificate');
+        $this->assertNull($tteParticipant->certificate()->first());
+        $material->progress()->create(['participant_id' => $tteParticipant->id, 'manual_checked' => true]);
+
+        $this->post($generate)->assertSessionHasNoErrors()->assertRedirect($room.'#aktivitas-'.$activity->id);
+        $tte = $tteParticipant->certificate()->sole();
+        $this->assertNotNull($tte->generated_file_path);
+        $this->assertNull($tte->final_file_path);
+        $this->assertNull($tte->sent_at);
+        $signatureRequest = $tte->electronicSignatureDocuments()->sole()->request;
+        $this->assertSame($signer->id, $signatureRequest->actors()->sole()->user_id);
+        $this->assertSame($admin->id, $signatureRequest->created_by);
+        $this->post($generate)->assertRedirect($room.'#aktivitas-'.$activity->id);
+        $this->assertSame(1, $tte->electronicSignatureDocuments()->count());
+        $this->get($verify)->assertOk();
+
+        $this->get($room)->assertOk()->assertSee('menunggu tanda tangan')->assertDontSee('Unduh Sertifikat');
+        $this->get(route('participant.history'))->assertOk()->assertSee('Menunggu Tanda Tangan');
+        $this->get(route('participant-certificates.download', $tte))->assertNotFound();
+    }
+
+    public function test_program_history_and_certificate_activity_follow_learning_completion(): void
+    {
+        Storage::fake('local');
+        $admin = User::factory()->create(['role' => 'superadmin']);
+        $learner = User::factory()->create(['role' => 'participant', 'profile_category' => 'asn', 'nip_nik' => '3273000000000130']);
+        $training = Training::create([
+            'nama_pelatihan' => 'Kelas Bersertifikat', 'program_space' => 'sistapraja', 'bidang' => 'Bidang Uji',
+            'model' => 'standar', 'metode' => 'mooc', 'lokasi' => 'Daring', 'angkatan' => 'I',
+            'jumlah_peserta' => 20, 'jp' => 8, 'tgl_mulai' => '2026-12-05', 'tgl_selesai' => '2026-12-06',
+        ]);
+        $training->forceFill(['thumbnail_path' => 'trainings/thumbnails/kelas-peserta.jpg'])->save();
+        $participant = $training->participants()->create([
+            'user_id' => $learner->id, 'name' => $learner->name, 'nip_nik' => $learner->nip_nik, 'registration_status' => 'approved',
+        ]);
+        $store = route('sistapraja.kelas.store', $training);
+        $this->actingAs($admin)->get(route('sistapraja.kelas.create', $training))
+            ->assertOk()->assertSee('value="certificate"', false);
+        $this->post($store, ['type' => 'section', 'title' => 'Modul'])->assertSessionHasNoErrors();
+        $section = LearningActivity::where('training_id', $training->id)->sole();
+        $this->post($store, ['type' => 'label', 'title' => 'Materi Wajib', 'parent_id' => $section->id])->assertSessionHasNoErrors();
+        $this->post($store, ['type' => 'label', 'title' => 'Materi Lanjutan', 'parent_id' => $section->id])->assertSessionHasNoErrors();
+        $certificateActivity = ['type' => 'certificate', 'title' => 'Sertifikat Kelas', 'parent_id' => $section->id];
+        $this->post($store, $certificateActivity)->assertSessionHasNoErrors();
+        $this->post($store, $certificateActivity)->assertSessionHasErrors('type');
+        $this->put(route('sistapraja.kelas.publish', $training), ['published' => 1])->assertSessionHasNoErrors();
+
+        $settingRoute = route('training-certificates.index', $training);
+        $this->get(route('sistapraja.kelas.manage', $training))->assertOk()->assertSee('Atur Sertifikat')->assertSee($settingRoute);
+        $this->get($settingRoute)->assertOk()
+            ->assertViewHas('participants', fn ($participants) => $participants->isEmpty());
+        $this->post(route('training-certificates.setting', $training), [
+            'name' => 'Sertifikat Pelatihan', 'number_format' => 'TEST/{X:3}/{TAHUN}', 'start_sequence' => 1,
+            'issued_at' => '2026-12-06', 'photo_size' => '3x4',
+        ])->assertSessionHasNoErrors();
+        $setting = \App\Models\TrainingCertificateSetting::where('training_id', $training->id)->sole();
+        Storage::disk('local')->put('certificates/example.pdf', '%PDF-example');
+        $certificate = $participant->certificate()->create([
+            'training_id' => $training->id, 'training_certificate_setting_id' => $setting->id,
+            'sequence_number' => 1, 'certificate_number' => 'TEST/001/2026',
+            'final_file_path' => 'certificates/example.pdf', 'sent_at' => now(),
+        ]);
+        $room = route('participant.learning.room', $training);
+        $history = route('participant.history');
+        $download = route('participant-certificates.download', $certificate);
+        $this->actingAs($learner)->get($room)->assertOk()->assertSee('Kembali ke Daftar Pelatihan')->assertSee(route('participant.trainings'))
+            ->assertSee('Selesaikan aktivitas pembelajaran')->assertDontSee($download);
+        $this->get($history)->assertOk()->assertSee('Kelas Bersertifikat')->assertSee('Belum Selesai')->assertDontSee($download);
+        $this->get($download)->assertForbidden();
+
+        $active = route('participant.trainings');
+        $this->get($active)->assertOk()->assertSee('Pembelajaran Mandiri')
+            ->assertSee('trainings/thumbnails/kelas-peserta.jpg')->assertSee('Kelas Bersertifikat')
+            ->assertSee('Buka Ruang Belajar')->assertSee('aria-valuenow="0"', false);
+
+        [$material, $next] = $section->children()->where('type', 'label')->get()->all();
+        $this->post(route('participant.learning.manual', [$training, $material]))->assertRedirect();
+        $this->get($active)->assertOk()->assertSee('aria-valuenow="50"', false);
+        $this->post(route('participant.learning.manual', [$training, $next]))->assertRedirect();
+        $this->get($active)->assertOk()->assertDontSee('id="independent-training-title"', false);
+        $this->get(route('participant.sistapraja'))->assertOk()->assertDontSee('>Kelas Bersertifikat</h3>', false);
+        $this->get($room)->assertOk()->assertSee('100%')->assertSee('Unduh Sertifikat')->assertSee($download);
+        $this->get($history)->assertOk()->assertSee('Belajar Lagi')->assertSee('aria-valuenow="100"', false)->assertSee($download);
+        $this->get($download)->assertDownload($learner->nip_nik.'.pdf');
+        $this->actingAs($admin)->get($settingRoute)->assertOk()
+            ->assertViewHas('participants', fn ($participants) => $participants->contains('id', $participant->id));
+    }
+
+    public function test_program_can_be_duplicated_across_platforms_with_an_independent_empty_classroom(): void
+    {
+        Storage::fake('public');
+        Storage::fake('local');
+        Storage::disk('public')->put('trainings/thumbnails/source.jpg', 'gambar');
+        Storage::disk('local')->put('learning/materials/source.pdf', 'materi');
+
+        $admin = User::factory()->create(['role' => 'admin_bidang', 'bidang' => 'Bidang Uji']);
+        $other = User::factory()->create(['role' => 'admin_bidang', 'bidang' => 'Bidang Lain']);
+        $learner = User::factory()->create(['role' => 'participant']);
+        $source = Training::create([
+            'nama_pelatihan' => 'Kelas Asal', 'program_space' => 'sistapraja', 'registration_mode' => 'public',
+            'bidang' => $admin->bidang, 'model' => 'standar', 'metode' => 'mooc', 'lokasi' => 'Daring',
+            'angkatan' => 'I', 'jumlah_peserta' => 20, 'jp' => 8,
+            'tgl_mulai' => '2026-12-05', 'tgl_selesai' => '2026-12-06', 'created_by' => $admin->id,
+        ]);
+        $source->forceFill(['learning_published' => true, 'learning_sequential' => true,
+            'thumbnail_path' => 'trainings/thumbnails/source.jpg'])->save();
+        $participant = $source->participants()->create([
+            'user_id' => $learner->id, 'name' => $learner->name, 'nip_nik' => '3273000000000111', 'registration_status' => 'approved',
+        ]);
+        $part = new LearningActivity(['type' => 'section', 'title' => 'Bagian Awal', 'position' => 1]);
+        $part->training()->associate($source);
+        $part->save();
+        $quiz = $part->children()->make([
+            'type' => 'quiz', 'title' => 'Kuis Awal', 'position' => 2,
+            'quiz' => ['questions' => [['id' => 'question-1', 'text' => 'Contoh?']]],
+        ]);
+        $quiz->training()->associate($source);
+        $quiz->save();
+        $quiz->progress()->create(['participant_id' => $participant->id, 'automatic_checked' => true]);
+        $material = $part->children()->make([
+            'type' => 'file', 'title' => 'Bahan Ajar', 'path' => 'learning/materials/source.pdf', 'filename' => 'materi.pdf',
+            'position' => 1, 'grader_user_id' => $admin->id,
+        ]);
+        $material->training()->associate($source);
+        $material->save();
+        $project = $part->children()->make(['type' => 'mini_project', 'title' => 'Proyek', 'position' => 3]);
+        $project->training()->associate($source);
+        $project->save();
+        $project->projectGroups()->create(['name' => 'Tim A', 'grader_user_id' => $admin->id, 'participant_ids' => [$participant->id]]);
+
+        $duplicate = route('trainings.program-duplicate', $source);
+        $payload = ['destination' => 'my-talenta-jabar', 'duplicate_name' => 'Kelas Salinan'];
+        $this->actingAs($other)->post($duplicate, $payload)->assertForbidden();
+        $this->actingAs($admin)->get(route('sistapraja.index'))->assertOk()->assertSee('Duplikat Pelatihan');
+        $this->post($duplicate, $payload)->assertSessionHasNoErrors()->assertRedirect(route('sistapraja.index'));
+        $copy = Training::where('nama_pelatihan', 'Kelas Salinan')->sole();
+        $this->assertSame('my-talenta-jabar', $copy->program_space);
+        $this->assertSame('private', $copy->registration_mode);
+        $this->assertNotSame($source->proper_uid, $copy->proper_uid);
+        $this->assertTrue((bool) $copy->learning_sequential);
+        $this->assertFalse((bool) $copy->learning_published);
+        $this->assertSame(0, $copy->participants()->count());
+        $this->assertNotNull($copy->folder);
+        $this->assertNotSame($source->thumbnail_path, $copy->thumbnail_path);
+        $this->assertSame('gambar', Storage::disk('public')->get($copy->thumbnail_path));
+
+        $copyPart = LearningActivity::where('training_id', $copy->id)->where('type', 'section')->sole();
+        [$copyMaterial, $copyQuiz, $copyProject] = $copyPart->children()->get()->all();
+        $this->assertSame($quiz->quiz, $copyQuiz->quiz);
+        $this->assertSame(0, $copyQuiz->progress()->count());
+        $this->assertNull($copyMaterial->grader_user_id);
+        $this->assertNotSame($material->path, $copyMaterial->path);
+        $this->assertSame('materi', Storage::disk('local')->get($copyMaterial->path));
+        $copyGroup = $copyProject->projectGroups()->sole();
+        $this->assertSame('Tim A', $copyGroup->name);
+        $this->assertSame([], $copyGroup->participant_ids);
+        $this->assertNull($copyGroup->grader_user_id);
+
+        $this->post(route('trainings.program-duplicate', $copy), ['destination' => 'sistapraja', 'duplicate_name' => 'Salinan Balik'])
+            ->assertSessionHasNoErrors()->assertRedirect(route('my-talenta-jabar.index'));
+        $this->assertDatabaseHas('trainings', ['nama_pelatihan' => 'Salinan Balik', 'program_space' => 'sistapraja']);
+
+        Storage::disk('local')->delete($material->path);
+        $publicFiles = Storage::disk('public')->allFiles();
+        $this->post($duplicate, ['destination' => 'my-talenta-jabar', 'duplicate_name' => 'Salinan Gagal'])
+            ->assertSessionHasErrors('duplicate');
+        $this->assertDatabaseMissing('trainings', ['nama_pelatihan' => 'Salinan Gagal']);
+        $this->assertSame($publicFiles, Storage::disk('public')->allFiles());
+    }
 
     public function test_admin_can_create_and_manage_trainings_in_separate_program_menus(): void
     {
@@ -62,8 +315,12 @@ class TrainingProgramSpaceTest extends TestCase
             $this->post($store, ['type' => 'section', 'title' => 'Materi Awal'])->assertSessionHasNoErrors()->assertRedirect($room);
             $section = \App\Models\LearningActivity::where('training_id', $training->id)->sole();
             $this->post($store, ['type' => 'label', 'title' => 'Panduan Kelas', 'parent_id' => $section->id])->assertSessionHasNoErrors();
-            $this->put(route($space.'.kelas.publish', $training), ['published' => 1])->assertSessionHasNoErrors();
-            $this->get($room)->assertOk()->assertSee('Panduan Kelas')->assertSee('Sembunyikan Kelas');
+            $this->get($list)->assertSee('Nonaktif')->assertSee('Aktifkan Pelatihan');
+            $this->put(route($space.'.kelas.publish', $training), ['published' => 1])
+                ->assertSessionHasNoErrors()->assertRedirect($list);
+            $this->get($list)->assertSee('Aktif')->assertSee('Nonaktifkan Pelatihan');
+            $this->get($room)->assertOk()->assertSee('Panduan Kelas')
+                ->assertDontSee('Sembunyikan Kelas')->assertDontSee('Terbitkan Kelas');
         }
         $this->get(route('sistapraja.index'))->assertDontSee('Uji pelatihan my-talenta-jabar');
         $this->get(route('my-talenta-jabar.index'))->assertDontSee('Uji pelatihan sistapraja');

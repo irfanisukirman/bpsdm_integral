@@ -18,6 +18,18 @@ class BidangSettingController extends Controller
         return view('settings.bidang', compact('bidangs'));
     }
 
+    public function store(Request $request)
+    {
+        $data = $request->validate([
+            'new_name' => ['required', 'string', 'max:255', Rule::notIn(['Semua Bidang', 'Pengelola Aset']),
+                Rule::unique('bidang_units', 'name'), Rule::unique('bidang_units', 'original_name')],
+        ], [], ['new_name' => 'nama bidang']);
+
+        Bidang::create(['name' => $data['new_name'], 'original_name' => $data['new_name']]);
+
+        return to_route('settings.bidang.index')->with('success', 'Bidang baru berhasil ditambahkan ke daftar pilihan.');
+    }
+
     public function update(Request $request, Bidang $bidang)
     {
         $request->merge(['name' => trim((string) $request->input('name'))]);

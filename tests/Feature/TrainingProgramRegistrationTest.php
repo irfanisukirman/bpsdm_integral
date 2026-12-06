@@ -13,6 +13,78 @@ class TrainingProgramRegistrationTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_participant_menu_and_catalog_follow_profile_category(): void
+    {
+        $asn = User::factory()->create(['role' => 'participant', 'profile_category' => 'asn']);
+        $public = User::factory()->create(['role' => 'participant', 'profile_category' => 'public']);
+        $unclassified = User::factory()->create(['role' => 'participant', 'profile_category' => null]);
+        $fields = [
+            'bidang' => 'Bidang Uji', 'model' => 'standar', 'metode' => 'mooc', 'lokasi' => 'Daring',
+            'angkatan' => 'I', 'jumlah_peserta' => 20, 'jp' => 8, 'tgl_mulai' => '2026-12-05', 'tgl_selesai' => '2026-12-06',
+        ];
+        $publicAsn = Training::create($fields + ['nama_pelatihan' => 'Kelas Publik ASN', 'program_space' => 'sistapraja', 'registration_mode' => 'public']);
+        $publicAsn->forceFill(['thumbnail_path' => 'training-thumbnails/asn.jpg', 'learning_published' => true])->save();
+        $publicClass = Training::create($fields + ['nama_pelatihan' => 'Kelas Publik Masyarakat', 'program_space' => 'my-talenta-jabar', 'registration_mode' => 'approval']);
+        $publicClass->forceFill(['learning_published' => true])->save();
+        $privateAsn = Training::create($fields + ['nama_pelatihan' => 'Kelas Undangan ASN', 'program_space' => 'sistapraja', 'registration_mode' => 'private']);
+
+        $privateAsn->forceFill(['learning_published' => true])->save();
+        $inactive = Training::create($fields + ['nama_pelatihan' => 'Kelas Arsip Nonaktif', 'program_space' => 'sistapraja', 'registration_mode' => 'public']);
+        if (DB::getDriverName() === 'sqlite') {
+            DB::connection()->getPdo()->sqliteCreateFunction('CONCAT', fn (...$parts) => implode('', $parts));
+        }
+        $this->get('/')->assertOk()->assertSee('Kelas Publik ASN')->assertDontSee('Kelas Arsip Nonaktif');
+
+        $sistapraja = route('participant.sistapraja');
+        $myTalenta = route('participant.my-talenta-jabar');
+        $this->actingAs($asn)->get(route('participant.dashboard'))->assertOk()
+            ->assertSeeInOrder(['Dashboard Saya', 'Pelatihan Umum', 'Sistapraja', 'Pelatihan Khusus'])
+            ->assertDontSee($myTalenta);
+        $this->get($sistapraja)->assertOk()->assertSee('Kelas Publik ASN')
+            ->assertDontSee('Kelas Publik Masyarakat')->assertSee('Kelas Undangan ASN')->assertDontSee('Kelas Arsip Nonaktif')
+            ->assertSee('training-thumbnails/asn.jpg')->assertSee('public-training-cover')
+            ->assertSee('Peserta ditambahkan oleh admin.')->assertDontSee(route('participant.program-registration', $privateAsn->proper_uid));
+        $privateAsn->participants()->create([
+            'user_id' => $asn->id, 'name' => $asn->name, 'nip_nik' => '3273000000000111', 'registration_status' => 'approved',
+        ]);
+        $this->get($sistapraja)->assertOk()->assertSee('1 peserta')->assertSee('Anda sudah terdaftar.')
+            ->assertSee(route('participant.learning.room', $privateAsn));
+        $this->get($sistapraja.'?program=webinar')->assertOk()->assertDontSee('Kelas Publik ASN');
+        $this->get(route('participant.program-registration', $inactive->proper_uid))->assertNotFound();
+        $this->get($myTalenta)->assertNotFound();
+
+        $this->actingAs($public)->get($myTalenta)->assertOk()->assertSee('Kelas Publik Masyarakat')->assertDontSee($sistapraja);
+        $this->get($sistapraja)->assertNotFound();
+        $this->actingAs($unclassified)->get(route('participant.dashboard'))->assertOk()
+            ->assertSee('Pelatihan Khusus')->assertDontSee($sistapraja)->assertDontSee($myTalenta);
+        $admin = User::factory()->create(['role' => 'superadmin']);
+        $this->actingAs($admin)->put(route('sistapraja.kelas.publish', $privateAsn), ['published' => 0])
+            ->assertRedirect(route('sistapraja.index'));
+        $this->get('/')->assertOk()->assertDontSee('Kelas Undangan ASN');
+        $this->actingAs($asn)->get($sistapraja)->assertOk()->assertDontSee('Kelas Undangan ASN');
+        $this->get(route('participant.training.show', $privateAsn))->assertNotFound();
+        $this->assertSame(1, $privateAsn->participants()->count());
+    }
+
+    public function test_admin_enrolled_special_training_opens_published_room_without_document_checks(): void
+    {
+        $admin = User::factory()->create(['role' => 'superadmin']);
+        $learner = User::factory()->create(['role' => 'participant', 'nip_nik' => '3201000000000456']);
+        $training = Training::create([
+            'nama_pelatihan' => 'Pelatihan Khusus Integral', 'bidang' => 'Bidang Uji', 'model' => 'standar',
+            'metode' => 'klasikal', 'lokasi' => 'Bandung', 'angkatan' => 'I', 'jumlah_peserta' => 20,
+            'jp' => 8, 'tgl_mulai' => '2026-12-05', 'tgl_selesai' => '2026-12-06',
+        ]);
+        $training->forceFill(['learning_published' => true])->save();
+        $this->actingAs($admin)->post(route('participants.store', $training), ['user_id' => $learner->id])
+            ->assertSessionHas('success');
+        $this->assertSame('approved', $training->participants()->sole()->registration_status);
+
+        $room = route('participant.learning.room', $training);
+        $this->actingAs($learner)->get(route('participant.trainings'))->assertOk()->assertSee($room);
+        $this->get($room)->assertOk()->assertSee('Ruang Belajar Digital');
+    }
+
     public function test_public_program_catalog_and_all_registration_modes_share_participant_records(): void
     {
         if (DB::getDriverName() === 'sqlite') {
@@ -36,6 +108,9 @@ class TrainingProgramRegistrationTest extends TestCase
             $this->actingAs($admin)->post(route('trainings.store'), ['nama_pelatihan' => $title] + $case + $fields)->assertSessionHasNoErrors();
         }
         $trainings = Training::all()->keyBy('nama_pelatihan');
+        foreach ($trainings as $training) {
+            $this->put(route($training->classroomRoute('publish'), $training), ['published' => 1])->assertSessionHasNoErrors();
+        }
         [$open, $password, $approval, $private] = array_map(fn ($title) => $trainings[$title], array_keys($cases));
         $this->assertTrue(Hash::check('Sandi kelas uji', $password->registration_password_hash));
         $this->assertArrayNotHasKey('registration_password_hash', $password->toArray());
@@ -58,22 +133,27 @@ class TrainingProgramRegistrationTest extends TestCase
         $this->get(route('landing', ['program' => 'webinar']))->assertOk()->assertSee('Sesi Webinar Uji')->assertDontSee('Terbuka MOOC');
         $this->get($registration($open))->assertRedirect(route('login'));
 
-        $this->actingAs($learner)->post($register($open))->assertRedirect($registration($open));
+        $this->actingAs($learner)->post($register($open))->assertRedirect(route('participant.learning.room', $open));
         $this->getJson($reveal)->assertForbidden();
-        $this->post($register($open))->assertRedirect($registration($open));
+        $this->post($register($open))->assertRedirect(route('participant.learning.room', $open));
         $this->assertSame('approved', $open->participants()->sole()->registration_status);
         $this->post($register($password), ['password' => 'salah'])->assertSessionHasErrors('password');
         $this->assertSame(0, $password->participants()->count());
-        $this->post($register($password), ['password' => 'Sandi kelas uji'])->assertRedirect($registration($password));
+        $this->post($register($password), ['password' => 'Sandi kelas uji'])->assertRedirect(route('participant.learning.room', $password));
         $this->post($register($approval))->assertRedirect($registration($approval));
         $pending = $approval->participants()->sole();
         $this->assertSame('pending', $pending->registration_status);
+        $this->get($registration($approval))->assertOk()->assertSee('Menunggu Persetujuan');
+        $this->get(route('participant.learning.room', $approval))->assertForbidden();
         $this->post($register($private))->assertNotFound();
         $this->actingAs($admin)->get(route('trainings.participants', $approval))->assertOk()->assertSee($learner->name);
         $this->put(route('participants.approve', $pending))->assertSessionHas('success');
         $this->assertSame('approved', $pending->fresh()->registration_status);
         $this->post(route('participants.store', $private), ['user_id' => $learner->id])->assertSessionHas('success');
         $this->assertSame('approved', $private->participants()->sole()->registration_status);
+        $this->actingAs($learner)->get($registration($approval))->assertRedirect(route('participant.learning.room', $approval));
+        $this->get(route('participant.learning.room', $approval))->assertOk()->assertSee('Ruang Belajar Digital');
+        $this->actingAs($admin);
         $password->forceFill(['registration_password_encrypted' => null])->save();
         $this->assertTrue(Hash::check('Sandi kelas uji', $password->fresh()->registration_password_hash));
         $this->getJson($reveal)->assertNotFound();

@@ -5,7 +5,7 @@
 @section('content')
 <div class="container-xxl flex-grow-1 container-p-y">
     <div class="d-flex flex-column flex-lg-row justify-content-between align-items-lg-center gap-3 py-3 mb-3">
-        <div><h4 class="fw-bold mb-1"><span class="text-muted fw-light">Akun /</span> Riwayat Pelatihan Saya</h4><p class="text-muted mb-0">Dokumentasi pelatihan yang telah diselesaikan beserta sertifikat final.</p></div>
+        <div><h4 class="fw-bold mb-1"><span class="text-muted fw-light">Akun /</span> Riwayat Pelatihan Saya</h4><p class="text-muted mb-0">Lihat status pelatihan, buka kembali ruang belajar, dan unduh sertifikat yang tersedia.</p></div>
         <span class="badge bg-label-primary px-3 py-2"><i class="bx bx-id-card me-1"></i>NIP/NIK: {{ auth()->user()->nip_nik ?: '-' }}</span>
     </div>
 
@@ -17,7 +17,7 @@
 
     <div class="card shadow-sm overflow-hidden">
         <div class="card-header border-bottom d-flex flex-column flex-lg-row justify-content-between align-items-lg-center gap-3">
-            <div><h5 class="mb-1 fw-bold">Daftar Pelatihan yang Diikuti</h5><small class="text-muted">Menampilkan pelatihan yang administrasi dan evaluasinya telah lengkap.</small></div>
+            <div><h5 class="mb-1 fw-bold">Daftar Pelatihan yang Diikuti</h5><small class="text-muted">Periksa pelatihan yang sudah dan belum selesai.</small></div>
             <form method="GET" class="d-flex gap-2 history-search">
                 <div class="input-group"><span class="input-group-text bg-white"><i class="bx bx-search"></i></span><input type="search" name="search" value="{{ $search }}" class="form-control" placeholder="Cari pelatihan, bidang, atau tahun..."></div>
                 <button class="btn btn-primary">Cari</button>
@@ -40,11 +40,12 @@
                 </thead>
                 <tbody class="table-border-bottom-0">
                     @forelse($history as $index => $h)
+                    @php($finished = $completion[$h->id])
                     <tr>
                         <td>{{ ($history->firstItem() ?? 1) + $index }}</td>
                         <td>
                             <span class="fw-bold text-dark">{{ $h->training->nama_pelatihan }}</span><br>
-                            <small class="text-muted text-uppercase" style="font-size: 10px;">{{ $h->training->model }}</small>
+                            <small class="text-muted text-uppercase" style="font-size: 10px;">{{ \App\Models\Training::PROGRAM_SPACES[$h->training->program_space] ?? 'Integral' }}</small>
                         </td>
                         <td><small>{{ $h->training->bidang }}</small></td>
                         <td>
@@ -53,10 +54,19 @@
                                 <small class="text-muted" style="font-size: 10px;">s.d {{ \Carbon\Carbon::parse($h->training->tgl_selesai)->format('d/m/Y') }}</small>
                             </div>
                         </td>
-                        <td><span class="badge bg-label-success"><i class="bx bx-check-circle me-1"></i>Selesai</span></td>
+                        <td>
+                            <span class="badge bg-label-{{ $finished ? 'success' : 'warning' }}">{{ $finished ? 'Selesai' : 'Belum Selesai' }}</span>
+                            @if($h->training->isPublicProgram())
+                                <div class="mt-2" style="min-width: 8rem">
+                                    @include('participant.learning-progress', ['percent' => $programProgress->get($h->id)['percent'] ?? 0])
+                                </div>
+                            @endif
+                        </td>
                         <td class="text-center">
-                            @if($h->certificate?->final_file_path && $h->certificate?->sent_at)
+                            @if($finished && $h->certificate?->final_file_path && $h->certificate?->sent_at)
                                 <a href="{{route('participant-certificates.download',$h->certificate)}}" class="btn btn-sm btn-icon btn-success" title="Download sertifikat PDF"><i class="bx bx-download"></i></a>
+                            @elseif($finished && $h->training->isPublicProgram() && $h->certificate?->generated_file_path && !$h->certificate->final_file_path)
+                                <span class="badge bg-label-warning">Menunggu Tanda Tangan</span>
                             @else
                                 <button class="btn btn-sm btn-icon btn-outline-secondary" disabled title="Sertifikat belum tersedia"><i class="bx bx-lock-alt"></i></button>
                             @endif
@@ -64,9 +74,13 @@
                         <td class="text-center history-action-cell">
                             {{-- TOMBOL AKSI DETAIL --}}
                             <div class="d-flex justify-content-center">
-                                <a href="{{ route('participant.training.show', $h->training->id) }}" class="btn btn-sm btn-primary text-nowrap">
-                                    <i class="bx bx-show-alt me-1"></i>Detail
-                                </a>
+                                @if($h->training->learning_published)
+                                    <a href="{{ route('participant.learning.room', $h->training) }}" class="btn btn-sm btn-primary text-nowrap">
+                                        <i class="bx bx-book-open me-1"></i>{{ $finished ? 'Belajar Lagi' : 'Lanjut Belajar' }}
+                                    </a>
+                                @else
+                                    <a href="{{ route('participant.training.show', $h->training) }}" class="btn btn-sm btn-outline-primary">Detail</a>
+                                @endif
                             </div>
                         </td>
                     </tr>
@@ -76,7 +90,7 @@
                             <div class="text-muted">
                                 <i class="bx bx-history display-1 mb-3"></i>
                                 <h5>{{ $search !== '' ? 'Riwayat Tidak Ditemukan' : 'Belum Ada Riwayat' }}</h5>
-                                <p>{{ $search !== '' ? 'Tidak ada pelatihan yang cocok dengan pencarian.' : 'Anda belum memiliki pelatihan yang telah diselesaikan.' }}</p>
+                                <p>{{ $search !== '' ? 'Tidak ada pelatihan yang cocok dengan pencarian.' : 'Anda belum memiliki pelatihan yang terdaftar.' }}</p>
                                 <a href="{{ route('participant.trainings') }}" class="btn btn-outline-primary btn-sm">Cari Pelatihan</a>
                             </div>
                         </td>

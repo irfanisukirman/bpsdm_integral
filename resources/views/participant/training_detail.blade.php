@@ -554,7 +554,7 @@
                     </div>
                     {{-- TAB: SERTIFIKAT --}}
                     <div class="tab-pane fade {{ $activeTab === 'sertifikat' ? 'show active' : '' }}" id="navs-pills-sertifikat" role="tabpanel">
-                        @if($participantCertificate?->final_file_path && $participantCertificate?->sent_at)
+                        @if($participantCertificate?->final_file_path && $participantCertificate?->sent_at && (!$training->isPublicProgram() || ($learningCompletion['complete'] ?? false)))
                         <div class="text-center py-5 bg-label-success rounded border border-success">
                             <div class="avatar avatar-xl bg-success mx-auto mb-4" style="width:100px;height:100px"><i class="bx bx-medal text-white" style="font-size:50px"></i></div>
                             <span class="badge bg-success mb-3">Sertifikat Tersedia</span>
@@ -568,7 +568,15 @@
                                 <i class="bx bx-medal" style="font-size: 50px;"></i>
                             </div>
                             <h4 class="fw-bold text-dark">{{ strtoupper(auth()->user()->name) }}</h4>
-                            <p class="text-muted px-lg-5">Sertifikat elektronik akan muncul di sini jika Anda dinyatakan <strong>LULUS</strong> <br> dan telah melengkapi seluruh administrasi serta evaluasi.</p>
+                            @if($training->isPublicProgram())
+                                <p class="text-muted px-lg-5">
+                                    {{ ($learningCompletion['complete'] ?? false) && $participantCertificate?->generated_file_path && !$participantCertificate->final_file_path
+                                        ? 'Sertifikat sudah dibuat dan menunggu tanda tangan.'
+                                        : 'Sertifikat tersedia setelah aktivitas pembelajaran selesai dan sertifikat diterbitkan.' }}
+                                </p>
+                            @else
+                                <p class="text-muted px-lg-5">Sertifikat elektronik akan muncul di sini jika Anda dinyatakan <strong>LULUS</strong> <br> dan telah melengkapi seluruh administrasi serta evaluasi.</p>
+                            @endif
                             <button class="btn btn-secondary disabled px-5 shadow-none"><i class="bx bx-lock-alt me-1"></i> Belum Tersedia</button>
                         </div>
                         @endif

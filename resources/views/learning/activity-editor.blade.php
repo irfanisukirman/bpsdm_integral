@@ -23,6 +23,7 @@
                 @endif
                 <select class="form-select" id="learningType" name="type" @disabled($editing)>
                     @foreach(['section' => 'Bagian / Header', ...\App\Models\LearningActivity::TYPES] as $type => $label)
+                        @continue($type === 'certificate' && !$training->isPublicProgram())
                         <option value="{{ $type }}" @selected(old('type', $editing?->type ?? 'section') === $type)>{{ $label }}</option>
                     @endforeach
                 </select>
@@ -41,7 +42,7 @@
                 </template>
                 <button type="button" id="addLearningProjectGroup" class="btn btn-sm btn-outline-primary">Tambah Kelompok</button>
             </div>
-            <div class="mb-3" data-learning-types="file video quiz assignment mini_project label announcement image">
+            <div class="mb-3" data-learning-types="file video quiz assignment mini_project label announcement image certificate">
                 <label for="learningParent" class="form-label">Bagian</label>
                 <select id="learningParent" class="form-select" name="parent_id">
                     <option value="">Pilih Bagian</option>
@@ -107,6 +108,12 @@
                 </select>
                 <div class="form-text">Ceklis otomatis tersedia untuk unduhan materi, video, kuis, dan penugasan.</div>
             </div>
+            @if($training->isPublicProgram())
+                <div class="alert alert-info" data-learning-types="certificate" hidden>
+                    Sertifikat bisa diunduh setelah peserta menyelesaikan pembelajaran dan pengelola mengirim sertifikat final.
+                    <a href="{{ route('training-certificates.index', $training) }}" class="alert-link">Atur Template dan Nomor Sertifikat</a>
+                </div>
+            @endif
             <button class="btn btn-primary">Simpan</button>
             <a class="btn btn-outline-secondary" href="{{ route($training->classroomRoute('manage'), $training) }}">Batal</a>
         </form>

@@ -20,6 +20,31 @@ class User extends Authenticatable
         return self::PROFILE_CATEGORIES[$this->profile_category] ?? null;
     }
 
+    public function learningOrganizer()
+    {
+        return $this->belongsTo(LearningOrganizer::class);
+    }
+
+    public function canManageTraining(Training $training): bool
+    {
+        return match ($this->role) {
+            'superadmin' => true,
+            'admin_bidang' => $training->learning_organizer_id === null && filled($this->bidang) && $training->bidang === $this->bidang,
+            'penyelenggara_pelatihan' => $training->isPublicProgram() && $training->learning_organizer_id !== null
+                && (int) $training->learning_organizer_id === (int) $this->learning_organizer_id,
+            default => false,
+        };
+    }
+
+    public function publicTrainingSpace(): ?string
+    {
+        return match ($this->profile_category) {
+            'asn' => 'sistapraja',
+            'public' => 'my-talenta-jabar',
+            default => null,
+        };
+    }
+
     private ?string $activeRoleContext = null;
 
     private ?string $activeBidangContext = null;

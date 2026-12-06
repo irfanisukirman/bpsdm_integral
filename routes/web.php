@@ -79,6 +79,8 @@ Route::get('hotline/tracking/{token}/messages', [HotlineController::class, 'mess
 Route::post('hotline/tracking/{token}', [HotlineController::class, 'replyTracking'])->where('token', '[a-f0-9]{64}')->middleware('throttle:10,1')->name('hotline.tracking.reply');
 
 // LANDING PAGE (Satu-satunya rute untuk '/')
+Route::get('penyelenggara/{slug}', [\App\Http\Controllers\LearningOrganizerController::class, 'portal'])
+    ->where('slug', '[a-z0-9-]+')->name('organizer.portal');
 Route::get('/', [App\Http\Controllers\LandingController::class, 'index'])->name('landing');
 Route::get('kuis-akhir/{quiz:public_token}', [EvaluationLevel2Controller::class, 'publicQuiz'])
     ->whereUuid('quiz')->name('public.final-quiz.show');
@@ -163,6 +165,8 @@ Route::get('sertifikasi/biodata/{token}/{participantToken}', [PublicCertificatio
 Route::post('sertifikasi/biodata/{token}/{participantToken}', [PublicCertificationBiodataController::class, 'submit'])->name('certifications.public.submit');
 Route::get('sertifikasi/narasumber/{token}', [PublicCertificationSpeakerController::class, 'form'])->middleware('throttle:30,1')->name('certifications.speakers.public');
 Route::post('sertifikasi/narasumber/{token}', [PublicCertificationSpeakerController::class, 'submit'])->middleware('throttle:10,1')->name('certifications.speakers.public.submit');
+Route::get('verifikasi-sertifikat-program/{token}', [TrainingCertificateController::class, 'verifyProgramCertificate'])
+    ->whereUuid('token')->middleware('throttle:30,1')->name('program-certificates.verify');
 Route::get('sertifikasi/sertifikat/{token}', [PublicCertificationCertificateController::class, 'index'])->middleware('throttle:30,1')->name('certifications.certificates.public');
 Route::post('sertifikasi/sertifikat/{token}', [PublicCertificationCertificateController::class, 'verify'])->middleware('throttle:20,1')->name('certifications.certificates.public.verify');
 Route::get('sertifikasi/sertifikat/{token}/{participantToken}', [PublicCertificationCertificateController::class, 'form'])->middleware('throttle:30,1')->name('certifications.certificates.public.form');
@@ -406,6 +410,7 @@ Route::middleware(['auth'])->group(function () {
         Route::put('users/{user}/reset-password', [UserController::class, 'resetPassword'])->name('users.reset-password');
         Route::put('users/{user}/approve-type', [UserController::class, 'approveUserType'])->name('users.approve-type');
         Route::get('pengaturan/bidang', [\App\Http\Controllers\BidangSettingController::class, 'index'])->name('settings.bidang.index');
+        Route::post('pengaturan/bidang', [\App\Http\Controllers\BidangSettingController::class, 'store'])->name('settings.bidang.store');
         Route::put('pengaturan/bidang/{bidang}', [\App\Http\Controllers\BidangSettingController::class, 'update'])->name('settings.bidang.update');
         Route::delete('pengaturan/bidang/{bidang}', [\App\Http\Controllers\BidangSettingController::class, 'destroy'])->name('settings.bidang.destroy');
         Route::get('pengaturan/bantuan-login', [LoginHelpSettingController::class, 'edit'])->name('settings.login-help.edit');
@@ -458,10 +463,15 @@ Route::middleware(['auth'])->group(function () {
     Route::get('trainings/export-summary', [TrainingController::class, 'exportAnnualSummary'])->name('trainings.export-summary');
     Route::get('sistapraja', [TrainingController::class, 'index'])->defaults('program_space', 'sistapraja')->name('sistapraja.index');
     Route::get('my-talenta-jabar', [TrainingController::class, 'index'])->defaults('program_space', 'my-talenta-jabar')->name('my-talenta-jabar.index');
+    Route::get('penyelenggara/kelola/user', [\App\Http\Controllers\LearningOrganizerController::class, 'participants'])->name('organizer.participants');
+    Route::get('kelola-penyelenggara/{organizer}/akun', [\App\Http\Controllers\LearningOrganizerController::class, 'accounts'])->name('learning-organizers.accounts');
+    Route::post('kelola-penyelenggara/{organizer}/akun', [\App\Http\Controllers\LearningOrganizerController::class, 'assignAccount'])->name('learning-organizers.accounts.store');
+    Route::delete('kelola-penyelenggara/{organizer}/akun/{user}', [\App\Http\Controllers\LearningOrganizerController::class, 'removeAccount'])->name('learning-organizers.accounts.destroy');
     Route::resource('kelola-penyelenggara', \App\Http\Controllers\LearningOrganizerController::class)
         ->parameters(['kelola-penyelenggara' => 'organizer'])
         ->names('learning-organizers')
         ->only(['index', 'store', 'edit', 'update', 'destroy']);
+    Route::post('trainings/{training}/duplikat-program', [TrainingController::class, 'duplicateProgram'])->name('trainings.program-duplicate');
     Route::resource('trainings', TrainingController::class);
     Route::get('monitoring-pengajar', [TrainingController::class, 'teacherMonitoring'])->name('teacher-monitoring.index');
     Route::get('monitoring-pengajar/export', [TrainingController::class, 'exportTeacherMonitoring'])->name('teacher-monitoring.export');
@@ -479,6 +489,7 @@ Route::middleware(['auth'])->group(function () {
     Route::post('trainings/{training}/activity-report/generate', [TrainingActivityReportController::class, 'generate'])->name('training-activity-report.generate');
     Route::get('activity-report/versions/{version}/{format}', [TrainingActivityReportController::class, 'downloadVersion'])->name('training-activity-report.versions.download');
     Route::post('trainings/{training}/certificates/setting', [TrainingCertificateController::class, 'storeSetting'])->name('training-certificates.setting');
+    Route::get('trainings/{training}/certificates/template', [TrainingCertificateController::class, 'sampleTemplate'])->name('training-certificates.template');
     Route::get('trainings/{training}/certificates/preview', [TrainingCertificateController::class, 'preview'])->name('training-certificates.preview');
     Route::post('trainings/{training}/certificates/generate', [TrainingCertificateController::class, 'generate'])->name('training-certificates.generate');
     Route::post('trainings/{training}/certificates/send-ready', [TrainingCertificateController::class, 'sendReady'])->name('training-certificates.send-ready');
@@ -736,6 +747,8 @@ Route::middleware(['auth'])->group(function () {
     Route::middleware(['can:isParticipant'])->prefix('participant')->group(function () {
         Route::get('/dashboard', [ParticipantController::class, 'index'])->name('participant.dashboard');
         Route::get('/trainings', [ParticipantController::class, 'availableTrainings'])->name('participant.trainings');
+        Route::get('/sistapraja', [ParticipantController::class, 'publicTrainings'])->defaults('program_space', 'sistapraja')->name('participant.sistapraja');
+        Route::get('/my-talenta-jabar', [ParticipantController::class, 'publicTrainings'])->defaults('program_space', 'my-talenta-jabar')->name('participant.my-talenta-jabar');
         Route::get('/pendaftaran-program/{token}', [ParticipantController::class, 'programRegistration'])->whereUuid('token')->name('participant.program-registration');
         Route::post('/pendaftaran-program/{token}', [ParticipantController::class, 'registerForProgram'])->whereUuid('token')
             ->middleware('throttle:10,1')->name('participant.program-registration.store');
@@ -754,6 +767,8 @@ Route::middleware(['auth'])->group(function () {
                 Route::get('/kuis/{activity}', 'quiz')->name('quiz');
                 Route::post('/kuis/{activity}', 'submitQuiz')->name('quiz.submit');
             });
+        Route::post('/training/{training}/ruang-belajar/aktivitas/{activity}/sertifikat', [TrainingCertificateController::class, 'requestProgramCertificate'])
+            ->middleware('throttle:10,1')->name('participant.learning.certificate');
         Route::get('/training/{training}/kuis-akhir', [EvaluationLevel2Controller::class, 'quiz'])->name('participant.final-quiz.show');
         Route::post('/training/{training}/kuis-akhir', [EvaluationLevel2Controller::class, 'submit'])->name('participant.final-quiz.submit');
         Route::get('/training/{training}/pretest', [EvaluationLevel2Controller::class, 'quiz'])->name('participant.pretest.show');

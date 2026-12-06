@@ -29,19 +29,21 @@
     @endif
     <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mt-2 mb-4">
         <div><h4 class="mb-1">Kelola Ruang Belajar</h4><p class="text-muted mb-0">{{ $training->nama_pelatihan }}</p></div>
-        <form method="POST" action="{{ route($training->classroomRoute('publish'), $training) }}" class="d-flex align-items-center gap-2"
-              @unless($training->learning_published) onsubmit="return confirm('Pastikan susunan kelas, materi, kuis, dan penugasan sudah siap. Kelas akan langsung tampil di akun peserta. Terbitkan kelas?')" @endunless>
-            @csrf @method('PUT')
-            <input type="hidden" name="published" value="{{ $training->learning_published ? 0 : 1 }}">
-            <span class="badge bg-label-{{ $training->learning_published ? 'success' : 'secondary' }}">{{ $training->learning_published ? 'Terbit' : 'Draf' }}</span>
-            <button class="btn {{ $training->learning_published ? 'btn-outline-secondary' : 'btn-primary' }}">{{ $training->learning_published ? 'Sembunyikan Kelas' : 'Terbitkan Kelas' }}</button>
-        </form>
+        @unless(isset(\App\Models\Training::PROGRAM_SPACES[$programSpace]))
+            <form method="POST" action="{{ route($training->classroomRoute('publish'), $training) }}" class="d-flex align-items-center gap-2"
+                  @unless($training->learning_published) onsubmit="return confirm('Pastikan susunan kelas, materi, kuis, dan penugasan sudah siap. Kelas akan langsung tampil di akun peserta. Terbitkan kelas?')" @endunless>
+                @csrf @method('PUT')
+                <input type="hidden" name="published" value="{{ $training->learning_published ? 0 : 1 }}">
+                <span class="badge bg-label-{{ $training->learning_published ? 'success' : 'secondary' }}">{{ $training->learning_published ? 'Terbit' : 'Draf' }}</span>
+                <button class="btn {{ $training->learning_published ? 'btn-outline-secondary' : 'btn-primary' }}">{{ $training->learning_published ? 'Sembunyikan Kelas' : 'Terbitkan Kelas' }}</button>
+            </form>
+        @endunless
     </div>
-    @unless($training->learning_published)
+    @if(!isset(\App\Models\Training::PROGRAM_SPACES[$programSpace]) && !$training->learning_published)
         <div class="alert alert-warning">
             <i class="bx bx-info-circle me-1" aria-hidden="true"></i> Sebelum menerbitkan kelas, pastikan seluruh materi, aktivitas, dan pengaturannya sudah selesai dan siap diakses peserta.
         </div>
-    @endunless
+    @endif
     @if(session('success'))<div class="alert alert-success" role="status">{{ session('success') }}</div>@endif
     @if($errors->any())<div class="alert alert-danger" role="alert">{{ $errors->first() }}</div>@endif
     <form class="card card-body mb-4" method="POST" action="{{ route($training->classroomRoute('sequence'), $training) }}">
@@ -104,6 +106,9 @@
                                 <div class="builder-actions">
                                     @include('learning.order-buttons', ['target' => $activity->title])
                                     @include('learning.activity-actions', ['item' => $activity])
+                                    @if($activity->type === 'certificate')
+                                        <a class="btn btn-sm btn-outline-primary" href="{{ route('training-certificates.index', $training) }}">Atur Sertifikat</a>
+                                    @endif
                                     @if($activity->type === 'quiz')
                                         <a class="btn btn-sm btn-outline-primary" href="{{ route($training->classroomRoute('quiz.settings'), [$training, $activity]) }}">Atur Soal</a>
                                     @endif

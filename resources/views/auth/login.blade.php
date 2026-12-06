@@ -9,11 +9,18 @@
 @endpush
 
 @section('content')
+@php
+    $portalParameters = isset($portal) ? ['portal' => $portal->portal_slug] : [];
+    $backUrl = isset($portal) ? route('organizer.portal', $portal->portal_slug) : route('landing');
+@endphp
 <main class="login-shell">
-    <a href="{{ url('/') }}" class="login-back"><i class="bx bx-arrow-back"></i>Kembali ke Beranda</a>
+    <a href="{{ $backUrl }}" class="login-back"><i class="bx bx-arrow-back"></i>{{ isset($portal) ? 'Kembali ke Portal' : 'Kembali ke Beranda' }}</a>
     <div class="login-panel">
         <section class="login-identity" aria-labelledby="loginIdentityTitle">
-            <a href="{{ url('/') }}" class="login-brand"><img src="{{ asset('assets/img/favicon/inte.png') }}" alt="Logo Integral" width="44" height="44"><span>INTEGRAL<small>BPSDM Provinsi Jawa Barat</small></span></a>
+            <a href="{{ $backUrl }}" class="login-brand">
+                <img src="{{ $portal?->logo_url ?? asset('assets/img/favicon/inte.png') }}" alt="" width="44" height="44">
+                <span>{{ $portal?->name ?? 'INTEGRAL' }}<small>{{ isset($portal) ? 'Portal Penyelenggara' : 'BPSDM Provinsi Jawa Barat' }}</small></span>
+            </a>
             <div class="login-identity-copy">
                 <span class="login-eyebrow">SATU PLATFORM, LAYANAN TERINTEGRASI</span>
                 <h1 id="loginIdentityTitle">Terhubung untuk<br><span>kompetensi yang lebih baik.</span></h1>
@@ -23,7 +30,7 @@
             <div class="login-identity-note"><i class="bx bx-check-shield"></i>Pelatihan terkelola. Kompetensi berkembang.</div>
         </section>
         <section class="login-form-panel" aria-labelledby="loginFormTitle">
-            <div class="login-form-heading"><span class="login-eyebrow">SELAMAT DATANG KEMBALI</span><h2 id="loginFormTitle">Masuk ke Integral</h2><p>Gunakan akun Anda untuk melanjutkan.</p></div>
+            <div class="login-form-heading"><span class="login-eyebrow">SELAMAT DATANG KEMBALI</span><h2 id="loginFormTitle">Masuk ke {{ $portal?->name ?? 'Integral' }}</h2><p>Gunakan akun Anda untuk melanjutkan.</p></div>
                 {{-- Alert Error --}}
                 @if(session('error'))
                     <div class="alert alert-danger border-0 small d-flex align-items-center animate__animated animate__shakeX" role="alert">
@@ -32,7 +39,7 @@
                     </div>
                 @endif
 
-                <form id="formAuthentication" class="mb-3" action="{{ route('login') }}" method="POST">
+                <form id="formAuthentication" class="mb-3" action="{{ route('login', $portalParameters) }}" method="POST">
                     @csrf
                     <div class="mb-3">
                         <label for="username" class="form-label fw-bold">NIP/NIK, Email Evaluator, atau Username</label>
@@ -77,7 +84,7 @@
 
                 {{-- TOMBOL GOOGLE MODERN --}}
                 <div class="d-flex justify-content-center">
-                    <a href="{{ route('auth.google') }}" class="btn btn-outline-white w-100 d-flex align-items-center justify-content-center py-2 google-btn shadow-xs">
+                    <a href="{{ route('auth.google', $portalParameters) }}" class="btn btn-outline-white w-100 d-flex align-items-center justify-content-center py-2 google-btn shadow-xs">
                         <img src="https://upload.wikimedia.org/wikipedia/commons/c/c1/Google_%22G%22_logo.svg" alt="Google Logo" style="width: 18px;" class="me-2">
                         <span class="fw-bold text-dark" style="font-size: 0.9rem;">Masuk dengan Google</span>
                     </a>

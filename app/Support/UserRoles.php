@@ -19,6 +19,7 @@ final class UserRoles
         'kasubag_pppk_pw' => 'Pengelola PPPK-PW',
         'evaluator' => 'Evaluator Pasca',
         'penandatangan' => 'Penandatangan',
+        'penyelenggara_pelatihan' => 'Penyelenggara Pelatihan',
         'participant' => 'Peserta',
         'pengajar' => 'Narasumber/Pengajar',
         'mitra' => 'Mitra',
@@ -61,6 +62,7 @@ final class UserRoles
             'kasubag_pppk_pw' => 'daily-report-management.reports',
             'evaluator' => 'post-evaluation.index',
             'penandatangan' => 'electronic-signatures.index',
+            'penyelenggara_pelatihan' => 'sistapraja.index',
             default => 'dashboard',
         };
     }

@@ -527,7 +527,15 @@ return $signatureRequest;
                 if ($next) $next->update(['status' => 'pending']);
                 else {
                     $document->update(['status' => 'completed', 'final_path' => $newPath, 'completed_at' => now()]);
-                    if ($document->participantCertificate) $document->participantCertificate->update(['final_file_path' => $newPath, 'uploaded_at' => now(), 'sent_at' => null, 'sent_by' => null, 'downloaded_at' => null, 'uploaded_by' => Auth::id()]);
+                    if ($document->participantCertificate) {
+                        $publishOnSign = $document->participantCertificate->training->isPublicProgram();
+                        $document->participantCertificate->update([
+                            'final_file_path' => $newPath, 'uploaded_at' => now(),
+                            'sent_at' => $publishOnSign ? now() : null,
+                            'sent_by' => $publishOnSign ? Auth::id() : null,
+                            'downloaded_at' => null, 'uploaded_by' => Auth::id(),
+                        ]);
+                    }
                     if ($document->internshipParticipant) $document->internshipParticipant->update(['certificate_file_path' => $newPath, 'certificate_sent_at' => null, 'certificate_sent_by' => null, 'certificate_downloaded_at' => null]);
                 }
                 if (!$document->request->documents()->where('status', '!=', 'completed')->exists()) $document->request->update(['status' => 'completed', 'completed_at' => now()]);

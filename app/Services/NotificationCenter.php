@@ -245,6 +245,7 @@ class NotificationCenter
     {
         $items = collect();
         $participants = Participant::with(['training.schedules', 'certificate'])
+            ->whereHas('training', fn ($query) => $query->visibleInCatalog())
             ->where(function ($query) {
                 $query->where('registration_status', 'approved')
                     ->orWhereNull('registration_status');
@@ -254,6 +255,10 @@ class NotificationCenter
                     ->orWhere('nip_nik', $user->nip_nik ?: $user->username);
             })->get();
 
+        $completedPrograms = app(LearningCompletion::class)->completedParticipantIds($participants->filter(
+            fn ($participant) => $participant->training?->isPublicProgram() && $participant->certificate?->sent_at
+        ))->flip();
+
         foreach ($participants as $participant) {
             $training = $participant->training;
             if (!$training) {
@@ -262,7 +267,8 @@ class NotificationCenter
 
             $detailUrl = route('participant.training.show', $training->id);
             $certificate = $participant->certificate;
-            if ($certificate?->final_file_path && $certificate->sent_at && !$certificate->downloaded_at) {
+            if ($certificate?->final_file_path && $certificate->sent_at && !$certificate->downloaded_at
+                && (!$training->isPublicProgram() || $completedPrograms->has($participant->id))) {
                 $items->push($this->item(
                     'certificate-issued-'.$certificate->id.'-'.$certificate->sent_at?->timestamp,
                     'Sertifikat pelatihan telah terbit',
@@ -280,7 +286,7 @@ class NotificationCenter
                 'Pas foto' => $participant->pas_foto_file_id,
             ])->filter(fn ($value) => blank($value))->keys();
 
-            if ($missingDocuments->isNotEmpty()) {
+            if (!$training->isPublicProgram() && $missingDocuments->isNotEmpty()) {
                 $items->push($this->item(
                     'participant-docs-'.$participant->id,
                     'Dokumen peserta belum lengkap',

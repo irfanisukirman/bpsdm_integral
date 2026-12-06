@@ -30,7 +30,9 @@
                     </div>
                     <div class="mb-3">
                         <label class="form-label">Penyelenggara Pelatihan</label>
-                        @if(auth()->user()->role === 'admin_bidang')
+                        @if($training->learning_organizer_id)
+                            <input type="text" class="form-control bg-light" value="{{ $training->learningOrganizer->name }}" readonly>
+                        @elseif(auth()->user()->role === 'admin_bidang')
                         <input type="hidden" name="bidang" value="{{ auth()->user()->bidang }}">
                         <input type="text" class="form-control bg-light" value="{{ auth()->user()->bidang }}" readonly>
                         <div class="form-text">Penyelenggara mengikuti bidang pada akun Anda.</div>

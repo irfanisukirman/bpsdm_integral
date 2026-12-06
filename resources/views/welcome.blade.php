@@ -206,12 +206,6 @@
             display: block;
         }
 
-        .footer {
-            background-color: var(--integral-dark);
-            padding: 80px 0 30px;
-            color: #fff;
-        }
-
         /* Mobile Adjustments */
         @media (max-width: 768px) {
             .hero-title { font-size: 2.5rem; text-align: center; }
@@ -490,6 +484,8 @@
             .integration-card__head { margin-bottom: .9rem; }
         }    </style>
     <link rel="stylesheet" href="{{ asset('assets/css/integral-welcome.css') }}?v=20261205-register-hover">
+    <link rel="stylesheet" href="{{ asset('assets/css/integral-public-footer.css') }}">
+    <link rel="stylesheet" href="{{ asset('assets/css/integral-public-training.css') }}">
     <link rel="stylesheet" href="{{ asset('assets/css/integral-public-motion.css') }}?v=20261118-page-logo">
     <link rel="stylesheet" href="{{ asset('assets/css/integral-page-loader.css') }}?v=20261118-logo-spin-large">
     @if($showComplaintWidget)
@@ -525,6 +521,7 @@
                     <li class="nav-item">
                         <a class="nav-link fw-semibold px-3" href="#daftar-pelatihan">Daftar Pelatihan</a>
                     </li>
+                    <li class="nav-item"><a class="nav-link fw-semibold px-3" href="#kolaborasi">Kolaborasi</a></li>
                     <li class="nav-item"><a class="nav-link fw-semibold px-3" href="#kalender-kegiatan">Kalender</a></li>
                     <li class="nav-item"><a class="nav-link fw-semibold px-3" href="#aset-publik">Aset</a></li>
                     <li class="nav-item"><a class="nav-link fw-semibold px-3" href="{{ route('public.asset-rentals.index') }}">Reservasi Fasilitas</a></li>
@@ -616,6 +613,26 @@
     </section>
 
     @include('partials.public-training-list')
+    <section id="kolaborasi" class="py-5" style="scroll-margin-top: 5rem">
+        <div class="container py-3">
+            <h2 class="fw-bold mb-4">Kolaborasi</h2>
+            <div class="row g-3">
+                @forelse($collaborators as $organizer)
+                    <div class="col-12 col-sm-6 col-lg-4">
+                        <a href="{{ route('organizer.portal', $organizer->portal_slug) }}" class="card border-0 shadow-sm h-100 text-decoration-none">
+                            <div class="card-body d-flex align-items-center gap-3">
+                                <img src="{{ $organizer->logo_url }}" alt="" width="56" height="56" loading="lazy" class="rounded border flex-shrink-0 p-1" style="object-fit: contain;">
+                                <span class="fw-bold text-dark text-break">{{ $organizer->name }}</span>
+                                <i class="bx bx-right-arrow-alt ms-auto fs-4 text-success" aria-hidden="true"></i>
+                            </div>
+                        </a>
+                    </div>
+                @empty
+                    <p class="text-muted mb-0">Belum ada portal kolaborasi yang ditampilkan.</p>
+                @endforelse
+            </div>
+        </div>
+    </section>
 
     <section id="stats" class="py-5" style="background: linear-gradient(135deg, #008444 0%, #006430 100%); position: relative; overflow: hidden;">
         <!-- Dekorasi Background -->
@@ -651,32 +668,7 @@
     </section>
 
 
-    <!-- FOOTER -->
-    <footer class="footer">
-        <div class="container">
-            <div class="row mb-5 align-items-center">
-                <div class="col-md-6 text-center text-md-start mb-4 mb-md-0">
-                    <div class="d-flex align-items-center justify-content-center justify-content-md-start mb-3">
-                        <img src="{{ asset('assets/img/favicon/inte.png') }}" width="50" style="filter: brightness(0) invert(1);">
-                        <h3 class="text-white mb-0 ms-3 fw-bold">INTEGRAL</h3>
-                    </div>
-                    <p class="opacity-75">Badan Pengembangan Sumber Daya Manusia (BPSDM)<br>Pemerintah Provinsi Jawa Barat</p>
-                </div>
-                <div class="col-md-6 text-center text-md-end">
-                    <h6 class="text-white fw-bold mb-3">TEMUKAN KAMI</h6>
-                    <div class="d-flex justify-content-center justify-content-md-end gap-3">
-                        <a href="#" class="btn btn-icon btn-outline-white rounded-circle"><i class="bx bxl-facebook text-white"></i></a>
-                        <a href="#" class="btn btn-icon btn-outline-white rounded-circle"><i class="bx bxl-instagram text-white"></i></a>
-                        <a href="#" class="btn btn-icon btn-outline-white rounded-circle"><i class="bx bxl-twitter text-white"></i></a>
-                    </div>
-                </div>
-            </div>
-            <hr class="bg-light opacity-25">
-            <div class="text-center pt-3">
-                <p class="small opacity-50 mb-0">&copy; {{ date('Y') }} INTEGRAL TECH. All Rights Reserved.</p>
-            </div>
-        </div>
-    </footer>
+    @include('partials.integral-public-footer')
 
     <!-- Core JS -->
     <script src="{{ asset('assets/vendor/libs/jquery/jquery.js') }}"></script>

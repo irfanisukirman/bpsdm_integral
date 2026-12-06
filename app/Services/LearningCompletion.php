@@ -19,6 +19,31 @@ class LearningCompletion
         return $this->summarize($activities, $progress);
     }
 
+    public function completedParticipantIds(Collection $participants): Collection
+    {
+        return $this->byParticipant($participants)->filter(fn ($completion) => $completion['complete'])->keys();
+    }
+
+    public function byParticipant(Collection $participants): Collection
+    {
+        if ($participants->isEmpty()) {
+            return collect();
+        }
+
+        $activities = LearningActivity::whereIn('training_id', $participants->pluck('training_id')->unique()->all())
+            ->whereNotNull('parent_id')->get(['id', 'training_id', 'type', 'completion_mode']);
+        $progress = LearningProgress::whereIn('participant_id', $participants->pluck('id')->all())
+            ->whereIn('learning_activity_id', $activities->modelKeys())->get()->groupBy('participant_id');
+        $byTraining = $activities->groupBy('training_id');
+
+        return $participants->mapWithKeys(fn (Participant $participant) => [
+            $participant->id => $this->summarize(
+                $byTraining->get($participant->training_id, collect()),
+                $progress->get($participant->id, collect())->keyBy('learning_activity_id')
+            ),
+        ]);
+    }
+
     public function summarize(Collection $activities, Collection $progress): array
     {
         $counted = $activities->filter(fn (LearningActivity $activity) => $activity->countsTowardProgress());
@@ -27,6 +52,7 @@ class LearningCompletion
 
         return [
             'counted' => $counted, 'total' => $total, 'finished' => $finished,
+            'complete' => $total > 0 && $finished === $total,
             'percent' => $total ? intdiv(100 * $finished, $total) : 0,
         ];
     }

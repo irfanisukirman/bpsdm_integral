@@ -48,13 +48,9 @@
                             </select>
                         </div>
                         <div class="col-sm-6">
-                            <label for="organizerPlatform" class="form-label">Platform</label>
-                            <select id="organizerPlatform" name="platform" class="form-select" required>
-                                <option value="" disabled @selected(!old('platform', $organizer?->platform))>Pilih platform</option>
-                                @foreach(\App\Models\Training::PROGRAM_SPACES as $key => $label)
-                                    <option value="{{ $key }}" @selected(old('platform', $organizer?->platform) === $key)>{{ $label }}</option>
-                                @endforeach
-                            </select>
+                            <label for="organizerColor" class="form-label">Warna portal</label>
+                            <input id="organizerColor" type="color" name="brand_color" class="form-control form-control-color"
+                                value="{{ old('brand_color', $organizer?->brand_color ?? '#005A3A') }}">
                         </div>
                     </div>
                     <div class="mb-3">
@@ -69,6 +65,48 @@
                         <label for="organizerDescription" class="form-label">Deskripsi</label>
                         <textarea id="organizerDescription" name="description" class="form-control" rows="4" maxlength="5000">{{ old('description', $organizer?->description) }}</textarea>
                     </div>
+                    @if(auth()->user()->role === 'superadmin')
+                        <div class="border rounded p-3 mb-3">
+                            <label for="organizerParticipantScope" class="form-label fw-semibold">Lingkup peserta ASN</label>
+                            @php
+                                $selectedScope = old('participant_scope', $organizer?->directoryScope());
+                            @endphp
+                            <select id="organizerParticipantScope" name="participant_scope" class="form-select">
+                                <option value="">Belum ditetapkan</option>
+                                <option value="province" @selected($selectedScope === 'province')>Perangkat Daerah Provinsi</option>
+                                <option value="municipality" @selected($selectedScope === 'municipality')>Pemerintah Kabupaten/Kota</option>
+                            </select>
+                            <div data-organizer-scope="province" class="mt-3" @if($selectedScope !== 'province') hidden @endif>
+                                <label class="form-label" for="organizerInstitution">Perangkat daerah</label>
+                                <select id="organizerInstitution" name="institution_id" class="form-select">
+                                    <option value="">Pilih perangkat daerah</option>
+                                    @foreach($institutions as $institution)
+                                        <option value="{{ $institution->id }}" @selected((string) old('institution_id', $organizer?->institution_id) === (string) $institution->id)>{{ $institution->name }}</option>
+                                    @endforeach
+                                </select>
+                            </div>
+                            <div data-organizer-scope="municipality" class="mt-3" @if($selectedScope !== 'municipality') hidden @endif>
+                                <label class="form-label" for="organizerMunicipality">Kabupaten/kota</label>
+                                <select id="organizerMunicipality" name="institution_municipality_id" class="form-select">
+                                    <option value="">Pilih kabupaten/kota</option>
+                                    @foreach($municipalities as $municipality)
+                                        <option value="{{ $municipality->id }}" @selected((string) old('institution_municipality_id', $organizer?->institution_municipality_id) === (string) $municipality->id)>{{ $municipality->name }}</option>
+                                    @endforeach
+                                </select>
+                            </div>
+                            <small class="form-text">Kelola User menampilkan peserta ASN sesuai instansi kerja yang mereka pilih di profil.</small>
+                        </div>
+                        <div class="form-check form-switch mb-2">
+                            <input type="hidden" name="portal_active" value="0">
+                            <input type="checkbox" class="form-check-input" id="portalActive" name="portal_active" value="1" @checked(old('portal_active', $organizer?->portal_active))>
+                            <label class="form-check-label" for="portalActive">Aktifkan Portal Penyelenggara</label>
+                        </div>
+                        <div class="form-check form-switch">
+                            <input type="hidden" name="show_collaboration_card" value="0">
+                            <input type="checkbox" class="form-check-input" id="collaborationCard" name="show_collaboration_card" value="1" @checked(old('show_collaboration_card', $organizer?->show_collaboration_card))>
+                            <label class="form-check-label" for="collaborationCard">Tampilkan di Kolaborasi</label>
+                        </div>
+                    @endif
                 </div>
                 <div class="modal-footer">
                     @if($organizer)
@@ -88,7 +126,7 @@
         </div>
         <div class="table-responsive">
             <table class="table align-middle mb-0">
-                <thead><tr><th scope="col">Penyelenggara</th><th scope="col">Jenis</th><th scope="col">Platform</th><th scope="col">Aksi</th></tr></thead>
+                <thead><tr><th scope="col">Penyelenggara</th><th scope="col">Jenis</th><th scope="col">Portal</th><th scope="col">Lingkup Peserta</th><th scope="col">Aksi</th></tr></thead>
                 <tbody>
                     @forelse($organizers as $item)
                         <tr>
@@ -108,19 +146,31 @@
                                 </div>
                             </th>
                             <td>{{ \App\Models\LearningOrganizer::TYPES[$item->type] }}</td>
-                            <td><span class="badge bg-label-success">{{ \App\Models\Training::PROGRAM_SPACES[$item->platform] }}</span></td>
                             <td>
-                                <div class="d-flex gap-2">
-                                    <a href="{{ route('learning-organizers.edit', $item) }}" class="btn btn-sm btn-outline-secondary">Edit</a>
-                                    <form method="POST" action="{{ route('learning-organizers.destroy', $item) }}" onsubmit="return confirm('Hapus penyelenggara dan logo ini?')">
+                                <span class="badge bg-label-{{ $item->portal_active ? 'success' : 'secondary' }}">{{ $item->portal_active ? 'Aktif' : 'Nonaktif' }}</span>
+                                @if($item->portal_active && $item->show_collaboration_card)<div class="small text-muted mt-1">Tampil di Kolaborasi</div>@endif
+                            </td>
+                            <td>{{ $item->directoryScopeName() ?? 'Belum ditetapkan' }}</td>
+                            <td>
+                                <div class="d-flex flex-wrap gap-2">
+                                    @if(auth()->user()->role === 'superadmin' || (!$item->portal_active && !$item->trainings_exists && !$item->users_exists))
+                                        <a href="{{ route('learning-organizers.edit', $item) }}" class="btn btn-sm btn-outline-secondary">Edit</a>
+                                    @endif
+                                    @if($item->portal_active)<a class="btn btn-sm btn-outline-success" href="{{ route('organizer.portal', $item->portal_slug) }}">Buka Portal</a>@endif
+                                    @if(auth()->user()->role === 'superadmin')
+                                        <a class="btn btn-sm btn-outline-primary" href="{{ route('learning-organizers.accounts', $item) }}">Kelola Akun</a>
+                                    @endif
+                                    @if(auth()->user()->role === 'superadmin' || (!$item->portal_active && !$item->trainings_exists && !$item->users_exists))
+                                    <form method="POST"  action="{{ route('learning-organizers.destroy', $item) }}" onsubmit="return confirm('Hapus penyelenggara dan logo ini?')">
                                         @csrf @method('DELETE')
                                         <button class="btn btn-sm btn-outline-danger">Hapus</button>
                                     </form>
+                                    @endif
                                 </div>
                             </td>
                         </tr>
                     @empty
-                        <tr><td colspan="4" class="text-center text-muted py-4">Belum ada penyelenggara.</td></tr>
+                        <tr><td colspan="5" class="text-center text-muted py-4">Belum ada penyelenggara.</td></tr>
                     @endforelse
                 </tbody>
             </table>
@@ -134,6 +184,20 @@
 <script>
     document.addEventListener('DOMContentLoaded', () => {
         const dialog = document.getElementById('organizerModal');
+        const scope = dialog.querySelector('#organizerParticipantScope');
+        if (scope) {
+            const syncScope = () => {
+                dialog.querySelectorAll('[data-organizer-scope]').forEach(group => {
+                    const selected = group.dataset.organizerScope === scope.value;
+                    group.hidden = !selected;
+                    const field = group.querySelector('select');
+                    field.disabled = !selected;
+                    field.required = selected;
+                });
+            };
+            scope.addEventListener('change', syncScope);
+            syncScope();
+        }
         dialog.addEventListener('shown.bs.modal', () => document.getElementById('organizerName').focus());
         @if($organizer || $errors->any() || request()->boolean('tambah'))
             bootstrap.Modal.getOrCreateInstance(dialog).show();

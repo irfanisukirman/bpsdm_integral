@@ -319,6 +319,10 @@
                 </div>
                 <div class="modal-body">
                     <label class="form-label fw-bold">Cari Nama atau NIP/NIK</label>
+                    @if(auth()->user()->role === 'penyelenggara_pelatihan')
+                        <input name="participant_identity" type="text" class="form-control" inputmode="numeric" pattern="[0-9]{16}|[0-9]{18}" required aria-label="NIP atau NIK peserta">
+                        <p class="form-text mb-0">Masukkan NIP atau NIK akun yang sudah terdaftar di Integral.</p>
+                    @else
                     <select name="user_id" id="participant-user-search" class="form-select" required>
                         <option value=""></option>
                         @foreach($availableUsers as $candidate)
@@ -331,10 +335,11 @@
                     @if($availableUsers->isEmpty())
                         <div class="alert alert-info mt-3 mb-0">Semua user participant yang memiliki NIP/NIK sudah terdaftar pada pelatihan ini.</div>
                     @endif
+                    @endif
                 </div>
                 <div class="modal-footer">
                     <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Batal</button>
-                    <button type="submit" class="btn btn-primary" {{ $availableUsers->isEmpty() ? 'disabled' : '' }}>
+                    <button type="submit" class="btn btn-primary" @disabled($availableUsers->isEmpty() && auth()->user()->role !== 'penyelenggara_pelatihan')>
                         <i class="bx bx-plus me-1"></i>Tambah Peserta
                     </button>
                 </div>

@@ -17,9 +17,24 @@
 @endpush
 @section('content')
 <div class="container-xxl container-p-y">
-    <a href="{{ route('participant.training.show', $training) }}" class="small"><i class="bx bx-arrow-back me-1"></i>Detail Pelatihan</a>
-    <h4 class="mt-2 mb-1">Ruang Belajar Digital</h4>
-    <p class="text-muted">{{ $training->nama_pelatihan }}</p>
+    @if($training->isPublicProgram())
+        <a href="{{ route('participant.trainings') }}" class="small"><i class="bx bx-arrow-back me-1" aria-hidden="true"></i>Kembali ke Daftar Pelatihan</a>
+    @else
+        <a href="{{ route('participant.training.show', $training) }}" class="small"><i class="bx bx-arrow-back me-1"></i>Detail Pelatihan</a>
+    @endif
+    @if($training->learningOrganizer)
+        <div class="d-flex align-items-center gap-3 my-3">
+            <img src="{{ $training->learningOrganizer->logo_url }}" alt="" width="48" height="48"
+                class="rounded border p-1" style="object-fit: contain">
+            <div>
+                <h4 class="mb-1">{{ $training->nama_pelatihan }}</h4>
+                <p class="text-muted mb-0">{{ $training->learningOrganizer->name }} &middot; Ruang Belajar Digital</p>
+            </div>
+        </div>
+    @else
+        <h4 class="mt-2 mb-1">Ruang Belajar Digital</h4>
+        <p class="text-muted">{{ $training->nama_pelatihan }}</p>
+    @endif
     @if(session('success'))<div class="alert alert-success" role="status">{{ session('success') }}</div>@endif
     @if($errors->any())<div class="alert alert-danger" role="alert">{{ $errors->first() }}</div>@endif
     <div class="learning-layout">
@@ -51,7 +66,7 @@
         @endforeach
     </nav>
     <div>
-    @if($countedActivities->isNotEmpty() && $finishedCount === $countedActivities->count())
+    @if($courseComplete)
         <div class="alert alert-success" role="status">Semua aktivitas selesai.</div>
     @endif
     @foreach($sections as $section)
@@ -82,7 +97,26 @@
                         <p class="small text-muted mb-0">Selesaikan <strong>{{ $locked }}</strong> terlebih dahulu.</p>
                     @else
                     @if($activity->body)<p class="text-break" style="white-space: pre-line">{{ $activity->body }}</p>@endif
-                    @if($activity->type === 'video')
+                    @if($activity->type === 'certificate')
+                        @if(!$courseComplete)
+                            <p class="small text-muted mb-0">Selesaikan aktivitas pembelajaran untuk membuka sertifikat.</p>
+                        @elseif($certificate?->final_file_path && $certificate?->sent_at)
+                            <a href="{{ route('participant-certificates.download', $certificate) }}" class="btn btn-sm btn-success">
+                                <i class="bx bx-download me-1" aria-hidden="true"></i>Unduh Sertifikat
+                            </a>
+                        @elseif($certificate?->generated_file_path && !$certificate->final_file_path)
+                            <p class="small text-muted mb-0">Sertifikat sudah dibuat dan menunggu tanda tangan.</p>
+                        @elseif($canRequestCertificate)
+                            <form action="{{ route('participant.learning.certificate', [$training, $activity]) }}" method="POST" data-certificate-request>
+                                @csrf
+                                <button class="btn btn-sm btn-primary" type="submit"><i class="bx bx-medal me-1" aria-hidden="true"></i>Buat Sertifikat</button>
+                            </form>
+                        @elseif($certificate?->final_file_path)
+                            <p class="small text-muted mb-0">Sertifikat sudah terbit dan menunggu pengiriman oleh pengelola.</p>
+                        @else
+                            <p class="small text-muted mb-0">Pembelajaran selesai. Pengelola masih menyiapkan pengaturan sertifikat.</p>
+                        @endif
+                    @elseif($activity->type === 'video')
                         @if($activity->path || $activity->video_url)
                             @if($activity->path)
                             <video preload="metadata" playsinline disablepictureinpicture disableremoteplayback
@@ -188,6 +222,15 @@
 @endsection
 @push('js')
 <script src="{{ asset('assets/js/learning-video.js') }}?v=3" defer></script>
+<script>
+document.querySelectorAll('[data-certificate-request]').forEach(form => {
+    form.addEventListener('submit', () => {
+        const button = form.querySelector('button');
+        button.disabled = true;
+        button.textContent = 'Membuat sertifikat...';
+    });
+});
+</script>
 <script>
 document.querySelectorAll('[data-learning-download]').forEach(form => {
     form.addEventListener('submit', async event => {

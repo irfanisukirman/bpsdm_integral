@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Training;
+use App\Models\LearningOrganizer;
 use Illuminate\Http\Request;
 use App\Models\EvaluationResultL2;
 use App\Models\LearningProgress;
@@ -19,13 +20,10 @@ class LandingController extends Controller
         $publicProgram = $request->query('program');
         $publicProgram = is_string($publicProgram) && in_array($publicProgram, ['pelatihan', ...array_keys(Training::PROGRAM_SPACE_METHODS)], true)
             ? $publicProgram : null;
-        $publicTrainings = Training::query()->when($publicProgram, fn ($query) => $publicProgram === 'pelatihan'
+        $publicTrainings = Training::visibleInCatalog()->whereNull('learning_organizer_id')->when($publicProgram, fn ($query) => $publicProgram === 'pelatihan'
             ? $query->where('program_space', 'pelatihan')
             : $query->whereIn('program_space', array_keys(Training::PROGRAM_SPACES))->where('metode', $publicProgram))
-            ->withCount(['participants as approved_participants_count' => fn ($query) => $query->where('registration_status', 'approved')])
-            ->orderByRaw('CASE WHEN tgl_mulai <= ? AND tgl_selesai >= ? THEN 0 WHEN tgl_mulai > ? THEN 1 ELSE 2 END', [$today, $today, $today])
-            ->orderByRaw('CASE WHEN tgl_mulai > ? THEN tgl_mulai END ASC', [$today])
-            ->orderByDesc('tgl_mulai')->orderByDesc('id')->paginate(9, ['*'], 'pelatihan')->appends(['program' => $publicProgram])->fragment('daftar-pelatihan');
+            ->forPublicCatalog($today)->paginate(9, ['*'], 'pelatihan')->appends(['program' => $publicProgram])->fragment('daftar-pelatihan');
         $trainings = Training::get(['id', 'program_evaluasi', 'pkp_level2', 'technical_l2_recap']);
         [$level3, $level4] = $impact->portfolioAverages($trainings);
 
@@ -62,7 +60,7 @@ class LandingController extends Controller
             ];
         });
         $trainingCalendarItems = \App\Models\Schedule::with(['training', 'pengajar', 'bookings.asset'])
-            ->whereDate('date', '>=', $today)->whereHas('training')->orderBy('date')->orderBy('start_time')->limit(60)->get()
+            ->whereDate('date', '>=', $today)->whereHas('training', fn ($query) => $query->visibleInCatalog()->whereNull('learning_organizer_id'))->orderBy('date')->orderBy('start_time')->limit(60)->get()
             ->map(function ($schedule) {
                 $startsAt = Carbon::parse($schedule->date.' '.$schedule->start_time);
                 $endsAt = Carbon::parse($schedule->date.' '.$schedule->end_time);
@@ -81,7 +79,10 @@ class LandingController extends Controller
             ->where('is_active', true)->where('is_public', true)
             ->orderBy('name')->get();
 
-        return view('welcome', compact('publicTrainings', 'publicProgram', 'today', 'stats', 'publicCalendarItems', 'publicAssets'));
+        $collaborators = LearningOrganizer::where('portal_active', true)->where('show_collaboration_card', true)
+            ->orderBy('name')->get();
+
+        return view('welcome', compact('collaborators', 'publicTrainings', 'publicProgram', 'today', 'stats', 'publicCalendarItems', 'publicAssets'));
     }
     private function level2Average(Collection $trainings, TechnicalLevel2Recap $technical): ?float
     {

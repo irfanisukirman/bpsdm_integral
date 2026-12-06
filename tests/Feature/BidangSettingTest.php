@@ -14,6 +14,20 @@ class BidangSettingTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_superadmin_can_add_bidang_to_training_and_user_dropdowns(): void
+    {
+        $admin = User::factory()->create(['role' => 'superadmin']);
+        $name = 'Bidang Pengembangan Baru';
+        $this->actingAs($admin)->get(route('settings.bidang.index'))->assertOk()->assertSee('Tambah Bidang');
+        $this->post(route('settings.bidang.store'), ['new_name' => '  '.$name.'  '])
+            ->assertSessionHasNoErrors()->assertRedirect(route('settings.bidang.index'));
+
+        $this->assertContains($name, Bidang::names());
+        $this->get(route('trainings.create'))->assertOk()->assertSee('value="'.$name.'"', false);
+        $this->get(route('users.index'))->assertOk()->assertSee('value="'.$name.'"', false);
+        $this->post(route('settings.bidang.store'), ['new_name' => $name])->assertSessionHasErrors('new_name');
+    }
+
     public function test_superadmin_can_rename_and_all_unit_references_follow_without_changing_access(): void
     {
         $admin = User::factory()->create(['role' => 'superadmin']);
@@ -59,6 +73,7 @@ class BidangSettingTest extends TestCase
         foreach (['admin_bidang', 'pengelola_keuangan', 'participant'] as $role) {
             $user = User::factory()->create(['role' => $role, 'bidang' => $unit->name]);
             $this->actingAs($user)->get(route('settings.bidang.index'))->assertForbidden();
+            $this->post(route('settings.bidang.store'), ['new_name' => 'Bidang lain'])->assertForbidden();
             $this->put(route('settings.bidang.update', $unit), ['name' => 'Nama lain'])->assertForbidden();
             $this->delete(route('settings.bidang.destroy',$unit))->assertForbidden();
         }

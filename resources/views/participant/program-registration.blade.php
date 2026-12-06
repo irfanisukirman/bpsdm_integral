@@ -8,9 +8,15 @@
             <h4>{{ $training->nama_pelatihan }}</h4>
             @if(session('success'))<div class="alert alert-success">{{ session('success') }}</div>@endif
             @if($errors->any())<div class="alert alert-danger">{{ $errors->first() }}</div>@endif
-            @if($enrollment?->registration_status === 'approved')
-                <p>Anda sudah terdaftar.</p>
-                <a class="btn btn-success" href="{{ route('participant.training.show', $training) }}">Buka Pelatihan</a>
+            @if($enrollment)
+                @if($enrollment->registration_status === 'pending')
+                    <div class="alert alert-warning mb-0" role="status">
+                        <strong>Menunggu Persetujuan</strong>
+                        <div>Pendaftaran Anda sedang menunggu persetujuan pengelola. Ruang belajar dapat dibuka setelah pendaftaran disetujui.</div>
+                    </div>
+                @else
+                    <p class="mb-0">Pendaftaran tidak disetujui. Hubungi pengelola pelatihan.</p>
+                @endif
             @elseif($enrollment)
                 <p class="mb-0">{{ $enrollment->registration_status === 'pending' ? 'Pendaftaran Anda menunggu persetujuan pengelola.' : 'Pendaftaran tidak disetujui. Hubungi pengelola pelatihan.' }}</p>
             @else

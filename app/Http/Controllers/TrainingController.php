@@ -19,10 +19,12 @@ use App\Models\AssetLoanRequest;
 use App\Models\EvaluationFormL1;
 use App\Models\File;
 use App\Models\Folder;
+use App\Models\LearningOrganizer;
 use App\Models\Participant;
 use App\Models\Schedule;
 use App\Models\Training;
 use App\Models\User;
+use App\Services\ProgramTrainingCopy;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
@@ -40,10 +42,17 @@ class TrainingController extends Controller
     public function index(Request $request)
     {
         $programSpace = $request->route('program_space') ?? 'pelatihan';
-        if (isset(Training::PROGRAM_SPACES[$programSpace])) {
-            abort_unless(in_array($request->user()->role, ['superadmin', 'admin_bidang'], true), 403);
-        }
-        $baseQuery = $this->visibleTrainings($request->user())->where('program_space', $programSpace);
+        $user = $request->user();
+        $isProgram = isset(Training::PROGRAM_SPACES[$programSpace]);
+        $this->authorizeProgramMenu($user, $isProgram);
+        $organizers = $isProgram && $user->role === 'superadmin'
+            ? LearningOrganizer::orderBy('name')->get(['id', 'name']) : collect();
+        $baseQuery = $this->visibleTrainings($user)->where('program_space', $programSpace)
+            ->when($organizers->isNotEmpty() && $request->filled('organizer'), function ($query) use ($request) {
+                return $request->input('organizer') === 'integral'
+                    ? $query->whereNull('learning_organizer_id')
+                    : $query->where('learning_organizer_id', $request->integer('organizer'));
+            });
 
         $today = now('Asia/Jakarta')->toDateString();
         $dashboardStats = [
@@ -55,7 +64,7 @@ class TrainingController extends Controller
         ];
         $years = (clone $baseQuery)->selectRaw('SUBSTR(tgl_mulai, 1, 4) as year')->distinct()->orderByDesc('year')->pluck('year');
 
-        $query = (clone $baseQuery)->with(['schedules' => fn ($query) => $query->orderBy('date')->orderBy('start_time')])
+        $query = (clone $baseQuery)->with(['learningOrganizer:id,name', 'schedules' => fn ($query) => $query->orderBy('date')->orderBy('start_time')])
             ->withCount([
                 'participants',
                 'participants as approved_participants_count' => fn ($query) => $query->where('registration_status', 'approved'),
@@ -93,7 +102,10 @@ class TrainingController extends Controller
 
         $trainings = $query->paginate(12)->withQueryString();
 
-        return view('trainings.index', compact('trainings', 'dashboardStats', 'years', 'programSpace'));
+        $organizerParticipantCount = $user->role === 'penyelenggara_pelatihan'
+            ? $user->learningOrganizer?->participantDirectory()->count() : null;
+
+        return view('trainings.index', compact('trainings', 'dashboardStats', 'years', 'programSpace', 'organizers', 'organizerParticipantCount'));
     }
 
     public function exportAnnualSummary(Request $request)
@@ -119,16 +131,30 @@ class TrainingController extends Controller
 
     private function visibleTrainings(User $user): Builder
     {
-        return Training::query()->when($user->role !== 'superadmin', fn ($query) => $query->where('bidang', $user->bidang));
+        $query = Training::query();
+        return match ($user->role) {
+            'superadmin' => $query,
+            'penyelenggara_pelatihan' => $query->whereNotNull('learning_organizer_id')
+                ->where('learning_organizer_id', $user->learning_organizer_id)
+                ->whereIn('program_space', array_keys(Training::PROGRAM_SPACES)),
+            default => $query->whereNull('learning_organizer_id')->where('bidang', $user->bidang),
+        };
+    }
+
+    private function authorizeProgramMenu(User $user, bool $isProgram): void
+    {
+        if ($user->role === 'penyelenggara_pelatihan') {
+            abort_unless($isProgram && $user->learning_organizer_id, 403);
+        } elseif ($isProgram) {
+            abort_unless(in_array($user->role, ['superadmin', 'admin_bidang'], true), 403);
+        }
     }
 
     public function create(Request $request)
     {
         $programSpace = $request->validate(['program_space' => ['nullable', Rule::in(array_keys(Training::PROGRAM_SPACES))]])['program_space'] ?? null;
         $model = $programSpace ? 'standar' : $request->query('model', 'standar');
-        if ($programSpace) {
-            abort_unless(in_array($request->user()->role, ['superadmin', 'admin_bidang'], true), 403);
-        }
+        $this->authorizeProgramMenu($request->user(), $programSpace !== null);
 
         return view('trainings.create', compact('model', 'programSpace'));
     }
@@ -137,6 +163,10 @@ class TrainingController extends Controller
     {
         $programSpace = $request->input('program_space');
         $isProgramSpace = is_string($programSpace) && isset(Training::PROGRAM_SPACES[$programSpace]);
+        $this->authorizeProgramMenu($request->user(), $isProgramSpace);
+        if ($request->user()->role === 'penyelenggara_pelatihan') {
+            $request->merge(['bidang' => $request->user()->learningOrganizer->name]);
+        }
         if ($isProgramSpace) {
             $request->merge(['model' => 'standar']);
         }
@@ -167,10 +197,12 @@ class TrainingController extends Controller
         }
         $data = $request->validate($rules);
         if (filled($data['program_space'] ?? null)) {
-            abort_unless(in_array($request->user()->role, ['superadmin', 'admin_bidang'], true), 403);
             $data = $this->programRegistrationData($data);
         }
         $data['program_space'] ??= 'pelatihan';
+        if ($request->user()->role === 'penyelenggara_pelatihan') {
+            $data['learning_organizer_id'] = $request->user()->learning_organizer_id;
+        }
 
         // Pelatihan yang dibuat Admin Bidang selalu mengikuti bidang akunnya.
         if (Auth::user()->role === 'admin_bidang') {
@@ -213,12 +245,37 @@ class TrainingController extends Controller
         return redirect()->route(Training::programListRoute($training->program_space))->with('success', 'Pelatihan dan Folder Dokumen berhasil dibuat.');
     }
 
+    public function duplicateProgram(Request $request, Training $training, ProgramTrainingCopy $copier)
+    {
+        $this->authorizeTrainingEdit($training);
+        abort_unless(isset(Training::PROGRAM_SPACES[$training->program_space]), 404);
+        $data = $request->validate([
+            'destination' => ['required', Rule::in(array_keys(Training::PROGRAM_SPACES))],
+            'duplicate_name' => ['nullable', 'string', 'max:255'],
+        ]);
+        $copier->create($training, $data['destination'], $data['duplicate_name'] ?? null, $request->user()->id);
+
+        return to_route(Training::programListRoute($training->program_space))
+            ->with('success', 'Salinan pelatihan dan ruang belajar berhasil dibuat di '.Training::PROGRAM_SPACES[$data['destination']].'.');
+    }
+
     public function storeParticipant(Request $request, $id)
     {
         $training = Training::findOrFail($id);
         $this->authorizeTrainingEdit($training);
-        $data = $request->validate(['user_id' => 'required|exists:users,id']);
-        $user = User::withRoles(['participant'])->findOrFail($data['user_id']);
+        if ($request->user()->role === 'penyelenggara_pelatihan') {
+            $data = $request->validate(['participant_identity' => ['required', 'string', 'regex:/^[0-9]{16,18}$/D']]);
+            $user = User::withRoles(['participant'])
+                ->where('profile_category', $training->program_space === 'sistapraja' ? 'asn' : 'public')
+                ->where('nip_nik', $data['participant_identity'])->limit(2)->get();
+            if ($user->count() !== 1) {
+                throw ValidationException::withMessages(['participant_identity' => 'Akun peserta dengan NIP/NIK dan kategori yang sesuai tidak ditemukan.']);
+            }
+            $user = $user->first();
+        } else {
+            $data = $request->validate(['user_id' => 'required|exists:users,id']);
+            $user = User::withRoles(['participant'])->findOrFail($data['user_id']);
+        }
 
         $added = DB::transaction(function () use ($id, $user) {
             $training = Training::lockForUpdate()->findOrFail($id);
@@ -271,7 +328,7 @@ class TrainingController extends Controller
 
         $registeredUserIds = Participant::where('training_id', $id)->whereNotNull('user_id')->pluck('user_id');
         $registeredNips = Participant::where('training_id', $id)->whereNotNull('nip_nik')->pluck('nip_nik');
-        $availableUsers = User::withRoles(['participant'])
+        $availableUsers = $request->user()->role === 'penyelenggara_pelatihan' ? collect() : User::withRoles(['participant'])
             ->whereNotNull('nip_nik')->where('nip_nik', '!=', '')
             ->whereNotIn('id', $registeredUserIds)
             ->whereNotIn('nip_nik', $registeredNips)
@@ -286,6 +343,7 @@ class TrainingController extends Controller
     public function updateParticipant(Request $request, $id)
     {
         $participant = Participant::findOrFail($id);
+        $this->authorizeTrainingEdit($participant->training);
 
         $request->validate([
             'nip_nik' => 'required|string|unique:participants,nip_nik,'.$id.',id,training_id,'.$participant->training_id,
@@ -322,11 +380,7 @@ class TrainingController extends Controller
     {
         $participant = Participant::with('training')->findOrFail($id);
         $user = Auth::user();
-        abort_unless(
-            $user->role === 'superadmin'
-            || ($user->role === 'admin_bidang' && $participant->training?->bidang === $user->bidang),
-            403
-        );
+        abort_unless($participant->training && $user->canManageTraining($participant->training), 403);
 
         $fileIds = collect([
             $participant->biodata_file_id,
@@ -397,7 +451,7 @@ class TrainingController extends Controller
     {
         $training = Training::findOrFail($id);
         $user = Auth::user();
-        abort_unless($user->role === 'superadmin' || ($user->role === 'admin_bidang' && $user->bidang === $training->bidang), 403);
+        abort_unless($user->canManageTraining($training), 403);
 
         $request->validate([
             'file' => 'required|file|mimes:xlsx,xls|max:10240',
@@ -456,7 +510,7 @@ class TrainingController extends Controller
     {
         $training = Training::findOrFail($id);
         $user = Auth::user();
-        abort_unless($user->role === 'superadmin' || ($user->role === 'admin_bidang' && $user->bidang === $training->bidang), 403);
+        abort_unless($user->canManageTraining($training), 403);
 
         $result = $request->session()->get('participant_import_results.'.$training->id);
         abort_if(!$result || empty($result['path']) || !Storage::disk('local')->exists($result['path']), 404, 'File hasil import tidak ditemukan. Silakan lakukan import kembali.');
@@ -802,6 +856,10 @@ class TrainingController extends Controller
         $training = Training::findOrFail($id);
         $this->authorizeTrainingEdit($training);
 
+        if ($training->learning_organizer_id) {
+            $request->merge(['bidang' => $training->learningOrganizer->name]);
+        }
+
         $isProgramSpace = isset(Training::PROGRAM_SPACES[$training->program_space]);
         $rules = [
             'thumbnail' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
@@ -959,18 +1017,14 @@ class TrainingController extends Controller
     private function authorizeTrainingEdit(Training $training): void
     {
         $user = Auth::user();
-        abort_unless($user->role === 'superadmin' || ($user->role === 'admin_bidang' && $user->bidang === $training->bidang), 403);
+        abort_unless($user->canManageTraining($training), 403);
     }
 
     public function destroy($id)
     {
         $training = Training::findOrFail($id);
         $user = Auth::user();
-        abort_unless(
-            $user->role === 'superadmin'
-            || ($user->role === 'admin_bidang' && $training->bidang === $user->bidang),
-            403
-        );
+        abort_unless($user->canManageTraining($training), 403);
 
         $participantIds = Participant::where('training_id', $training->id)->pluck('id');
         $scheduleIds = Schedule::where('training_id', $training->id)->pluck('id');
@@ -1192,7 +1246,7 @@ class TrainingController extends Controller
     {
         $training = Training::findOrFail($id);
         $user = Auth::user();
-        abort_unless($user->role === 'superadmin' || ($user->role === 'admin_bidang' && $user->bidang === $training->bidang), 403);
+        abort_unless($user->canManageTraining($training), 403);
         abort_unless(\App\Support\EvaluationProgram::normalize($training->program_evaluasi) === 'Teknis', 404);
         $participant = $training->participants()->where('registration_status', 'approved')->findOrFail($participantId);
         $data = $request->validate([
@@ -1236,7 +1290,7 @@ class TrainingController extends Controller
     {
         $training = Training::findOrFail($id);
         $user = Auth::user();
-        abort_unless($user->role === 'superadmin' || ($user->role === 'admin_bidang' && $user->bidang === $training->bidang), 403);
+        abort_unless($user->canManageTraining($training), 403);
         $executionNote = $training->executionNotes()->findOrFail($noteId);
         $data = $request->validate([
             'note_title' => ['required', 'string', 'max:200'],
@@ -1255,7 +1309,7 @@ class TrainingController extends Controller
     {
         $training = Training::findOrFail($id);
         $user = Auth::user();
-        abort_unless($user->role === 'superadmin' || ($user->role === 'admin_bidang' && $user->bidang === $training->bidang), 403);
+        abort_unless($user->canManageTraining($training), 403);
         $training->executionNotes()->findOrFail($noteId)->delete();
 
         return redirect()->route('trainings.execution-notes.index', $training)
@@ -1562,6 +1616,7 @@ class TrainingController extends Controller
     public function exportParticipants($id)
     {
         $training = Training::findOrFail($id);
+        $this->authorizeTrainingEdit($training);
         $export = new ParticipantExport($id);
         $fileName = 'DATA_PESERTA_'.str_replace(' ', '_', $training->nama_pelatihan).'.xlsx';
 

@@ -8,7 +8,7 @@ class LearningActivity extends Model
 {
     public const TYPES = [
         'file' => 'File Materi', 'video' => 'Video Embed', 'quiz' => 'Kuis',
-        'assignment' => 'Penugasan', 'mini_project' => 'Mini Project', 'label' => 'Label', 'announcement' => 'Pengumuman', 'image' => 'Gambar',
+        'certificate' => 'Sertifikat', 'assignment' => 'Penugasan', 'mini_project' => 'Mini Project', 'label' => 'Label', 'announcement' => 'Pengumuman', 'image' => 'Gambar',
     ];
     public const TRACKED = ['file', 'video', 'quiz', 'assignment', 'mini_project'];
     public const QUIZ_PHASES = ['pretest' => 'Pretest', 'posttest' => 'Posttest'];
@@ -19,7 +19,7 @@ class LearningActivity extends Model
 
     public function completionMode(): string
     {
-        if ($this->type === 'section') return 'none';
+        if (in_array($this->type, ['section', 'certificate'], true)) return 'none';
         if (in_array($this->completion_mode, ['auto', 'manual'], true)) return $this->completion_mode;
 
         return in_array($this->type, self::TRACKED, true) ? 'auto' : 'manual';
@@ -27,12 +27,12 @@ class LearningActivity extends Model
 
     public function countsTowardCompletion(): bool
     {
-        return !in_array($this->type, ['section', 'mini_project'], true);
+        return !in_array($this->type, ['section', 'mini_project', 'certificate'], true);
     }
 
     public function countsTowardProgress(): bool
     {
-        return $this->type !== 'section';
+        return !in_array($this->type, ['section', 'certificate'], true);
     }
 
     public function isChecked(?LearningProgress $entry): bool

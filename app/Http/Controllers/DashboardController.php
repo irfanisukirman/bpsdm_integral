@@ -52,6 +52,10 @@ class DashboardController extends Controller
             return redirect()->route('internships.index');
         }
 
+        if ($user->role === 'penyelenggara_pelatihan') {
+            return to_route('sistapraja.index');
+        }
+
         if ($user->role === 'penandatangan') {
             return redirect()->route('electronic-signatures.index');
         }
