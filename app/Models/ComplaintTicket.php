@@ -9,15 +9,6 @@ class ComplaintTicket extends Model
 {
     public const STAFF_ROLES = ['superadmin', 'admin_bidang'];
 
-    public const CATEGORIES = [
-        'account' => 'Akun & Login',
-        'attendance' => 'Presensi',
-        'training' => 'Jadwal & Pelaksanaan Pelatihan',
-        'evaluation' => 'Evaluasi & Sertifikat',
-        'application' => 'Kendala Aplikasi',
-        'other' => 'Lainnya',
-    ];
-
     public const TRAINING_CATEGORIES = ['attendance', 'training', 'evaluation'];
 
     public const STATUSES = [
@@ -31,6 +22,16 @@ class ComplaintTicket extends Model
     protected $hidden = ['tracking_hash'];
 
     protected $casts = ['first_response_at' => 'datetime', 'resolved_at' => 'datetime'];
+
+    public function categoryDefinition()
+    {
+        return $this->belongsTo(ComplaintCategory::class, 'category', 'code');
+    }
+
+    public function categoryLabel(): string
+    {
+        return $this->categoryDefinition?->name ?? $this->category;
+    }
 
     public function user()
     {

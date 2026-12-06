@@ -39,6 +39,12 @@ class TrainingProgramRegistrationTest extends TestCase
         [$open, $password, $approval, $private] = array_map(fn ($title) => $trainings[$title], array_keys($cases));
         $this->assertTrue(Hash::check('Sandi kelas uji', $password->registration_password_hash));
         $this->assertArrayNotHasKey('registration_password_hash', $password->toArray());
+        $this->assertArrayNotHasKey('registration_password_encrypted', $password->toArray());
+        $this->assertNotSame('Sandi kelas uji', $password->getRawOriginal('registration_password_encrypted'));
+        $reveal = route('trainings.registration-password', $password);
+        $this->get(route('trainings.edit', $password))->assertOk()->assertSee('Tampilkan kata sandi')->assertDontSee('Sandi kelas uji')
+            ->assertDontSee('Kata sandi baru (opsional)')->assertDontSee('savedRegistrationPassword')->assertDontSee('Hapus kata sandi tersimpan');
+        $this->getJson($reveal)->assertOk()->assertJsonPath('password', 'Sandi kelas uji');
         $this->assertNull($open->registration_password_hash);
         $register = fn (Training $training) => route('participant.program-registration.store', $training->proper_uid);
         $registration = fn (Training $training) => route('participant.program-registration', $training->proper_uid);
@@ -53,6 +59,7 @@ class TrainingProgramRegistrationTest extends TestCase
         $this->get($registration($open))->assertRedirect(route('login'));
 
         $this->actingAs($learner)->post($register($open))->assertRedirect($registration($open));
+        $this->getJson($reveal)->assertForbidden();
         $this->post($register($open))->assertRedirect($registration($open));
         $this->assertSame('approved', $open->participants()->sole()->registration_status);
         $this->post($register($password), ['password' => 'salah'])->assertSessionHasErrors('password');
@@ -67,5 +74,15 @@ class TrainingProgramRegistrationTest extends TestCase
         $this->assertSame('approved', $pending->fresh()->registration_status);
         $this->post(route('participants.store', $private), ['user_id' => $learner->id])->assertSessionHas('success');
         $this->assertSame('approved', $private->participants()->sole()->registration_status);
+        $password->forceFill(['registration_password_encrypted' => null])->save();
+        $this->assertTrue(Hash::check('Sandi kelas uji', $password->fresh()->registration_password_hash));
+        $this->getJson($reveal)->assertNotFound();
+        $this->get(route('trainings.edit', $password))->assertOk()->assertSee('Tampilkan kata sandi')
+            ->assertDontSee('data-url="'.route('trainings.registration-password', $password, false).'"', false);
+        $this->put(route('trainings.update', $password), [
+            'nama_pelatihan' => $password->nama_pelatihan, 'registration_mode' => 'public',
+            'password' => 'Sandi pengganti uji',
+        ] + $fields)->assertSessionHasNoErrors()->assertRedirect(route('trainings.program-details', $password));
+        $this->getJson($reveal)->assertOk()->assertJsonPath('password', 'Sandi pengganti uji');
     }
 }

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Exports\ComplaintInboxExport;
+use App\Models\ComplaintCategory;
 use App\Models\ComplaintTicket;
 use App\Models\NotificationRead;
 use App\Models\Training;
@@ -68,7 +69,7 @@ class ComplaintController extends Controller
 
             return redirect()->route('complaints.inbox', ['status' => $status ?: null]);
         }
-        $tickets = $query->with('training:id,nama_pelatihan')
+        $tickets = $query->with(['training:id,nama_pelatihan', 'categoryDefinition'])
             ->when(isset(ComplaintTicket::STATUSES[$status]), fn ($query) => $query->where('status', $status))
             ->latest('updated_at')->orderByDesc('id')->paginate(15)->withQueryString();
 
@@ -116,7 +117,11 @@ class ComplaintController extends Controller
 
         $view = $widget && $mode === 'chat' ? 'complaints.chat' : 'complaints.create';
 
-        return $this->privateView($view, compact('guest', 'category', 'trainingId', 'trainings', 'widget', 'mode'));
+        $categories = $view === 'complaints.create'
+            ? ComplaintCategory::where('is_active', true)->orderBy('id')->pluck('name', 'code')
+            : collect();
+
+        return $this->privateView($view, compact('guest', 'category', 'categories', 'trainingId', 'trainings', 'widget', 'mode'));
     }
 
     public function store(Request $request)
@@ -137,7 +142,7 @@ class ComplaintController extends Controller
             'chat_name' => ['required', 'string', 'max:100'],
             'chat_institution' => ['required', 'string', 'max:150'],
         ] : [
-            'category' => ['required', Rule::in(array_keys(ComplaintTicket::CATEGORIES))],
+            'category' => ['required', Rule::exists('complaint_categories', 'code')->where('is_active', true)],
             'training_id' => ['nullable', 'integer', 'min:1'],
             'guest_name' => ['nullable', 'string', 'max:100'],
         ];

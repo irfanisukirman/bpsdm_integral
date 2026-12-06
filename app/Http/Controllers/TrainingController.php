@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Exports\LearningProgressSheet;
 use App\Exports\ParticipantExport;
 use App\Exports\ParticipantTemplateExport;
 use App\Exports\ScheduleTemplateExport;
@@ -854,7 +855,32 @@ class TrainingController extends Controller
             }
         }
 
+        if ($isProgramSpace) {
+            return to_route('trainings.program-details', $training)->with('success',
+                filled($data['registration_password_encrypted'] ?? null)
+                    ? 'Data pelatihan dan kata sandi pendaftaran berhasil disimpan.'
+                    : 'Data pelatihan berhasil diperbarui.');
+        }
+
         return redirect()->route(Training::programListRoute($training->program_space))->with('success', 'Data pelatihan berhasil diperbarui.');
+    }
+
+    public function registrationPassword(Training $training)
+    {
+        $this->authorizeTrainingEdit($training);
+        abort_unless(isset(Training::PROGRAM_SPACES[$training->program_space]) && $training->registration_mode === 'public', 404);
+
+        try {
+            $password = $training->registration_password_encrypted;
+        } catch (\Illuminate\Contracts\Encryption\DecryptException) {
+            $password = null;
+        }
+        if (blank($password) || !$training->registration_password_hash) {
+            return response()->json(['message' => 'Sandi lama tidak dapat ditampilkan. Masukkan sandi baru untuk menggantinya.'], 404)
+                ->header('Cache-Control', 'private, no-store');
+        }
+
+        return response()->json(['password' => $password])->header('Cache-Control', 'private, no-store');
     }
 
     private function programRegistrationRules(): array
@@ -862,20 +888,21 @@ class TrainingController extends Controller
         return [
             'registration_mode' => ['sometimes', 'required', Rule::in(array_keys(Training::REGISTRATION_MODES))],
             'password' => ['exclude_unless:registration_mode,public', 'nullable', 'string', 'max:72'],
-            'remove_password' => ['exclude_unless:registration_mode,public', 'nullable', 'boolean'],
         ];
     }
 
     private function programRegistrationData(array $data): array
     {
         if (isset($data['registration_mode'])) {
-            if ($data['registration_mode'] !== 'public' || ($data['remove_password'] ?? false)) {
-                $data['registration_password_hash'] = null;
-            } elseif (filled($data['password'] ?? null)) {
+            if ($data['registration_mode'] === 'public' && filled($data['password'] ?? null)) {
                 $data['registration_password_hash'] = \Illuminate\Support\Facades\Hash::make($data['password']);
+                $data['registration_password_encrypted'] = $data['password'];
+            } elseif ($data['registration_mode'] !== 'public') {
+                $data['registration_password_hash'] = null;
+                $data['registration_password_encrypted'] = null;
             }
         }
-        unset($data['password'], $data['remove_password']);
+        unset($data['password']);
 
         return $data;
     }
@@ -1090,8 +1117,10 @@ class TrainingController extends Controller
         $programSpace = $training->program_space;
         abort_unless(isset(Training::PROGRAM_SPACES[$programSpace]), 404);
         $training->load('stages');
+        $workplaces = LearningProgressSheet::groupOptions($training, false);
+        $municipalities = LearningProgressSheet::groupOptions($training, true);
 
-        return view('trainings.program-manage', compact('training', 'programSpace'));
+        return view('trainings.program-manage', compact('training', 'programSpace', 'workplaces', 'municipalities'));
     }
 
     public function manage($id)
@@ -1105,7 +1134,7 @@ class TrainingController extends Controller
         );
         $programSpace = $training->program_space;
         if (isset(Training::PROGRAM_SPACES[$programSpace])) {
-            return to_route($training->classroomRoute('manage'), $training);
+            return to_route('trainings.program-details', $training);
         }
         // Ambil data evaluasi L1 untuk pengecekan status di Hub jika diperlukan
         $formsL1 = EvaluationFormL1::where('training_id', $id)->get();

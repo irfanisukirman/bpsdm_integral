@@ -44,10 +44,6 @@ class AppServiceProvider extends ServiceProvider
             return $user->role === 'participant';
         });
 
-        \Illuminate\Support\Facades\Gate::define('laporan-access', function ($user) {
-            return $user->canAccessLaporan();
-        });
-
         \Illuminate\Pagination\Paginator::useBootstrapFive(); 
     }
 }

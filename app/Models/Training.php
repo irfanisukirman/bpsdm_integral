@@ -13,7 +13,7 @@ class Training extends Model
     public const PROGRAM_SPACE_METHODS = ['mooc' => 'MOOC', 'webinar' => 'Webinar', 'micro teaching' => 'Micro Teaching'];
     public const REGISTRATION_MODES = ['private' => 'Private', 'public' => 'Publik', 'approval' => 'Approval'];
 
-    protected $hidden = ['registration_password_hash'];
+    protected $hidden = ['registration_password_hash', 'registration_password_encrypted'];
 
     public static function programListRoute(?string $space): string
     {
@@ -63,6 +63,7 @@ class Training extends Model
         'program_space',
         'registration_mode',
         'registration_password_hash',
+        'registration_password_encrypted',
         'sumber_anggaran',
         'jumlah_peserta',
         'jp',
@@ -74,6 +75,7 @@ class Training extends Model
     ];
 
     protected $casts = [
+        'registration_password_encrypted' => 'encrypted',
         'l34_report_signatories' => 'array', 'monitoring_report_signatories' => 'array',
         'evaluation_l1_opens_on' => 'date', 'evaluation_l34_opens_on' => 'date',
         'technical_l2_recap' => 'array', 'pkp_level2' => 'array',

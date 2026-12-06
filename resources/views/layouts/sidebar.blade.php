@@ -58,7 +58,7 @@
             </li>
         @endif
 
-        @if(Auth::user()->role === 'participant' && Auth::user()->activeDailyReportAssignment()->exists())
+        @if(Auth::user()->canAccessDailyReports())
             <li class="menu-item {{ request()->routeIs('daily-reports.*') ? 'active' : '' }}"><a href="{{route('daily-reports.index')}}" class="menu-link"><i class="menu-icon bx bx-notepad"></i><div class="fw-bold">Laporan Harian</div></a></li>
         @endif
         @if(Auth::user()->role === 'kasubag_pppk_pw')
@@ -163,16 +163,6 @@
                     </a>
                 </li>
             @endforeach
-        @endif
-
-        @if(Auth::user()->canAccessLaporan())
-            <li class="menu-header small text-uppercase"><span class="menu-header-text">Pelaporan</span></li>
-            <li class="menu-item {{ request()->routeIs('laporan.*') ? 'active' : '' }}">
-                <a href="{{ route('laporan.index') }}" class="menu-link">
-                    <i class="menu-icon bx bx-file"></i>
-                    <div class="fw-bold">Laporan</div>
-                </a>
-            </li>
         @endif
 
         @if(in_array(Auth::user()->role, \App\Support\UserRoles::MONITORING, true))

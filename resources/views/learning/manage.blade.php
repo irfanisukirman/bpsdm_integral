@@ -19,10 +19,9 @@
 <div class="container-xxl container-p-y learning-builder">
     @if(isset(\App\Models\Training::PROGRAM_SPACES[$programSpace]))
         <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
-            <a href="{{ route(\App\Models\Training::programListRoute($programSpace)) }}" class="small me-auto">
-                <i class="bx bx-arrow-back me-1"></i>Kembali ke {{ \App\Models\Training::PROGRAM_SPACES[$programSpace] }}
+            <a href="{{ route('trainings.program-details', $training) }}" class="small me-auto">
+                <i class="bx bx-arrow-back me-1"></i>Kembali ke Detail Program
             </a>
-            <a href="{{ route('trainings.program-details', $training) }}" class="btn btn-sm btn-outline-secondary">Detail Pelatihan</a>
             <a href="{{ route('trainings.participants', $training) }}" class="btn btn-sm btn-outline-primary">Kelola Peserta</a>
         </div>
     @else
@@ -56,29 +55,9 @@
         <div><button class="btn btn-sm btn-outline-primary">Simpan Urutan Belajar</button></div>
     </form>
 
-    <section class="card card-body mb-4">
-        <h5 class="mb-1">Ekspor Progres Peserta</h5>
-        <p class="small text-muted mb-3">Pilih kelompok peserta untuk mengunduh waktu penyelesaian dan nilai setiap aktivitas di Excel.</p>
-        <div class="row g-3">
-            @foreach([
-                'perangkat-daerah' => ['Perangkat Daerah / Instansi', $workplaces],
-                'kabupaten-kota' => ['Kabupaten/Kota Instansi', $municipalities],
-            ] as $group => [$label, $options])
-                <form class="col-md-6" method="GET" action="{{ route($training->classroomRoute('progress.export'), [$training, $group]) }}">
-                    <label class="form-label" for="export-{{ $group }}">{{ $label }}</label>
-                    <div class="input-group">
-                        <select id="export-{{ $group }}" name="selected_group" class="form-select">
-                            <option value="">Semua {{ $label }}</option>
-                            @foreach($options as $option)
-                                <option value="{{ $option }}">{{ $option }}</option>
-                            @endforeach
-                        </select>
-                        <button class="btn btn-outline-primary" aria-label="Unduh Excel berdasarkan {{ $label }}"><i class="bx bx-download me-1" aria-hidden="true"></i>Excel</button>
-                    </div>
-                </form>
-            @endforeach
-        </div>
-    </section>
+    @unless(isset(\App\Models\Training::PROGRAM_SPACES[$programSpace]))
+        @include('learning.progress-export')
+    @endunless
 
     @if($training->program_evaluasi === 'Teknis' && !isset(\App\Models\Training::PROGRAM_SPACES[$programSpace]))
         <a class="btn btn-sm btn-outline-secondary mb-3" href="{{ route('evall2.technical-recap.settings', $training) }}">

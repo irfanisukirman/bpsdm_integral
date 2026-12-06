@@ -34,10 +34,14 @@ class LearningRoomController extends Controller
 
         $sections = $this->sections($training);
         $layoutVersion = $this->layoutVersion($sections);
-        $workplaces = LearningProgressSheet::groupOptions($training, false);
-        $municipalities = LearningProgressSheet::groupOptions($training, true);
         $programSpace = $training->program_space;
-        return view('learning.manage', compact('training', 'sections', 'layoutVersion', 'workplaces', 'municipalities', 'programSpace'));
+        $data = compact('training', 'sections', 'layoutVersion', 'programSpace');
+        if (!isset(Training::PROGRAM_SPACES[$programSpace])) {
+            $data['workplaces'] = LearningProgressSheet::groupOptions($training, false);
+            $data['municipalities'] = LearningProgressSheet::groupOptions($training, true);
+        }
+
+        return view('learning.manage', $data);
     }
 
     public function exportProgress(Request $request, Training $training, string $group)

@@ -44,6 +44,11 @@ class UserController extends Controller
             'mitra' => User::where('user_type', 'mitra')->count(),
         ];
 
+        $profileCategoryCounts = User::whereIn('profile_category', array_keys(User::PROFILE_CATEGORIES))
+            ->selectRaw('profile_category, COUNT(*) AS total')
+            ->groupBy('profile_category')
+            ->pluck('total', 'profile_category');
+
         $users = User::with('roleAssignments')->latest()
             ->when($search, function ($query) use ($search) {
                 $query->where(function ($q) use ($search) {
@@ -66,7 +71,7 @@ class UserController extends Controller
 
         $listBidang = \App\Models\Bidang::names();
 
-        return view('users.index', compact('users', 'listBidang', 'search', 'category', 'stats'));
+        return view('users.index', compact('users', 'listBidang', 'search', 'category', 'stats', 'profileCategoryCounts'));
     }
     public function exportParticipantRecap(Request $request, ParticipantUserRecap $recap)
     {

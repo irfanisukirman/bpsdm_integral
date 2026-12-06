@@ -5,6 +5,9 @@
 @section('content')
 <div class="container-xxl container-p-y">
     <a href="{{ route(\App\Models\Training::programListRoute($programSpace)) }}" class="small"><i class="bx bx-arrow-back me-1"></i>Kembali ke {{ \App\Models\Training::PROGRAM_SPACES[$programSpace] }}</a>
+    @if(session('success'))
+        <div class="alert alert-success mt-3 mb-0" role="status">{{ session('success') }}</div>
+    @endif
     <div class="card mt-3">
         <div class="card-body p-4">
             <div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-4">
@@ -35,13 +38,6 @@
                     </div>
                     <a href="{{ route('trainings.participants', $training) }}" class="btn btn-outline-primary">Kelola Peserta</a>
                 </div>
-                @if($training->registration_mode !== 'private')
-                    <label for="program-registration-link" class="form-label mt-3">Tautan pendaftaran</label>
-                    <div class="input-group">
-                        <input id="program-registration-link" class="form-control" readonly value="{{ route('participant.program-registration', $training->proper_uid) }}">
-                        <button type="button" class="btn btn-outline-success" onclick="const link = document.getElementById('program-registration-link'); link.select(); navigator.clipboard?.writeText(link.value).then(() => this.textContent = 'Tersalin');">Salin Tautan</button>
-                    </div>
-                @endif
             </section>
             @if($training->stages->isNotEmpty())
                 <h6 class="fw-bold mt-3">Tahapan Pelatihan</h6>
@@ -52,6 +48,9 @@
                 </ul>
             @endif
         </div>
+    </div>
+    <div class="mt-4">
+        @include('learning.progress-export')
     </div>
 </div>
 @endsection

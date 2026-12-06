@@ -57,7 +57,6 @@ use App\Http\Controllers\DailyReportController;
 use App\Http\Controllers\DailyReportManagementController;
 use App\Http\Controllers\PublicGuestBookController;
 use App\Http\Controllers\HotlineController;
-use App\Http\Controllers\LaporanController;
 
 /*
 |--------------------------------------------------------------------------
@@ -182,7 +181,6 @@ Route::get('verifikasi-tte/{token}', [ElectronicSignatureController::class, 'ver
     ->middleware('throttle:30,1')->name('electronic-signatures.verify');
 
 Route::middleware(['auth'])->group(function () {
-    Route::get('laporan', [LaporanController::class, 'index'])->middleware('can:laporan-access')->name('laporan.index');
     Route::prefix('pengaduan')->name('complaints.')->controller(ComplaintController::class)->group(function () {
         Route::get('/', 'index')->name('index');
         Route::get('buat', 'create')->name('create');
@@ -192,6 +190,8 @@ Route::middleware(['auth'])->group(function () {
         Route::post('kehadiran-admin', 'heartbeat')->middleware('throttle:30,1,complaint-heartbeat')->name('heartbeat');
         Route::get('masuk', 'index')->name('inbox');
         Route::get('masuk/ekspor', 'export')->name('export');
+        Route::resource('masuk/kategori', \App\Http\Controllers\ComplaintCategoryController::class)
+            ->only(['index', 'store', 'update', 'destroy'])->names('categories')->parameters(['kategori' => 'category']);
         Route::get('{ticket}', 'show')->whereNumber('ticket')->name('show');
         Route::get('{ticket}/pembaruan', 'updates')->whereNumber('ticket')->middleware('throttle:30,1,complaint-poll')->name('updates');
         Route::post('{ticket}/balas', 'reply')->whereNumber('ticket')->middleware('throttle:30,1,complaint-reply')->name('reply');
@@ -211,7 +211,8 @@ Route::middleware(['auth'])->group(function () {
     Route::get('monitoring-laporan-harian/{month}/zip', [DailyReportManagementController::class, 'monthlyZip'])->where('month', '\\d{4}-\\d{2}')->name('daily-report-management.monthly-zip');
     Route::get('monitoring-laporan-harian/{month}', [DailyReportManagementController::class, 'month'])->where('month', '\\d{4}-\\d{2}')->name('daily-report-management.month');
     Route::get('kelola-pppk-pw', [DailyReportManagementController::class, 'index'])->name('daily-report-management.index');
-    Route::post('kelola-pppk-pw', [DailyReportManagementController::class, 'storeAssignment'])->name('daily-report-management.store');
+    Route::post('kelola-pppk-pw/kasubag', [DailyReportManagementController::class, 'assignSupervisor'])->name('daily-report-management.assign-supervisor');
+    Route::patch('kelola-pppk-pw/{assignment}/kasubag', [DailyReportManagementController::class, 'updateSupervisor'])->name('daily-report-management.supervisor');
     Route::get('kelola-pppk-pw/template', [DailyReportManagementController::class, 'template'])->name('daily-report-management.template');
     Route::post('kelola-pppk-pw/import', [DailyReportManagementController::class, 'import'])->name('daily-report-management.import');
     Route::get('pengaturan/master-kepegawaian', [WorkforceMasterController::class, 'index'])->name('workforce-masters.index');
@@ -227,7 +228,10 @@ Route::middleware(['auth'])->group(function () {
     Route::delete('pengaturan/status-kepegawaian/{status}', [WorkforceMasterController::class, 'destroyStatus'])->name('workforce-masters.statuses.destroy');
     Route::get('tanda-tangan-elektronik', [ElectronicSignatureController::class, 'index'])->name('electronic-signatures.index');
     Route::get('tanda-tangan-elektronik/akun', [ElectronicSignatureController::class, 'accounts'])->name('electronic-signatures.accounts');
+    Route::get('tanda-tangan-elektronik/akun/pilihan-user', [ElectronicSignatureController::class, 'accountCandidates'])->name('electronic-signatures.accounts.candidates');
+    Route::post('tanda-tangan-elektronik/akun/dari-user', [ElectronicSignatureController::class, 'attachAccount'])->name('electronic-signatures.accounts.attach');
     Route::post('tanda-tangan-elektronik/akun', [ElectronicSignatureController::class, 'storeAccount'])->name('electronic-signatures.accounts.store');
+    Route::patch('tanda-tangan-elektronik/akun/{user}/nik', [ElectronicSignatureController::class, 'updateAccountNik'])->name('electronic-signatures.accounts.nik');
     Route::put('tanda-tangan-elektronik/akun/{user}/password', [ElectronicSignatureController::class, 'updateAccountPassword'])->name('electronic-signatures.accounts.password');
     Route::delete('tanda-tangan-elektronik/akun/{user}', [ElectronicSignatureController::class, 'destroyAccount'])->name('electronic-signatures.accounts.destroy');
     Route::get('tanda-tangan-elektronik/integral', fn (\Illuminate\Http\Request $request) => app(ElectronicSignatureController::class)->category($request, 'training_certificates'))->name('electronic-signatures.integral');
@@ -411,6 +415,7 @@ Route::middleware(['auth'])->group(function () {
     // --- PENGATURAN PROFIL UMUM ---
     Route::get('profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::get('profile/address-search', [ProfileController::class, 'searchAddress'])->middleware('throttle:10,1')->name('profile.address-search');
+    Route::patch('profile/category', [ProfileController::class, 'chooseCategory'])->name('profile.category');
     Route::put('profile/update', [ProfileController::class, 'update'])->name('profile.update');
     Route::put('profile/password', [ProfileController::class, 'updatePassword'])->name('profile.password');
 
@@ -530,6 +535,8 @@ Route::middleware(['auth'])->group(function () {
     Route::get('trainings/{id}/participants', [TrainingController::class, 'showParticipants'])->name('trainings.participants');
     Route::get('trainings/{id}/manage', [TrainingController::class, 'manage'])->name('trainings.manage');
     Route::get('trainings/{training}/detail-program', [TrainingController::class, 'programDetails'])->name('trainings.program-details');
+    Route::get('trainings/{training}/sandi-pendaftaran', [TrainingController::class, 'registrationPassword'])
+        ->middleware('throttle:15,1')->name('trainings.registration-password');
     $classroomRoutes = ['learning.' => 'trainings/{training}/ruang-belajar'];
     foreach (array_keys(\App\Models\Training::PROGRAM_SPACES) as $space) {
         $classroomRoutes[$space.'.kelas.'] = $space.'/kelas/{training}';

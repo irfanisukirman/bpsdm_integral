@@ -20,9 +20,16 @@
         @endif
     </div>
     @if($staff)
-        <a href="{{ route('complaints.export', ['status' => isset($summary[$status]) ? $status : null]) }}" class="btn btn-outline-primary">
-            <i class="bx bx-download me-1" aria-hidden="true"></i>Ekspor Excel
-        </a>
+        <div class="d-flex flex-wrap gap-2">
+            @if(auth()->user()->role === 'superadmin')
+                <a href="{{ route('complaints.categories.index') }}" class="btn btn-outline-primary">
+                    <i class="bx bx-category me-1" aria-hidden="true"></i>Kelola Kategori
+                </a>
+            @endif
+            <a href="{{ route('complaints.export', ['status' => isset($summary[$status]) ? $status : null]) }}" class="btn btn-outline-primary">
+                <i class="bx bx-download me-1" aria-hidden="true"></i>Ekspor Excel
+            </a>
+        </div>
     @else
         <div class="d-flex flex-wrap gap-2">
             @if($hasLegacyTickets)<a href="{{ route('hotline.my') }}" class="btn btn-outline-secondary">Riwayat Hotline Lama</a>@endif
@@ -80,7 +87,7 @@
                                 @endif
                             </a>
                         </td>
-                        <td>{{ $ticket->chat_name ? 'Chat dengan Admin' : \App\Models\ComplaintTicket::CATEGORIES[$ticket->category] }}
+                        <td>{{ $ticket->chat_name ? 'Chat dengan Admin' : $ticket->categoryLabel() }}
                             @if($ticket->training)<small class="d-block text-muted">{{ $ticket->training->nama_pelatihan }}</small>@endif
                         </td>
                         @if($staff)

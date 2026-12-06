@@ -17,6 +17,52 @@ class UserMultiRoleTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_superadmin_can_add_signer_role_to_an_existing_user(): void
+    {
+        $admin = User::factory()->create(['role' => 'superadmin']);
+        $user = $this->participant();
+        $user->update(['name' => 'Peserta TTE', 'nip_nik' => '199001012020011001']);
+        $password = $user->password;
+        $accounts = route('electronic-signatures.accounts');
+        $candidates = route('electronic-signatures.accounts.candidates', ['q' => 'Peserta TTE']);
+        $attach = route('electronic-signatures.accounts.attach');
+
+        $this->actingAs($user)->getJson($candidates)->assertForbidden();
+        $this->post($attach, ['user_id' => $user->id])->assertForbidden();
+        $this->actingAs($admin)->get($accounts)->assertOk()
+            ->assertSee('Dari Daftar User')->assertSee('Buat Akun Baru');
+        $this->getJson($candidates)->assertOk()->assertExactJson([]);
+        $this->post($attach, ['user_id' => $user->id])->assertSessionHasErrors('user_id');
+        $user->update(['nik' => '3273010101900001']);
+        $this->getJson($candidates)->assertOk()->assertJsonPath('0.nik', '3273010101900001')
+            ->assertJsonMissingPath('0.nip_nik');
+
+        $this->post($attach, ['user_id' => $user->id])->assertRedirect($accounts);
+        $this->post($attach, ['user_id' => $user->id])->assertRedirect($accounts);
+        $this->getJson($candidates)->assertExactJson([]);
+        $this->get($accounts)->assertSee('Peserta TTE')->assertSee('Peran tambahan');
+
+        $user->refresh();
+        $this->assertSame('participant', $user->primaryRole());
+        $this->assertSame($password, $user->password);
+        $this->assertSame(1, $user->roleAssignments()->where('role', 'penandatangan')->count());
+        $this->post(route('electronic-signatures.accounts.store'), [
+            'name' => 'Penandatangan Baru',
+            'nik' => '3273010101900002',
+            'password' => 'password-ujicoba',
+            'password_confirmation' => 'password-ujicoba',
+        ])->assertRedirect();
+        $this->assertDatabaseHas('users', [
+            'username' => '3273010101900002',
+            'nik' => '3273010101900002',
+            'role' => 'penandatangan',
+        ]);
+
+        $this->actingAs($user)->post(route('roles.switch'), ['role' => 'penandatangan'])
+            ->assertRedirect(route('electronic-signatures.index'));
+        $this->get(route('electronic-signatures.index'))->assertOk();
+    }
+
     private function participant(): User
     {
         return User::factory()->create(['role' => 'participant', 'user_type' => 'peserta', 'user_type_status' => 'approved']);

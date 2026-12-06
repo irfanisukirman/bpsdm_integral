@@ -52,7 +52,17 @@
             <!-- CARD 1: DETAIL PROFIL -->
             <div class="card mb-4 shadow-sm border-0">
                 <div class="card-header border-bottom d-flex align-items-center justify-content-between flex-wrap gap-2">
-                    <h5 class="mb-0">Detail Profil Pengguna</h5>
+                    <div>
+                        <h5 class="mb-0">Detail Profil Pengguna</h5>
+                        @if($participantProfile || $user->profileCategoryLabel())
+                            <div class="d-flex flex-wrap gap-2 align-items-center mt-2">
+                                <span class="small text-muted">Kategori pengguna</span>
+                                <span class="badge {{ $user->profileCategoryLabel() ? 'bg-label-success' : 'bg-label-secondary' }}">
+                                    {{ $user->profileCategoryLabel() ?? 'Belum dipilih' }}
+                                </span>
+                            </div>
+                        @endif
+                    </div>
                     @if($participantProfile)
                         <div class="d-flex align-items-center gap-2">
                             <span id="profileModeLabel" class="badge {{ $profileLocked ? 'bg-label-secondary' : 'bg-label-success' }}" role="status">{{ $profileLocked ? 'Mode baca' : 'Mode edit' }}</span>
@@ -64,6 +74,25 @@
                     @endif
                 </div>
                 
+                @if($participantProfile && $user->profile_category === null)
+                    <form method="POST" action="{{ route('profile.category') }}" class="card-body border-bottom">
+                        @csrf
+                        @method('PATCH')
+                        <div class="d-flex flex-wrap gap-2 align-items-end">
+                            <div>
+                                <label for="chooseProfileCategory" class="form-label fw-semibold">Pilih kategori pengguna</label>
+                                <select id="chooseProfileCategory" name="profile_category" class="form-select" required>
+                                    <option value="">Pilih kategori</option>
+                                    @foreach(\App\Models\User::PROFILE_CATEGORIES as $value => $label)
+                                        <option value="{{ $value }}" @selected(old('profile_category') === $value)>{{ $label }}</option>
+                                    @endforeach
+                                </select>
+                            </div>
+                            <button type="submit" class="btn btn-primary">Simpan Kategori</button>
+                        </div>
+                    </form>
+                @endif
+
                 <form id="formAccountSettings" action="{{ route('profile.update') }}" method="POST" enctype="multipart/form-data">
                     @csrf 
                     @method('PUT')
@@ -129,12 +158,15 @@
                                 <label class="form-label fw-bold">Nama Lengkap</label>
                                 <input class="form-control" type="text" name="name" value="{{ old('name', $user->name) }}" required />
                             </div>
+                            @php $isPublicParticipant = $user->primaryRole() === 'participant' && $user->profile_category === 'public'; @endphp
                             @if($user->primaryRole() === 'participant')
+                            @unless($isPublicParticipant)
                             <div class="mb-3 col-md-6">
                                 <label for="profileNip" class="form-label fw-bold">NIP <span class="text-danger">*</span></label>
                                 <input id="profileNip" class="form-control" type="text" name="nip" inputmode="numeric" pattern="[0-9]{18}" minlength="18" maxlength="18" value="{{ old('nip', $user->nip ?? (preg_match('/^[0-9]{18}$/', $user->nip_nik ?? '') ? $user->nip_nik : '')) }}" required />
                                 <div class="form-text">Nomor Induk Pegawai, 18 digit.</div>
                             </div>
+                            @endunless
                             <div class="mb-3 col-md-6">
                                 <label for="profileNik" class="form-label fw-bold">NIK <span class="text-danger">*</span></label>
                                 <input id="profileNik" class="form-control" type="text" name="nik" inputmode="numeric" pattern="[0-9]{16}" minlength="16" maxlength="16" value="{{ old('nik', $user->nik ?? (preg_match('/^[0-9]{16}$/', $user->nip_nik ?? '') ? $user->nip_nik : '')) }}" required />
@@ -161,6 +193,7 @@
                                     <option value="Perempuan" {{ $user->gender == 'Perempuan' ? 'selected' : '' }}>Perempuan</option>
                                 </select>
                             </div>
+                            @unless($isPublicParticipant)
                             <div class="mb-3 col-md-6">
                                 <label class="form-label fw-bold">Status Kepegawaian</label>
                                 <select name="employment_status_id" class="form-select" required>
@@ -170,6 +203,7 @@
                                     @endforeach
                                 </select>
                             </div>
+                            @endunless
                             <div class="mb-3 col-md-6">
                                 <label class="form-label fw-bold">Tempat Lahir</label>
                                 <input class="form-control" type="text" name="birth_place" value="{{old('birth_place',$user->birth_place)}}" placeholder="Contoh: Bandung" required>
@@ -180,6 +214,7 @@
                             </div>
                         </div>
 
+                        @unless($isPublicParticipant)
                         <hr class="my-4" />
                         <h6 class="text-primary mb-3 fw-bold text-uppercase"><i class="bx bx-briefcase me-1"></i> Informasi Pekerjaan</h6>
                         <div class="row">
@@ -208,6 +243,7 @@
                             @endif
                         </div>
 
+                        @endunless
                         <hr class="my-4" />
                         <h6 class="text-primary mb-3 fw-bold text-uppercase"><i class="bx bx-map me-1"></i> Data Wilayah Domisili</h6>
                         <div class="row">

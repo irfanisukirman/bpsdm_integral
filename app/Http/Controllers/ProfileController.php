@@ -9,6 +9,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\Rule;
 
 class ProfileController extends Controller
 {
@@ -31,12 +32,33 @@ class ProfileController extends Controller
         return view('profile.edit', compact('user', 'employmentStatuses', 'institutions', 'municipalities', 'isEvaluationTeamMember'));
     }
 
+    public function chooseCategory(Request $request)
+    {
+        $user = $request->user();
+        abort_unless($user->primaryRole() === 'participant', 403);
+
+        $data = $request->validate([
+            'profile_category' => ['required', Rule::in(array_keys(User::PROFILE_CATEGORIES))],
+        ], [
+            'profile_category.required' => 'Pilih ASN atau Masyarakat (Non-ASN).',
+            'profile_category.in' => 'Pilih ASN atau Masyarakat (Non-ASN).',
+        ]);
+
+        $saved = User::whereKey($user->id)->whereNull('profile_category')
+            ->update(['profile_category' => $data['profile_category']]);
+
+        return to_route('profile.edit')->with($saved ? 'success' : 'error',
+            $saved ? 'Kategori pengguna berhasil disimpan.' : 'Kategori pengguna sudah tersimpan.');
+    }
+
     /**
      * Memproses update data profil (Umum & Pengajar beserta upload berkas)
      */
     public function update(Request $request)
     {
         $user = Auth::user();
+        $isParticipant = $user->primaryRole() === 'participant';
+        $isPublicParticipant = $isParticipant && $user->profile_category === 'public';
 
         // 1. Aturan validasi dasar (Ditambahkan field wilayah & kepegawaian)
         $rules = [
@@ -60,10 +82,14 @@ class ProfileController extends Controller
             'longitude'          => 'nullable|required_with:latitude|numeric|between:-180,180',
         ];
 
-        if ($user->primaryRole() === 'participant') {
+        if ($isParticipant) {
             unset($rules['nip_nik']);
-            $rules = array_replace($rules, ProfileInstitution::rules($request, $user));
-            $rules['nip'] = ['required', 'digits:18', \Illuminate\Validation\Rule::unique('users', 'nip')->ignore($user->id), \Illuminate\Validation\Rule::unique('users', 'nip_nik')->ignore($user->id)];
+            if ($isPublicParticipant) {
+                unset($rules['employment_status_id'], $rules['institution_id'], $rules['jabatan'], $rules['golongan']);
+            } else {
+                $rules = array_replace($rules, ProfileInstitution::rules($request, $user));
+                $rules['nip'] = ['required', 'digits:18', \Illuminate\Validation\Rule::unique('users', 'nip')->ignore($user->id), \Illuminate\Validation\Rule::unique('users', 'nip_nik')->ignore($user->id)];
+            }
             $rules['nik'] = ['required', 'digits:16', \Illuminate\Validation\Rule::unique('users', 'nik')->ignore($user->id), \Illuminate\Validation\Rule::unique('users', 'nip_nik')->ignore($user->id)];
         }
 
@@ -93,29 +119,31 @@ class ProfileController extends Controller
         // 3. Simpan Data Profil Umum ke tabel Users
         $user->name               = $request->name;
         $user->whatsapp           = $request->whatsapp;
-        if ($user->primaryRole() === 'participant') {
-            $user->nip = $request->nip;
+        if ($isParticipant) {
+            $user->nip = $validated['nip'] ?? null;
             $user->nik = $request->nik;
-            $user->nip_nik = $request->nip;
+            $user->nip_nik = $isPublicParticipant ? $validated['nik'] : $validated['nip'];
         } else {
             $user->nip_nik = $request->nip_nik;
         }
         $user->gender             = $request->gender;
         $user->birth_place        = $request->birth_place;
         $user->birth_date         = $request->birth_date;
-        $user->jabatan            = $request->jabatan;
-        $user->golongan           = $request->golongan;
-        $employmentStatus = \App\Models\EmploymentStatus::where('is_active', true)->findOrFail($request->employment_status_id);
-        if ($user->primaryRole() === 'participant') {
-            $user->fill(ProfileInstitution::attributes($validated));
-        } else {
-            $institution = \App\Models\Institution::where('is_active', true)->findOrFail($request->institution_id);
-            $user->institution_id = $institution->id;
-            $user->instansi = $institution->name;
+        if (! $isPublicParticipant) {
+            $user->jabatan = $request->jabatan;
+            $user->golongan = $request->golongan;
+            $employmentStatus = \App\Models\EmploymentStatus::where('is_active', true)->findOrFail($request->employment_status_id);
+            if ($isParticipant) {
+                $user->fill(ProfileInstitution::attributes($validated));
+            } else {
+                $institution = \App\Models\Institution::where('is_active', true)->findOrFail($request->institution_id);
+                $user->institution_id = $institution->id;
+                $user->instansi = $institution->name;
+            }
+            $user->employment_status_id = $employmentStatus->id;
+            $user->status_kepegawaian = $employmentStatus->name;
         }
-        $user->employment_status_id = $employmentStatus->id;
-        $user->status_kepegawaian = $employmentStatus->name;
-        
+
         // BAGIAN PENTING: Simpan Data Wilayah
         $user->provinsi           = $request->provinsi;
         $user->kota               = $request->kota;

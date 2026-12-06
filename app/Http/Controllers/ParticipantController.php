@@ -213,26 +213,46 @@ class ParticipantController extends Controller
         $user = Auth::user();
         abort_unless($user->role === 'participant', 403, 'Form registrasi ini hanya untuk akun pengguna publik.');
 
-        $validated = $request->validate([
+        $province = $request->input('provinsi');
+        $isWestJava = is_string($province) && strcasecmp(trim($province), 'Jawa Barat') === 0;
+
+        // Submissions from the previous form only supported the ASN path.
+        if (! $request->hasAny(['profile_category', 'profile_residence'])) {
+            $request->merge([
+                'profile_category' => $user->profile_category ?? 'asn',
+                'profile_residence' => $isWestJava ? 'west_java' : 'outside_west_java',
+            ]);
+        }
+
+        $isPublic = $request->input('profile_category') === 'public';
+        $employmentRules = $isPublic ? [] : [
             ...ProfileInstitution::rules($request, $user),
             'nip' => ['required', 'digits:18', \Illuminate\Validation\Rule::unique('users', 'nip')->ignore($user->id), \Illuminate\Validation\Rule::unique('users', 'nip_nik')->ignore($user->id)],
+            'jabatan' => 'required',
+            'golongan' => 'nullable|in:I/a,II/a,II/b,II/c,II/d,III/a,III/b,III/c,III/d,IV/a,IV/b,IV/c,V,VI,VII,VIII,IX,X,XI,XII,XIII,XIV',
+            'employment_status_id' => ['required', \Illuminate\Validation\Rule::exists('employment_statuses', 'id')->where('is_active', true)],
+        ];
+
+        $validated = $request->validate([
+            ...$employmentRules,
+            'profile_category' => ['required', \Illuminate\Validation\Rule::in(array_keys(User::PROFILE_CATEGORIES))],
+            'profile_residence' => ['required', \Illuminate\Validation\Rule::in($isWestJava ? ['west_java'] : ['outside_west_java'])],
             'nik' => ['required', 'digits:16', \Illuminate\Validation\Rule::unique('users', 'nik')->ignore($user->id), \Illuminate\Validation\Rule::unique('users', 'nip_nik')->ignore($user->id)],
             'whatsapp' => 'required',
             'gender' => 'required',
             'birth_place' => 'required|string|max:255',
             'birth_date' => 'required|date|before_or_equal:today',
-            'jabatan' => 'required',
-            'golongan' => 'nullable|in:I/a,II/a,II/b,II/c,II/d,III/a,III/b,III/c,III/d,IV/a,IV/b,IV/c,V,VI,VII,VIII,IX,X,XI,XII,XIII,XIV',
-            'provinsi' => 'required',
+            'provinsi' => 'required|string',
             'kota' => 'required', // <--- Gunakan 'kota'
             'kecamatan' => 'required',
             'kelurahan' => 'required',
             'address' => 'required|string|max:1000',
-            'employment_status_id' => 'required|exists:employment_statuses,id',
             'password' => [\Illuminate\Validation\Rule::requiredIf(fn () => (bool) $user->must_change_password), 'nullable', 'string', 'min:8', 'confirmed'],
+        ], [
+            'profile_residence.in' => 'Provinsi tempat tinggal harus sesuai dengan domisili yang dipilih pada langkah Identitas.',
         ]);
 
-        $employmentStatus = \App\Models\EmploymentStatus::where('is_active', true)->findOrFail($request->employment_status_id);
+        $employmentStatus = $isPublic ? null : \App\Models\EmploymentStatus::findOrFail($validated['employment_status_id']);
         $previousIdentity = $user->nip_nik;
         $publicPrimary = $user->primaryRole() === 'participant';
         $requestedType = !$publicPrimary && filled($user->user_type) ? $user->user_type : 'peserta';
@@ -244,18 +264,21 @@ class ParticipantController extends Controller
             // Peran tambahan hanya diberikan oleh admin, bukan melalui formulir publik.
             'role' => $role,
             'bidang' => $user->primaryRole() === 'participant' ? null : $user->getRawOriginal('bidang'),
-            'nip' => $request->nip,
+            'profile_category' => $validated['profile_category'],
+            'nip' => $validated['nip'] ?? null,
             'nik' => $request->nik,
-            'nip_nik' => $request->nip,
+            'nip_nik' => $isPublic ? $validated['nik'] : $validated['nip'],
             'whatsapp' => $request->whatsapp,
             'gender' => $request->gender,
             'birth_place' => $request->birth_place,
             'birth_date' => $request->birth_date,
-            'jabatan' => $request->jabatan,
-            'golongan' => $request->golongan,
-            ...ProfileInstitution::attributes($validated),
-            'employment_status_id' => $employmentStatus->id,
-            'status_kepegawaian' => $employmentStatus->name,
+            'jabatan' => $validated['jabatan'] ?? null,
+            'golongan' => $validated['golongan'] ?? null,
+            ...($isPublic
+                ? array_fill_keys(['institution_scope', 'institution_id', 'institution_municipality_id', 'instansi'], null)
+                : ProfileInstitution::attributes($validated)),
+            'employment_status_id' => $employmentStatus?->id,
+            'status_kepegawaian' => $employmentStatus?->name,
             'provinsi' => $request->provinsi,
             'kota' => $request->kota, // <--- Simpan ke kolom 'kota'
             'kecamatan' => $request->kecamatan,
@@ -271,7 +294,7 @@ class ParticipantController extends Controller
             $query->where('user_id', $user->id);
             if (filled($previousIdentity)) $query->orWhere('nip_nik', $previousIdentity);
         })->update([
-            'nip_nik' => $user->nip,
+            'nip_nik' => $user->nip_nik,
             'user_id' => $user->id,
             'name' => $user->name,
             'phone' => $user->whatsapp,

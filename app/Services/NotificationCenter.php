@@ -109,10 +109,11 @@ class NotificationCenter
             }
             $assigned = ComplaintTicket::where('assigned_to', $user->id)->where('status', '!=', 'resolved')
                 ->whereIntegerNotInRaw('id', $this->readComplaintIds($user, 'complaint-assigned-'))
+                ->with('categoryDefinition')
                 ->get()->toBase()->map(fn ($ticket) => $this->item(
                     'complaint-assigned-'.$ticket->id,
                     'Pengaduan diteruskan kepada Anda',
-                    $ticket->reference().' · '.ComplaintTicket::CATEGORIES[$ticket->category],
+                    $ticket->reference().' · '.$ticket->categoryLabel(),
                     'info', 'bx-message-rounded-dots', route('complaints.show', $ticket),
                     'Buka pengaduan', $ticket->updated_at->format('Y-m-d H:i:s')
                 ));

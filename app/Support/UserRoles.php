@@ -39,6 +39,12 @@ final class UserRoles
         return Rule::exists('users', 'id')->whereIn('id', $users->select('users.id'));
     }
 
+    public static function tteSignerRule()
+    {
+        return Rule::exists('users', 'id')
+            ->whereIn('id', User::withRoles(['penandatangan'])->withTteNik()->select('users.id'));
+    }
+
     public static function home(string $role): string
     {
         return match ($role) {

@@ -11,7 +11,7 @@
     data-complaint-last-message="{{ $ticket->messages->last()?->id ?? 0 }}">
     <div class="d-flex flex-wrap gap-2 justify-content-between align-items-start mb-3">
         <div>
-            <h1 class="h4 mb-1">{{ $ticket->chat_name ? 'Chat dengan Admin' : \App\Models\ComplaintTicket::CATEGORIES[$ticket->category] }}</h1>
+            <h1 class="h4 mb-1">{{ $ticket->chat_name ? 'Chat dengan Admin' : $ticket->categoryLabel() }}</h1>
             @if($staff && $ticket->chat_name)
                 <p class="mb-1"><strong>{{ $ticket->chat_name }}</strong> · {{ $ticket->chat_institution }}</p>
             @endif

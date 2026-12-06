@@ -19,7 +19,7 @@ class ComplaintInboxExport extends StringValueBinder implements FromQuery, WithC
     {
         return ComplaintTicket::staffInbox($this->staff)
             ->when($this->status, fn (Builder $query) => $query->where('status', $this->status))
-            ->with(['user:id,name', 'assignee:id,name', 'training:id,nama_pelatihan', 'firstCustomerMessage', 'latestStaffMessage'])
+            ->with(['user:id,name', 'assignee:id,name', 'training:id,nama_pelatihan', 'categoryDefinition', 'firstCustomerMessage', 'latestStaffMessage'])
             ->latest('updated_at')->orderByDesc('id');
     }
 
@@ -36,7 +36,7 @@ class ComplaintInboxExport extends StringValueBinder implements FromQuery, WithC
         return [
             $ticket->reference(),
             $ticket->chat_name ? 'Chat dengan Admin' : 'Pengaduan',
-            $ticket->chat_name ? null : ComplaintTicket::CATEGORIES[$ticket->category],
+            $ticket->chat_name ? null : $ticket->categoryLabel(),
             $ticket->chat_name ?? ($ticket->user?->name ?: ($ticket->guest_name ?: 'Tamu')),
             $ticket->chat_institution,
             $ticket->training?->nama_pelatihan,

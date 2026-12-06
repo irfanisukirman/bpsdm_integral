@@ -38,22 +38,25 @@ class TrainingProgramSpaceTest extends TestCase
             $this->assertSame('mooc', $training->metode);
             $this->get(route('trainings.edit', $training))->assertOk()->assertDontSee('name="program_evaluasi"', false);
             $this->put(route('trainings.update', $training), $data + ['metode' => 'micro teaching'])
-                ->assertSessionHasNoErrors()->assertRedirect($list);
+                ->assertSessionHasNoErrors()->assertRedirect(route('trainings.program-details', $training));
             $this->assertSame('micro teaching', $training->fresh()->metode);
             $this->put(route('trainings.update', $training), $data + ['metode' => 'webinar'])
-                ->assertSessionHasNoErrors()->assertRedirect($list);
+                ->assertSessionHasNoErrors()->assertRedirect(route('trainings.program-details', $training));
             $this->assertSame('webinar', $training->fresh()->metode);
-            $this->get($list)->assertOk()->assertSee($name)->assertSee(route('trainings.manage', $training))
+            $detail = route('trainings.program-details', $training);
+            $this->get($list)->assertOk()->assertSee($name)->assertSee($detail)
                 ->assertSeeInOrder(['Kelola Alumni', 'Pembelajaran Mandiri dan Micro Teaching', 'Sistapraja', 'MyTalentaJabar']);
             $room = route($space.'.kelas.manage', $training);
-            $this->get(route('trainings.manage', $training))->assertRedirect($room);
+            $this->get(route('trainings.manage', $training))->assertRedirect($detail);
             $this->get(route('learning.manage', $training))->assertNotFound();
             $otherSpace = $space === 'sistapraja' ? 'my-talenta-jabar' : 'sistapraja';
             $this->get(route($otherSpace.'.kelas.manage', $training))->assertNotFound();
-            $this->get($room)->assertOk()->assertSee($name)->assertSee('Kembali ke '.$label)
-                ->assertSee('Tambah Bagian atau Aktivitas')->assertSee('Kelola Peserta');
-            $this->get(route('trainings.program-details', $training))->assertOk()
-                ->assertSee('Pendaftaran Peserta')->assertSee('Edit Pelatihan');
+            $this->get($room)->assertOk()->assertSee($name)->assertSee('Kembali ke Detail Program')->assertSee($detail)
+                ->assertSee('Tambah Bagian atau Aktivitas')->assertSee('Kelola Peserta')->assertDontSee('Ekspor Progres Peserta');
+            $this->get($detail)->assertOk()
+                ->assertSee('Pendaftaran Peserta')->assertSee('Edit Pelatihan')->assertSee($room)
+                ->assertSee('Ekspor Progres Peserta')->assertSee(route($space.'.kelas.progress.export', [$training, 'perangkat-daerah']))
+                ->assertDontSee('Tautan pendaftaran');
             $store = route($space.'.kelas.store', $training);
             $this->post(route('learning.store', $training), ['type' => 'section', 'title' => 'Materi lain'])->assertNotFound();
             $this->post($store, ['type' => 'section', 'title' => 'Materi Awal'])->assertSessionHasNoErrors()->assertRedirect($room);

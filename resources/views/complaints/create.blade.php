@@ -41,7 +41,7 @@
                     <label for="complaint-category" class="form-label">Kategori</label>
                     <select id="complaint-category" name="category" class="form-select" required>
                         <option value="">Pilih kategori</option>
-                        @foreach(\App\Models\ComplaintTicket::CATEGORIES as $key => $label)
+                        @foreach($categories as $key => $label)
                             <option value="{{ $key }}" @selected(old('category', $category) === $key)>{{ $label }}</option>
                         @endforeach
                     </select>
