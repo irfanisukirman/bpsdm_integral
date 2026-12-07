@@ -49,14 +49,18 @@ class LearningRoomTest extends TestCase
 
         $this->post($store, ['type' => 'label', 'title' => 'Materi Terjadwal', 'parent_id' => $section->id])->assertRedirect($manage);
         $activity = $section->children()->firstOrFail();
-        $this->post($store, ['type' => 'label', 'title' => 'Materi Selalu Aktif', 'parent_id' => $always->id])->assertRedirect($manage);
+        $this->post($store, [
+            'type' => 'label', 'title' => 'Materi dengan Batas Akhir', 'parent_id' => $always->id, 'active_until' => '2026-12-10',
+        ])->assertSessionHasNoErrors()->assertRedirect($manage);
         $alwaysActivity = $always->children()->firstOrFail();
+        $this->get(route('learning.edit', [$training, $alwaysActivity]))->assertOk()
+            ->assertSee('aria-describedby="learningActiveHelp">', false)->assertSee('value="2026-12-10"', false);
         $this->put(route('learning.sequence', $training), ['sequential' => true])->assertSessionHasNoErrors();
         $this->put(route('learning.publish', $training), ['published' => true])->assertSessionHasNoErrors();
         $mark = route('participant.learning.manual', [$training, $activity]);
 
         $this->travelTo(\Carbon\Carbon::parse('2026-12-07 16:59:59', 'UTC'));
-        $this->actingAs($learner)->get($room)->assertOk()->assertDontSee('Materi Terjadwal')->assertSee('Materi Selalu Aktif');
+        $this->actingAs($learner)->get($room)->assertOk()->assertDontSee('Materi Terjadwal')->assertSee('Materi dengan Batas Akhir');
         $this->post($mark)->assertForbidden();
         $this->post(route('participant.learning.manual', [$training, $alwaysActivity]))->assertRedirect();
         $this->assertTrue($alwaysActivity->progress()->where('participant_id', $participant->id)->exists());
@@ -75,6 +79,9 @@ class LearningRoomTest extends TestCase
         $this->assertNull($section->fresh()->active_from);
         $this->assertSame('2026-12-10', $section->fresh()->active_until->toDateString());
         $this->actingAs($learner)->get($room)->assertOk()->assertSee('Materi Terjadwal');
+        $this->travelTo(\Carbon\Carbon::parse('2026-12-10 17:00:00', 'UTC'));
+        $this->get($room)->assertOk()->assertSee('Bagian Selalu Aktif')->assertDontSee('Materi dengan Batas Akhir');
+        $this->post(route('participant.learning.manual', [$training, $alwaysActivity]))->assertForbidden();
     }
 
     public function test_managers_can_add_and_edit_a_link_activity_for_participants(): void

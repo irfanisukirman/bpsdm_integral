@@ -116,8 +116,7 @@ class LearningRoomController extends Controller
         if ($type === 'certificate' && !$training->isPublicProgram()) {
             throw ValidationException::withMessages(['type' => 'Aktivitas Sertifikat tersedia untuk Sistapraja dan MyTalenta Jabar.']);
         }
-        $allowsActiveDates = in_array($type, ['section', 'link'], true);
-        if ($allowsActiveDates && $activity) {
+        if ($activity) {
             $request->mergeIfMissing([
                 'active_from' => $activity->active_from?->toDateString(),
                 'active_until' => $activity->active_until?->toDateString(),
@@ -129,8 +128,8 @@ class LearningRoomController extends Controller
             'body' => ['nullable', 'string', 'max:20000'],
             'position' => ['sometimes', 'integer', 'between:0,100000'],
             'parent_id' => [Rule::requiredIf(!in_array($type, ['section', 'link'], true)), 'nullable', 'integer'],
-            'active_from' => [Rule::excludeIf(!$allowsActiveDates), 'nullable', 'date_format:Y-m-d'],
-            'active_until' => [Rule::excludeIf(!$allowsActiveDates), 'nullable', 'date_format:Y-m-d',
+            'active_from' => ['nullable', 'date_format:Y-m-d'],
+            'active_until' => ['nullable', 'date_format:Y-m-d',
                 Rule::when($request->filled('active_from'), ['after_or_equal:active_from'])],
             'due_at' => ['nullable', 'date_format:Y-m-d\TH:i'],
             'quiz_phase' => ['exclude_unless:type,quiz', 'nullable', Rule::in(array_keys(LearningActivity::QUIZ_PHASES))],
@@ -185,7 +184,7 @@ class LearningRoomController extends Controller
         $path = $uploaded ? $uploaded->store('learning/materials', 'local') : null;
         abort_if($uploaded && !$path, 500);
         try {
-            $previous = DB::transaction(function () use ($training, $activity, $type, $data, $uploaded, $path, $video, $mode, $allowsActiveDates) {
+            $previous = DB::transaction(function () use ($training, $activity, $type, $data, $uploaded, $path, $video, $mode) {
                 $locked = Training::lockForUpdate()->findOrFail($training->id);
                 if (!$activity && $type === 'certificate' && $this->activities($locked)->where('type', 'certificate')->exists()) {
                     throw ValidationException::withMessages(['type' => 'Ruang belajar ini sudah memiliki aktivitas Sertifikat.']);
@@ -219,11 +218,9 @@ class LearningRoomController extends Controller
                     'completion_mode' => in_array($type, ['section', 'certificate'], true) ? 'none' : $mode,
                     'required' => !in_array($type, ['section', 'mini_project', 'certificate'], true),
                     'due_at' => $type === 'assignment' ? ($data['due_at'] ?? null) : null,
+                    'active_from' => $data['active_from'] ?? null,
+                    'active_until' => $data['active_until'] ?? null,
                 ]);
-                if ($allowsActiveDates) {
-                    $item->active_from = $data['active_from'] ?? null;
-                    $item->active_until = $data['active_until'] ?? null;
-                }
                 if (isset($data['link_url'])) {
                     $item->link_url = $data['link_url'];
                 }

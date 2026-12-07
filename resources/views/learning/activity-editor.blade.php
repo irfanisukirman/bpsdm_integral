@@ -44,7 +44,7 @@
                 <button type="button" id="addLearningProjectGroup" class="btn btn-sm btn-outline-primary">Tambah Kelompok</button>
             </div>
             <div class="mb-3" data-learning-types="file video quiz assignment mini_project label announcement image certificate" @if($selectedType === 'link') hidden @endif>
-                <label for="learningParent" class="form-label">Bagian</label>
+                <label for="learningParent" class="form-label">Header</label>
                 <select id="learningParent" class="form-select" name="parent_id" @disabled($selectedType === 'link')>
                     <option value="">Pilih Bagian</option>
                     @foreach($sections as $section)
@@ -65,19 +65,18 @@
                 <label for="learningBody" class="form-label">Deskripsi atau Instruksi</label>
                 <textarea id="learningBody" class="form-control" name="body" rows="4">{{ old('body', $editing?->body) }}</textarea>
             </div>
-            @php($showActiveDates = in_array($selectedType, ['section', 'link'], true))
-            <fieldset class="border rounded p-3 mb-3" data-learning-types="section link" aria-describedby="learningActiveHelp" @if(!$showActiveDates) hidden @endif>
+            <fieldset class="border rounded p-3 mb-3" aria-describedby="learningActiveHelp">
                 <legend class="float-none w-auto px-2 mb-0 fs-6 fw-semibold">Masa aktif bagian <small class="text-muted fw-normal">(opsional)</small></legend>
                 <div class="row g-3">
                     <div class="col-sm-6">
                         <label for="learningActiveFrom" class="form-label">Tanggal mulai</label>
                         <input id="learningActiveFrom" type="date" name="active_from" class="form-control"
-                               value="{{ old('active_from', $editing?->active_from?->toDateString()) }}" @disabled(!$showActiveDates)>
+                               value="{{ old('active_from', $editing?->active_from?->toDateString()) }}">
                     </div>
                     <div class="col-sm-6">
                         <label for="learningActiveUntil" class="form-label">Tanggal akhir</label>
                         <input id="learningActiveUntil" type="date" name="active_until" class="form-control"
-                               value="{{ old('active_until', $editing?->active_until?->toDateString()) }}" @disabled(!$showActiveDates)>
+                               value="{{ old('active_until', $editing?->active_until?->toDateString()) }}">
                     </div>
                 </div>
                 <p id="learningActiveHelp" class="form-text mb-0">Kosongkan kedua tanggal jika tidak perlu batas waktu. Jika hanya satu tanggal diisi, batas lainnya terbuka. Tanggal mengikuti WIB.</p>
