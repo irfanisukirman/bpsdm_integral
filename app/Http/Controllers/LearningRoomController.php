@@ -61,10 +61,20 @@ class LearningRoomController extends Controller
         $this->manager($request, $training);
         if ($activity) $this->belongsToTraining($training, $activity);
 
+        $sections = $this->sections($training);
+        $targetSection = null;
+        if (!$activity && $request->query('parent_id') !== null) {
+            $parentId = filter_var($request->query('parent_id'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+            abort_if($parentId === false, 404);
+            $targetSection = $sections->find($parentId);
+            abort_unless($targetSection, 404);
+        }
+
         return view('learning.activity-editor', [
             'training' => $training,
             'programSpace' => $training->program_space,
-            'sections' => $this->sections($training),
+            'sections' => $sections,
+            'targetSection' => $targetSection,
             'editing' => $activity?->load('projectGroups'),
             'projectParticipants' => $training->participants()->where('registration_status', 'approved')->orderBy('name')->get(['id', 'name', 'nip_nik']),
             'graders' => User::eligibleTeachers()->orderBy('name')->get(['users.id', 'users.name']),

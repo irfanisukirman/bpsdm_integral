@@ -47,7 +47,17 @@ class LearningRoomTest extends TestCase
         $this->assertNull($always->active_from);
         $this->assertNull($always->active_until);
 
-        $this->post($store, ['type' => 'label', 'title' => 'Materi Terjadwal', 'parent_id' => $section->id])->assertRedirect($manage);
+        $quickAdd = route('learning.create', ['training' => $training, 'parent_id' => $section->id]);
+        $this->get($manage)->assertOk()->assertSee('href="'.$quickAdd.'"', false)
+            ->assertSee('Tambah aktivitas ke Bagian Terjadwal');
+        $this->get($quickAdd)->assertOk()->assertSee('Pilih jenis aktivitas')
+            ->assertSee('type="hidden" name="parent_id" value="'.$section->id.'"', false)
+            ->assertDontSee('value="section"', false)
+            ->assertDontSee('id="learningParent"', false);
+        $this->from($quickAdd)->post($store, ['type' => 'label', 'parent_id' => $section->id])
+            ->assertRedirect($quickAdd)->assertSessionHasErrors('title');
+        $this->post($store, ['type' => 'label', 'title' => 'Materi Terjadwal', 'parent_id' => $section->id])
+            ->assertSessionHasNoErrors()->assertRedirect($manage);
         $activity = $section->children()->firstOrFail();
         $this->post($store, [
             'type' => 'label', 'title' => 'Materi dengan Batas Akhir', 'parent_id' => $always->id, 'active_until' => '2026-12-10',

@@ -105,6 +105,8 @@
                         </div>
                         <div class="builder-actions">
                             @include('learning.order-buttons', ['target' => $section->title])
+                            <a class="btn btn-sm btn-primary" href="{{ route($training->classroomRoute('create'), ['training' => $training, 'parent_id' => $section->id]) }}"
+                               aria-label="Tambah aktivitas ke {{ $section->title }}"><i class="bx bx-plus me-1" aria-hidden="true"></i>Tambah Aktivitas</a>
                             @include('learning.activity-actions', ['item' => $section])
                         </div>
                     </div>
@@ -133,7 +135,7 @@
                                 </div>
                             </li>
                         @endforeach
-                        <li class="list-group-item text-muted builder-empty">Belum ada aktivitas. Seret aktivitas ke bagian ini atau gunakan tombol Tambah Bagian atau Aktivitas.</li>
+                        <li class="list-group-item text-muted builder-empty">Belum ada aktivitas di bagian ini.</li>
                     </ul>
                 </section>
             @empty

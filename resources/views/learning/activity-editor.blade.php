@@ -1,11 +1,15 @@
 @extends('layouts.master')
-@section('title', $editing ? 'Edit Bagian atau Aktivitas' : 'Tambah Bagian atau Aktivitas')
+@php($editorTitle = $editing ? 'Edit Bagian atau Aktivitas' : ($targetSection ? 'Tambah Aktivitas' : 'Tambah Bagian atau Aktivitas'))
+@section('title', $editorTitle)
 @section('content')
 <div class="container-xxl container-p-y">
     <a href="{{ route($training->classroomRoute('manage'), $training) }}" class="small"><i class="bx bx-arrow-back me-1" aria-hidden="true"></i>Kelola Ruang Belajar</a>
-    <h4 class="mt-2 mb-1">{{ $editing ? 'Edit Bagian atau Aktivitas' : 'Tambah Bagian atau Aktivitas' }}</h4>
+    <h4 class="mt-2 mb-1">{{ $editorTitle }}</h4>
     <p class="text-muted">{{ $training->nama_pelatihan }}</p>
     <div class="card card-body" style="max-width: 48rem">
+        @if($targetSection)
+            <p class="mb-3"><i class="bx bx-folder-open me-1 text-primary" aria-hidden="true"></i>Header <strong>{{ $targetSection->title }}</strong></p>
+        @endif
         @if($errors->any())
             <div class="alert alert-danger" role="alert">
                 <ul class="mb-0 ps-3">
@@ -16,14 +20,21 @@
         <form method="POST" enctype="multipart/form-data" action="{{ $editing ? route($training->classroomRoute('update'), [$training, $editing]) : route($training->classroomRoute('store'), $training) }}">
             @csrf
             @if($editing) @method('PUT') @endif
-            @php($selectedType = $editing?->type ?? old('type', 'section'))
+            @php($selectedType = $editing?->type ?? old('type', $targetSection ? '' : 'section'))
+            @if($targetSection)
+                <input type="hidden" name="parent_id" value="{{ $targetSection->id }}">
+            @endif
             <div class="mb-3">
                 <label for="learningType" class="form-label">Jenis</label>
                 @if($editing)
                     <input type="hidden" name="type" value="{{ $editing->type }}">
                 @endif
-                <select class="form-select" id="learningType" name="type" @disabled($editing)>
+                <select class="form-select" id="learningType" name="type" required @disabled($editing)>
+                    @if($targetSection)
+                        <option value="" disabled @selected($selectedType === '')>Pilih jenis aktivitas</option>
+                    @endif
                     @foreach(['section' => 'Bagian / Header', ...\App\Models\LearningActivity::TYPES] as $type => $label)
+                        @continue($type === 'section' && $targetSection)
                         @continue($type === 'certificate' && !$training->isPublicProgram())
                         <option value="{{ $type }}" @selected($selectedType === $type)>{{ $label }}</option>
                     @endforeach
@@ -43,6 +54,7 @@
                 </template>
                 <button type="button" id="addLearningProjectGroup" class="btn btn-sm btn-outline-primary">Tambah Kelompok</button>
             </div>
+            @unless($targetSection)
             <div class="mb-3" data-learning-types="file video quiz assignment mini_project label announcement image certificate" @if($selectedType === 'link') hidden @endif>
                 <label for="learningParent" class="form-label">Header</label>
                 <select id="learningParent" class="form-select" name="parent_id" @disabled($selectedType === 'link')>
@@ -52,6 +64,7 @@
                     @endforeach
                 </select>
             </div>
+            @endunless
             <div class="mb-3">
                 <label id="learningTitleLabel" for="learningTitle" class="form-label">{{ $selectedType === 'link' ? 'Nama Link' : 'Judul' }}</label>
                 <input id="learningTitle" class="form-control" name="title" maxlength="255" value="{{ old('title', $editing?->title) }}" required>
