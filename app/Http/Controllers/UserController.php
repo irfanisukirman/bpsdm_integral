@@ -2,12 +2,9 @@
 
 namespace App\Http\Controllers;
 
-use App\Exports\ParticipantUserRecapExport;
 use App\Models\User;
 use App\Services\ParticipantUserRecap;
-use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -75,32 +72,7 @@ class UserController extends Controller
     }
     public function exportParticipantRecap(Request $request, ParticipantUserRecap $recap)
     {
-        [$byMunicipality, $groupId, $search] = $recap->filters($request);
-        $scope = $byMunicipality ? 'kabupaten-kota' : 'instansi';
-        $key = 'participant-recap-export:'.$request->user()->id.':'.hash('sha256', serialize([$scope, $groupId, $search]));
-
-        try {
-            return Cache::lock($key.':lock', 180)->block(5, function () use ($recap, $byMunicipality, $groupId, $search, $scope, $key) {
-                $progress = Cache::get($key, ['last_id' => 0, 'batch' => 0]);
-                [$participants, $lastId] = $recap->exportBatch($byMunicipality, $groupId, $search, $progress['last_id']);
-                if ($participants->isEmpty()) {
-                    return back()->with('recap_export_status', 'Tidak ada peserta tersisa untuk diekspor dengan filter ini.');
-                }
-
-                $batch = $progress['batch'] + 1;
-                $download = Excel::download(
-                    new ParticipantUserRecapExport($participants, $byMunicipality),
-                    "rekap-peserta-{$scope}-batch-{$batch}.xlsx",
-                );
-                if (! Cache::forever($key, ['last_id' => $lastId, 'batch' => $batch])) {
-                    return back()->with('recap_export_status', 'Progres ekspor gagal disimpan. Silakan coba lagi.');
-                }
-
-                return $download;
-            });
-        } catch (LockTimeoutException) {
-            return back()->with('recap_export_status', 'Ekspor sebelumnya masih diproses. Silakan coba lagi sebentar.');
-        }
+        return $recap->download($request);
     }
 
     public function store(Request $request)
@@ -260,10 +232,11 @@ class UserController extends Controller
         if ($request->role !== 'admin_aset' && $request->bidang === 'Pengelola Aset') {
             throw \Illuminate\Validation\ValidationException::withMessages(['bidang' => 'Bidang Pengelola Aset hanya untuk role Admin Pengelola Aset.']);
         }
-        $request->validate([
+        $validated = $request->validate([
             'name'     => 'required|string|max:255',
             // Update username ditambahkan, dengan validasi ignore ID agar tidak error "sudah dipakai" oleh dirinya sendiri
             'username' => 'required|string|unique:users,username,' . $user->id,
+            'profile_category' => ['sometimes', 'nullable', Rule::in(array_keys(User::PROFILE_CATEGORIES))],
             'nip_nik'  => 'nullable|string|max:50',
             'role'     => 'required|in:superadmin,admin_bidang,admin_aset,pengelola_magang,resepsionis,pengelola_keuangan,manajemen_mutu,kasubag_pppk_pw,pengajar,participant,mitra,penandatangan',
             'whatsapp' => 'required|numeric',
@@ -282,6 +255,7 @@ class UserController extends Controller
         $effectiveRole = $preservePendingRequest ? 'participant' : $request->role;
 
         $user->update([
+            ...array_intersect_key($validated, ['profile_category' => true]),
             'name'     => $request->name,
             'user_type' => $userType,
             'user_type_status' => $preservePendingRequest ? 'pending' : 'approved',

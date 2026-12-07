@@ -2,10 +2,13 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\UsesLearningDatabase;
 use Illuminate\Database\Eloquent\Model;
 
 class LearningProgress extends Model
 {
+    use UsesLearningDatabase;
+
     protected $table = 'learning_progress';
     protected $guarded = ['id', 'learning_activity_id'];
     protected $casts = [

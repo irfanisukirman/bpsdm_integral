@@ -30,7 +30,7 @@ class TrainingCertificateController extends Controller
         $participants = Participant::with(['user','pasFotoFile'])
             ->where('training_id',$training->id)->where('registration_status','approved')->orderBy('name')->get();
         if ($training->isPublicProgram()) {
-            $eligibleIds = app(LearningCompletion::class)->completedParticipantIds($participants)->flip();
+            $eligibleIds = app(LearningCompletion::class)->byParticipant($participants)->filter(fn ($progress) => $progress['learning_complete'])->keys()->flip();
             $participants = $participants->filter(fn ($participant) => $eligibleIds->has($participant->id));
         }
         $certificates = ParticipantCertificate::with(['electronicSignatureDocuments.actions'])->where('training_id',$training->id)->get()->keyBy('participant_id');
@@ -208,7 +208,7 @@ class TrainingCertificateController extends Controller
                         })->limit(2)->get();
                     $participant = $matches->firstWhere('user_id', $learner->id) ?? ($matches->count() === 1 ? $matches->first() : null);
                     abort_unless($participant, 403);
-                    if (!app(LearningCompletion::class)->forParticipant($participant)['complete']) {
+                    if (!app(LearningCompletion::class)->forParticipant($participant)['learning_complete']) {
                         throw ValidationException::withMessages(['certificate' => 'Selesaikan aktivitas pembelajaran sebelum membuat sertifikat.']);
                     }
                     if ($participant->certificate?->generated_file_path || $participant->certificate?->final_file_path) {
@@ -358,9 +358,11 @@ class TrainingCertificateController extends Controller
                 || (filled($user->nip_nik) && $participant->nip_nik === $user->nip_nik), 403);
             if ($certificate->training->isPublicProgram()) {
                 abort_unless($certificate->training->learning_published && $participant->registration_status === 'approved'
-                    && app(LearningCompletion::class)->forParticipant($participant)['complete'], 403);
+                    && app(LearningCompletion::class)->forParticipant($participant)['learning_complete'], 403);
             }
-            $certificate->update(['downloaded_at' => now()]);
+            if (!$certificate->downloaded_at) {
+                $certificate->newQuery()->whereKey($certificate->id)->whereNull('downloaded_at')->update(['downloaded_at' => now()]);
+            }
         } else {
             $this->authorizeTraining($certificate->training);
         }

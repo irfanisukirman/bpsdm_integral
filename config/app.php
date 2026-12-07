@@ -2,6 +2,8 @@
 
 return [
 
+    'runtime' => env('INTEGRAL_RUNTIME', 'web'),
+
     /*
     |--------------------------------------------------------------------------
     | Application Name

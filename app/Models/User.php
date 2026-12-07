@@ -20,6 +20,11 @@ class User extends Authenticatable
         return self::PROFILE_CATEGORIES[$this->profile_category] ?? null;
     }
 
+    public function institutionMunicipality()
+    {
+        return $this->belongsTo(InstitutionMunicipality::class);
+    }
+
     public function learningOrganizer()
     {
         return $this->belongsTo(LearningOrganizer::class);

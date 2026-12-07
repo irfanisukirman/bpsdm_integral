@@ -171,13 +171,16 @@ class TrainingProgramSpaceTest extends TestCase
 
         [$material, $next] = $section->children()->where('type', 'label')->get()->all();
         $this->post(route('participant.learning.manual', [$training, $material]))->assertRedirect();
-        $this->get($active)->assertOk()->assertSee('aria-valuenow="50"', false);
+        $this->get($active)->assertOk()->assertSee('aria-valuenow="33"', false);
         $this->post(route('participant.learning.manual', [$training, $next]))->assertRedirect();
+        $this->get($active)->assertOk()->assertSee('aria-valuenow="66"', false);
+        $this->get($room)->assertOk()->assertSee('66%')->assertSee('Unduh Sertifikat')->assertSee($download);
+        $this->get($history)->assertOk()->assertSee('Belum Selesai')->assertSee($download);
+        $this->get($download)->assertDownload($learner->nip_nik.'.pdf');
         $this->get($active)->assertOk()->assertDontSee('id="independent-training-title"', false);
         $this->get(route('participant.sistapraja'))->assertOk()->assertDontSee('>Kelas Bersertifikat</h3>', false);
-        $this->get($room)->assertOk()->assertSee('100%')->assertSee('Unduh Sertifikat')->assertSee($download);
+        $this->get($room)->assertOk()->assertSee('100%')->assertSee('Unduh Sertifikat');
         $this->get($history)->assertOk()->assertSee('Belajar Lagi')->assertSee('aria-valuenow="100"', false)->assertSee($download);
-        $this->get($download)->assertDownload($learner->nip_nik.'.pdf');
         $this->actingAs($admin)->get($settingRoute)->assertOk()
             ->assertViewHas('participants', fn ($participants) => $participants->contains('id', $participant->id));
     }

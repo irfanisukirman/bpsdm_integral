@@ -1,45 +1,50 @@
 @extends('layouts.master')
 @section('title', 'Ruang Belajar Digital')
 @push('styles')
-<style>
-    .learning-layout { display: grid; grid-template-columns: minmax(14rem, 19rem) minmax(0, 1fr); gap: 1.25rem; align-items: start; }
-    .learning-navigation { position: sticky; top: 5rem; max-height: 75vh; overflow: auto; }
-    .learning-ring { --ring-color: var(--bs-success, #198754); display: grid; place-items: center; width: 3.25rem; height: 3.25rem; flex: 0 0 3.25rem; border-radius: 50%; background: conic-gradient(var(--ring-color) var(--progress), var(--bs-border-color, #d9dee3) 0); }
-    .learning-ring span { display: grid; place-items: center; width: 2.75rem; height: 2.75rem; border-radius: 50%; background: var(--integral-surface, #fff); font-weight: 700; font-size: .8rem; }
-    .learning-item { scroll-margin-top: 6rem; }
-    .learning-nav-item { display: flex; justify-content: space-between; align-items: center; gap: .75rem; padding-block: .35rem; overflow-wrap: anywhere; }
-    .learning-check { display: inline-grid; place-items: center; width: 1.35rem; height: 1.35rem; padding: 0; flex: 0 0 auto; border: 2px solid currentColor; border-radius: .25rem; vertical-align: middle; background: transparent; }
-    .learning-check-auto { border-style: dashed; }
-    button.learning-check:hover { background: var(--bs-success-bg-subtle, #d1e7dd); }
-    .learning-embed { display: block; width: 100%; max-width: 48rem; min-height: 200px; aspect-ratio: 16 / 9; border: 0; }
-    @media (max-width: 991.98px) { .learning-layout { grid-template-columns: minmax(0, 1fr); } .learning-navigation { position: static; max-height: none; } }
-</style>
+<link rel="stylesheet" href="{{ asset('assets/css/learning-room.css') }}?v=4">
 @endpush
 @section('content')
-<div class="container-xxl container-p-y">
-    @if($training->isPublicProgram())
-        <a href="{{ route('participant.trainings') }}" class="small"><i class="bx bx-arrow-back me-1" aria-hidden="true"></i>Kembali ke Daftar Pelatihan</a>
-    @else
-        <a href="{{ route('participant.training.show', $training) }}" class="small"><i class="bx bx-arrow-back me-1"></i>Detail Pelatihan</a>
-    @endif
-    @if($training->learningOrganizer)
-        <div class="d-flex align-items-center gap-3 my-3">
-            <img src="{{ $training->learningOrganizer->logo_url }}" alt="" width="48" height="48"
-                class="rounded border p-1" style="object-fit: contain">
+@php
+    $sectionColors = ['emerald', 'teal', 'violet', 'amber', 'blue', 'rose'];
+    $activityIcons = [
+        'file' => 'bx-file', 'video' => 'bx-play-circle', 'quiz' => 'bx-list-check',
+        'certificate' => 'bx-medal', 'assignment' => 'bx-task', 'mini_project' => 'bx-layer',
+        'label' => 'bx-book-open', 'announcement' => 'bx-megaphone', 'image' => 'bx-image',
+    ];
+    $nextActivity = $countedActivities->first(fn ($activity) => !isset($blocked[$activity->id])
+        && ($activity->type !== 'certificate' || $learningComplete)
+        && !$activity->isChecked($completed->get($activity->id), $certificate));
+@endphp
+<div class="container-xxl container-p-y learning-room">
+    <a class="learning-back" href="{{ $training->isPublicProgram() ? route('participant.trainings') : route('participant.training.show', $training) }}">
+        <i class="bx bx-arrow-back" aria-hidden="true"></i>
+        {{ $training->isPublicProgram() ? 'Kembali ke Daftar Pelatihan' : 'Detail Pelatihan' }}
+    </a>
+    <header class="learning-hero mb-4">
+        <div class="learning-hero-identity">
+            @if($training->learningOrganizer)
+                <img class="learning-organizer-logo" src="{{ $training->learningOrganizer->logo_url }}" alt="" width="56" height="56">
+            @endif
             <div>
-                <h4 class="mb-1">{{ $training->nama_pelatihan }}</h4>
-                <p class="text-muted mb-0">{{ $training->learningOrganizer->name }} &middot; Ruang Belajar Digital</p>
+                <p class="learning-hero-label">Ruang Belajar Digital</p>
+                <h1>{{ $training->nama_pelatihan }}</h1>
+                @if($training->learningOrganizer)
+                    <p class="learning-organizer-name">{{ $training->learningOrganizer->name }}</p>
+                @endif
             </div>
         </div>
-    @else
-        <h4 class="mt-2 mb-1">Ruang Belajar Digital</h4>
-        <p class="text-muted">{{ $training->nama_pelatihan }}</p>
-    @endif
+        @if($nextActivity)
+            <a class="learning-resume" href="#aktivitas-{{ $nextActivity->id }}">
+                <div><strong>{{ $finishedCount ? 'Lanjutkan Belajar' : 'Mulai Belajar' }}</strong><span>{{ $nextActivity->title }}</span></div>
+                <i class="bx bx-right-arrow-alt" aria-hidden="true"></i>
+            </a>
+        @endif
+    </header>
     @if(session('success'))<div class="alert alert-success" role="status">{{ session('success') }}</div>@endif
     @if($errors->any())<div class="alert alert-danger" role="alert">{{ $errors->first() }}</div>@endif
     <div class="learning-layout">
     <nav class="card learning-navigation" aria-label="Daftar isi ruang belajar">
-        <div class="card-body d-flex align-items-center justify-content-between gap-2 border-bottom">
+        <div class="learning-nav-heading d-flex align-items-center justify-content-between gap-2">
             <div>
                 <h5 class="mb-1">Daftar Isi</h5>
                 <small class="text-muted">{{ $finishedCount }} dari {{ $countedActivities->count() }} aktivitas selesai</small>
@@ -47,17 +52,17 @@
             <div class="learning-ring" style="--progress: {{ $percent }}%" role="progressbar" aria-label="Progres kelas" aria-valuenow="{{ $percent }}" aria-valuemin="0" aria-valuemax="100"><span>{{ $percent }}%</span></div>
         </div>
         @foreach($sections as $section)
-            <details class="px-3 py-2 border-bottom" open>
-                <summary class="fw-semibold">{{ $section->title }}</summary>
+            <details class="learning-nav-section" data-tone="{{ $sectionColors[$loop->index % count($sectionColors)] }}" open>
+                <summary><i class="bx bx-folder" aria-hidden="true"></i><span>{{ $section->title }}</span><i class="bx bx-chevron-down learning-chevron" aria-hidden="true"></i></summary>
                 @foreach($section->children as $activity)
-                    @if(isset($blocked[$activity->id]))
+                    @if(isset($blocked[$activity->id]) || ($activity->type === 'certificate' && !$learningComplete))
                         <span class="learning-nav-item text-muted" aria-disabled="true">
-                            <span>{{ $activity->title }}</span>
-                            @include('learning.activity-state', ['entry' => null, 'locked' => $blocked[$activity->id]])
+                            <span class="learning-nav-title"><i class="bx {{ $activityIcons[$activity->type] ?? 'bx-circle' }}" aria-hidden="true"></i>{{ $activity->title }}</span>
+                            @include('learning.activity-state', ['entry' => null, 'locked' => true])
                         </span>
                     @else
                         <a class="learning-nav-item" href="#aktivitas-{{ $activity->id }}">
-                            <span>{{ $activity->title }}</span>
+                            <span class="learning-nav-title"><i class="bx {{ $activityIcons[$activity->type] ?? 'bx-circle' }}" aria-hidden="true"></i>{{ $activity->title }}</span>
                             @include('learning.activity-state', ['entry' => $completed->get($activity->id), 'locked' => null])
                         </a>
                     @endif
@@ -67,20 +72,37 @@
     </nav>
     <div>
     @if($courseComplete)
-        <div class="alert alert-success" role="status">Semua aktivitas selesai.</div>
+        <div class="alert alert-success" role="status"><i class="bx bx-check-circle me-2" aria-hidden="true"></i>Semua aktivitas selesai.</div>
     @endif
-    @foreach($sections as $section)
-        <section class="card mb-4">
-            <div class="card-header"><h5 class="mb-1">{{ $section->title }}</h5>@if($section->body)<p class="text-muted mb-0">{{ $section->body }}</p>@endif</div>
+    @forelse($sections as $section)
+        @php($sectionProgress = app(\App\Services\LearningCompletion::class)->summarize($section->children, $completed, $certificate))
+        <details class="card learning-section mb-4" open data-tone="{{ $sectionColors[$loop->index % count($sectionColors)] }}" aria-labelledby="bagian-{{ $section->id }}">
+            <summary class="learning-section-header">
+                <span class="learning-section-icon"><i class="bx bx-folder-open" aria-hidden="true"></i></span>
+                <div>
+                    <h2 id="bagian-{{ $section->id }}">{{ $section->title }}</h2>
+                    @if($section->body)<p>{{ $section->body }}</p>@endif
+                </div>
+                <span class="learning-section-progress">
+                    @if($sectionProgress['total'])
+                        <span>{{ $sectionProgress['finished'] }}/{{ $sectionProgress['total'] }} selesai <strong>{{ $sectionProgress['percent'] }}%</strong></span>
+                        <progress value="{{ $sectionProgress['finished'] }}" max="{{ $sectionProgress['total'] }}" aria-label="Progres {{ $section->title }}"></progress>
+                    @endif
+                </span>
+                <i class="bx bx-chevron-down learning-section-chevron" aria-hidden="true"></i>
+            </summary>
             @foreach($section->children as $activity)
                 @php($entry = $completed->get($activity->id))
                 @php($locked = $blocked[$activity->id] ?? null)
-                <article class="card-body border-top learning-item" id="aktivitas-{{ $activity->id }}">
-                    <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
-                        <h6 class="mb-0">{{ $activity->title }}</h6>
-                        @if($activity->type !== 'label')<span class="small text-muted">{{ \App\Models\LearningActivity::TYPES[$activity->type] }}</span>@endif
-                        @if($activity->type === 'mini_project')<span class="badge bg-label-secondary">Opsional</span>@endif
-                        <div class="ms-auto">
+                <article @class(['learning-item', 'learning-item-locked' => $locked]) id="aktivitas-{{ $activity->id }}">
+                    <div class="learning-item-heading">
+                        <span class="learning-activity-icon"><i class="bx {{ $activityIcons[$activity->type] ?? 'bx-circle' }}" aria-hidden="true"></i></span>
+                        <div class="learning-item-title">
+                            <h3>{{ $activity->title }}</h3>
+                            @if($activity->type !== 'label')<span class="small text-muted">{{ \App\Models\LearningActivity::TYPES[$activity->type] }}</span>@endif
+                            @if($activity->type === 'mini_project')<span class="badge bg-label-secondary ms-1">Opsional</span>@endif
+                        </div>
+                        <div>
                             @if(!$locked && $activity->completionMode() === 'manual' && !$activity->isChecked($entry)
                                 && ($activity->type !== 'quiz' || $entry)
                                 && ($activity->type !== 'assignment' || $entry?->path))
@@ -89,21 +111,25 @@
                                     <button class="learning-check text-success" aria-label="Tandai {{ $activity->title }} selesai" title="Tandai selesai"></button>
                                 </form>
                             @else
-                                @include('learning.activity-state')
+                                @include('learning.activity-state', ['locked' => $locked || ($activity->type === 'certificate' && !$learningComplete)])
                             @endif
                         </div>
                     </div>
+                    <div class="learning-item-content">
                     @if($locked)
                         <p class="small text-muted mb-0">Selesaikan <strong>{{ $locked }}</strong> terlebih dahulu.</p>
                     @else
                     @if($activity->body)<p class="text-break" style="white-space: pre-line">{{ $activity->body }}</p>@endif
                     @if($activity->type === 'certificate')
-                        @if(!$courseComplete)
+                        @if(!$learningComplete)
                             <p class="small text-muted mb-0">Selesaikan aktivitas pembelajaran untuk membuka sertifikat.</p>
                         @elseif($certificate?->final_file_path && $certificate?->sent_at)
-                            <a href="{{ route('participant-certificates.download', $certificate) }}" class="btn btn-sm btn-success">
-                                <i class="bx bx-download me-1" aria-hidden="true"></i>Unduh Sertifikat
-                            </a>
+                            <form method="GET" action="{{ route('participant-certificates.download', $certificate) }}" data-learning-download>
+                                <button class="btn btn-sm btn-success" data-filename="{{ preg_replace('/[^A-Za-z0-9_-]/', '', $certificate->participant->nip_nik) }}.pdf">
+                                    <i class="bx bx-download me-1" aria-hidden="true"></i>Unduh Sertifikat
+                                </button>
+                                <p hidden class="text-danger small mt-2 mb-0" role="alert"></p>
+                            </form>
                         @elseif($certificate?->generated_file_path && !$certificate->final_file_path)
                             <p class="small text-muted mb-0">Sertifikat sudah dibuat dan menunggu tanda tangan.</p>
                         @elseif($canRequestCertificate)
@@ -212,10 +238,16 @@
                         @endif
                     @endif
                     @endif
+                    </div>
                 </article>
             @endforeach
-        </section>
-    @endforeach
+        </details>
+    @empty
+        <div class="card card-body text-center py-5">
+            <i class="bx bx-book-open fs-3 mb-2" aria-hidden="true"></i>
+            <p class="mb-0">Materi pembelajaran belum tersedia.</p>
+        </div>
+    @endforelse
     </div>
     </div>
 </div>
@@ -223,6 +255,23 @@
 @push('js')
 <script src="{{ asset('assets/js/learning-video.js') }}?v=3" defer></script>
 <script>
+function openLearningSection(fragment) {
+    if (!/^#aktivitas-[0-9]+$/.test(fragment)) return;
+
+    const activity = document.getElementById(fragment.slice(1));
+    const section = activity?.closest('details.learning-section');
+    if (section && !section.open) {
+        section.open = true;
+        activity.scrollIntoView();
+    }
+}
+
+document.querySelectorAll('.learning-room a[href^="#aktivitas-"]').forEach(link => {
+    link.addEventListener('click', () => openLearningSection(link.hash));
+});
+window.addEventListener('hashchange', () => openLearningSection(window.location.hash));
+openLearningSection(window.location.hash);
+
 document.querySelectorAll('[data-certificate-request]').forEach(form => {
     form.addEventListener('submit', () => {
         const button = form.querySelector('button');
@@ -240,7 +289,8 @@ document.querySelectorAll('[data-learning-download]').forEach(form => {
         button.disabled = true;
         error.hidden = true;
         try {
-            const response = await fetch(form.action, {method: 'POST', body: new FormData(form)});
+            const options = form.method === 'post' ? {method: 'POST', body: new FormData(form)} : {};
+            const response = await fetch(form.action, options);
             if (!response.ok || !response.headers.has('Content-Disposition')) throw new Error();
             const url = URL.createObjectURL(await response.blob());
             const link = document.createElement('a');

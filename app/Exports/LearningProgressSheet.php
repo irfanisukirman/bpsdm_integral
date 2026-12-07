@@ -4,6 +4,7 @@ namespace App\Exports;
 
 use App\Models\LearningActivity;
 use App\Models\LearningProgress;
+use App\Models\ParticipantCertificate;
 use App\Models\Training;
 use Generator;
 use Illuminate\Support\Collection;
@@ -76,7 +77,10 @@ class LearningProgressSheet extends DefaultValueBinder implements FromGenerator,
             $participants->whereRaw($groupColumn.' = ?', [$this->selectedGroup]);
         }
 
+        $includesCertificate = $this->activities->contains('type', 'certificate');
         foreach ($participants->lazy(500)->chunk(500) as $batch) {
+            $certificates = $includesCertificate ? ParticipantCertificate::whereIn('participant_id', $batch->pluck('id'))
+                ->get(['participant_id', 'downloaded_at'])->keyBy('participant_id') : collect();
             $progress = LearningProgress::whereIn('participant_id', $batch->pluck('id'))
                 ->whereIn('learning_activity_id', $this->activities->pluck('id'))
                 ->get(['participant_id', 'learning_activity_id', 'manual_checked', 'automatic_checked',
@@ -85,6 +89,7 @@ class LearningProgressSheet extends DefaultValueBinder implements FromGenerator,
 
             foreach ($batch as $participant) {
                 $entries = $progress->get($participant->id)?->keyBy('learning_activity_id') ?? collect();
+                $certificate = $certificates->get($participant->id);
                 $identity = [
                     $participant->name, $participant->nip_nik,
                     ...($this->byMunicipality
@@ -94,36 +99,40 @@ class LearningProgressSheet extends DefaultValueBinder implements FromGenerator,
 
                 if ($this->grades) {
                     yield [...$identity, ...$this->activities->map(
-                        fn (LearningActivity $activity) => $this->grade($activity, $entries->get($activity->id))
+                        fn (LearningActivity $activity) => $this->grade($activity, $entries->get($activity->id), $certificate)
                     )->all()];
                     continue;
                 }
 
-                $checked = $this->countedActivities->filter(fn (LearningActivity $activity) => $activity->isChecked($entries->get($activity->id)));
+                $checked = $this->countedActivities->filter(fn (LearningActivity $activity) => $activity->isChecked($entries->get($activity->id), $certificate));
                 $total = $this->countedActivities->count();
 
                 yield [
                     ...$identity,
                     $checked->count(), $total, $total ? $checked->count() / $total : 0,
                     ...$this->activities->map(fn (LearningActivity $activity) =>
-                        $this->completionDate($activity, $entries->get($activity->id)))->all(),
+                        $this->completionDate($activity, $entries->get($activity->id), $certificate))->all(),
                 ];
             }
         }
     }
 
-    private function grade(LearningActivity $activity, ?LearningProgress $entry): int|float
+    private function grade(LearningActivity $activity, ?LearningProgress $entry, ?ParticipantCertificate $certificate): int|float
     {
         return match ($activity->type) {
             'quiz' => isset($entry?->result['score']) ? $entry->quizGrade($activity->quiz['grade_method'] ?? 'highest') : 0,
             'assignment', 'mini_project' => (float) ($entry?->result['score'] ?? 0),
-            default => $activity->isChecked($entry) ? 100 : 0,
+            default => $activity->isChecked($entry, $certificate) ? 100 : 0,
         };
     }
 
-    private function completionDate(LearningActivity $activity, ?LearningProgress $entry): ?float
+    private function completionDate(LearningActivity $activity, ?LearningProgress $entry, ?ParticipantCertificate $certificate): ?float
     {
-        if (!$activity->isChecked($entry)) return null;
+        if (!$activity->isChecked($entry, $certificate)) return null;
+
+        if ($activity->type === 'certificate') {
+            return Date::dateTimeToExcel($certificate->downloaded_at->copy()->setTimezone('Asia/Jakarta'));
+        }
 
         $time = $activity->completionMode() === 'manual'
             ? ($entry->manual_completed_at ?? $entry->updated_at)

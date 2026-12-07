@@ -19,6 +19,8 @@ return [
 
     'default' => env('DB_CONNECTION', 'sqlite'),
 
+    'learning_database' => env('DB_LEARNING_DATABASE'),
+
     /*
     |--------------------------------------------------------------------------
     | Database Connections

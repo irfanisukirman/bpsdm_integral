@@ -2,8 +2,18 @@
 @section('title', 'Rekap Peserta')
 
 @section('content')
+@php
+    $isOrganizerRecap = isset($organizer);
+    $usersIndexRoute = $isOrganizerRecap ? 'organizer.participants' : 'users.index';
+    $recapExportRoute = $isOrganizerRecap ? 'organizer.participants.recap.export' : 'users.recap.export';
+@endphp
 <div class="container-xxl flex-grow-1 container-p-y">
+    @if($isOrganizerRecap)
+        <h1 class="h4 fw-bold mb-1">Kelola User</h1>
+        <p class="text-muted mb-4">{{ $organizer->name }}</p>
+    @else
     <h4 class="fw-bold py-3 mb-4"><span class="text-muted fw-light">Sistem /</span> Kelola Pengguna</h4>
+    @endif
     @include('users.navigation', ['recapActive' => true])
 
     <section class="card shadow-sm border-0" aria-labelledby="participantRecapTitle">
@@ -11,14 +21,15 @@
             <h5 class="fw-bold mb-1" id="participantRecapTitle">Rekap Peserta</h5>
             <p class="text-muted mb-4">Riwayat menampilkan pelatihan dengan presensi hadir, evaluasi peserta, atau kiriman di forum pelatihan.</p>
 
-            <form method="GET" action="{{ route('users.index') }}" class="row g-3 align-items-end">
+            <form method="GET" action="{{ route($usersIndexRoute) }}" class="row g-3 align-items-end">
                 <input type="hidden" name="tab" value="rekap-peserta">
+                @unless($isOrganizerRecap)
                 <input type="hidden" name="group" value="{{ $byMunicipality ? 'kabupaten-kota' : 'instansi' }}">
                 <div class="col-sm-6 col-xl-3">
                     <div class="form-label fw-semibold">Rekap berdasarkan</div>
                     <div class="d-flex flex-wrap gap-1" aria-label="Rekap berdasarkan wilayah kerja">
-                        <a class="btn btn-sm {{ $byMunicipality ? 'btn-outline-primary' : 'btn-primary' }}" href="{{ route('users.index', ['tab' => 'rekap-peserta', 'search' => $search ?: null]) }}" @unless($byMunicipality) aria-current="page" @endunless>Instansi Provinsi</a>
-                        <a class="btn btn-sm {{ $byMunicipality ? 'btn-primary' : 'btn-outline-primary' }}" href="{{ route('users.index', ['tab' => 'rekap-peserta', 'group' => 'kabupaten-kota', 'search' => $search ?: null]) }}" @if($byMunicipality) aria-current="page" @endif>Kabupaten/Kota</a>
+                        <a class="btn btn-sm {{ $byMunicipality ? 'btn-outline-primary' : 'btn-primary' }}" href="{{ route($usersIndexRoute, ['tab' => 'rekap-peserta', 'search' => $search ?: null]) }}" @unless($byMunicipality) aria-current="page" @endunless>Instansi Provinsi</a>
+                        <a class="btn btn-sm {{ $byMunicipality ? 'btn-primary' : 'btn-outline-primary' }}" href="{{ route($usersIndexRoute, ['tab' => 'rekap-peserta', 'group' => 'kabupaten-kota', 'search' => $search ?: null]) }}" @if($byMunicipality) aria-current="page" @endif>Kabupaten/Kota</a>
                     </div>
                 </div>
                 <div class="col-sm-6 col-xl-4">
@@ -30,6 +41,12 @@
                         @endforeach
                     </select>
                 </div>
+                @else
+                <div class="col-sm-6 col-xl-7">
+                    <div class="form-label fw-semibold">Rekap berdasarkan {{ $byMunicipality ? 'Kabupaten/Kota Tempat Kerja' : 'Perangkat Daerah/Instansi' }}</div>
+                    <div class="form-control-plaintext">{{ $organizer->directoryScopeName() ?? 'Lingkup peserta belum ditetapkan' }}</div>
+                </div>
+                @endunless
                 <div class="col-sm-8 col-xl-3">
                     <label class="form-label fw-semibold" for="recapSearch">Cari Peserta</label>
                     <input type="search" class="form-control" name="search" id="recapSearch" value="{{ $search }}" placeholder="Nama, NIP, atau NIK" maxlength="100">
@@ -46,16 +63,16 @@
         <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 px-4 py-3">
             <span class="fw-semibold">{{ number_format($participants->total(), 0, ',', '.') }} peserta</span>
             <div class="d-flex flex-wrap align-items-center gap-3">
-                @if($groupId || $search !== '')
-                    <a href="{{ route('users.index', ['tab' => 'rekap-peserta', 'group' => $byMunicipality ? 'kabupaten-kota' : null]) }}">Hapus filter</a>
+                @if((!$isOrganizerRecap && $groupId) || $search !== '')
+                    <a href="{{ route($usersIndexRoute, ['tab' => 'rekap-peserta', 'group' => !$isOrganizerRecap && $byMunicipality ? 'kabupaten-kota' : null]) }}">Hapus filter</a>
                 @endif
-                <form method="POST" action="{{ route('users.recap.export', [
-                    'group' => $byMunicipality ? 'kabupaten-kota' : null,
-                    'group_id' => $groupId ?: null,
+                <form method="POST" action="{{ route($recapExportRoute, [
+                    'group' => !$isOrganizerRecap && $byMunicipality ? 'kabupaten-kota' : null,
+                    'group_id' => $isOrganizerRecap ? null : ($groupId ?: null),
                     'search' => $search !== '' ? $search : null,
                 ]) }}">
                     @csrf
-                    <button type="submit" class="btn btn-sm btn-outline-primary" aria-describedby="recapExportHelp"><i class="bx bx-download me-1" aria-hidden="true"></i>Unduh Batch Excel</button>
+                    <button type="submit" @disabled($isOrganizerRecap && !$participants->total()) class="btn btn-sm btn-outline-primary" aria-describedby="recapExportHelp"><i class="bx bx-download me-1" aria-hidden="true"></i>Unduh Batch Excel</button>
                 </form>
             </div>
         </div>

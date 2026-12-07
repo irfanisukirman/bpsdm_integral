@@ -40,7 +40,12 @@
                 </thead>
                 <tbody class="table-border-bottom-0">
                     @forelse($history as $index => $h)
-                    @php($finished = $completion[$h->id])
+                    @php
+                        $finished = $completion[$h->id];
+                        $certificateEligible = $h->training->isPublicProgram()
+                            ? ($programProgress->get($h->id)['learning_complete'] ?? false)
+                            : $finished;
+                    @endphp
                     <tr>
                         <td>{{ ($history->firstItem() ?? 1) + $index }}</td>
                         <td>
@@ -63,9 +68,9 @@
                             @endif
                         </td>
                         <td class="text-center">
-                            @if($finished && $h->certificate?->final_file_path && $h->certificate?->sent_at)
+                            @if($certificateEligible && $h->certificate?->final_file_path && $h->certificate?->sent_at)
                                 <a href="{{route('participant-certificates.download',$h->certificate)}}" class="btn btn-sm btn-icon btn-success" title="Download sertifikat PDF"><i class="bx bx-download"></i></a>
-                            @elseif($finished && $h->training->isPublicProgram() && $h->certificate?->generated_file_path && !$h->certificate->final_file_path)
+                            @elseif($certificateEligible && $h->training->isPublicProgram() && $h->certificate?->generated_file_path && !$h->certificate->final_file_path)
                                 <span class="badge bg-label-warning">Menunggu Tanda Tangan</span>
                             @else
                                 <button class="btn btn-sm btn-icon btn-outline-secondary" disabled title="Sertifikat belum tersedia"><i class="bx bx-lock-alt"></i></button>

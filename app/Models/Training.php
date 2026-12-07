@@ -94,6 +94,7 @@ class Training extends Model
         'registration_password_hash',
         'registration_password_encrypted',
         'sumber_anggaran',
+        'is_pemdi',
         'jumlah_peserta',
         'jp',
         'tgl_mulai',
@@ -104,6 +105,7 @@ class Training extends Model
     ];
 
     protected $casts = [
+        'is_pemdi' => 'boolean',
         'registration_password_encrypted' => 'encrypted',
         'l34_report_signatories' => 'array', 'monitoring_report_signatories' => 'array',
         'evaluation_l1_opens_on' => 'date', 'evaluation_l34_opens_on' => 'date',

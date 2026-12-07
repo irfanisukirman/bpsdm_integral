@@ -2,10 +2,13 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\UsesLearningDatabase;
 use Illuminate\Database\Eloquent\Model;
 
 class LearningActivity extends Model
 {
+    use UsesLearningDatabase;
+
     public const TYPES = [
         'file' => 'File Materi', 'video' => 'Video Embed', 'quiz' => 'Kuis',
         'certificate' => 'Sertifikat', 'assignment' => 'Penugasan', 'mini_project' => 'Mini Project', 'label' => 'Label', 'announcement' => 'Pengumuman', 'image' => 'Gambar',
@@ -19,7 +22,8 @@ class LearningActivity extends Model
 
     public function completionMode(): string
     {
-        if (in_array($this->type, ['section', 'certificate'], true)) return 'none';
+        if ($this->type === 'section') return 'none';
+        if ($this->type === 'certificate') return 'auto';
         if (in_array($this->completion_mode, ['auto', 'manual'], true)) return $this->completion_mode;
 
         return in_array($this->type, self::TRACKED, true) ? 'auto' : 'manual';
@@ -27,16 +31,18 @@ class LearningActivity extends Model
 
     public function countsTowardCompletion(): bool
     {
-        return !in_array($this->type, ['section', 'mini_project', 'certificate'], true);
+        return !in_array($this->type, ['section', 'mini_project'], true);
     }
 
     public function countsTowardProgress(): bool
     {
-        return !in_array($this->type, ['section', 'certificate'], true);
+        return $this->type !== 'section';
     }
 
-    public function isChecked(?LearningProgress $entry): bool
+    public function isChecked(?LearningProgress $entry, ?ParticipantCertificate $certificate = null): bool
     {
+        if ($this->type === 'certificate') return $certificate?->downloaded_at !== null;
+
         return match ($this->completionMode()) {
             'manual' => (bool) $entry?->manual_checked,
             'auto' => $entry !== null && ($entry->automatic_checked || ($this->type === 'mini_project' && filled($entry->path))),

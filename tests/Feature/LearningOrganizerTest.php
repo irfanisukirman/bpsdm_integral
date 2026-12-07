@@ -15,6 +15,105 @@ class LearningOrganizerTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_organizer_directory_uses_the_asn_workplace_and_refreshes_with_profile_changes(): void
+    {
+        $admin = User::factory()->create(['role' => 'superadmin']);
+        $manager = User::factory()->create(['role' => 'participant']);
+        $office = \App\Models\Institution::create(['name' => 'Dinas Uji']);
+        $city = \App\Models\InstitutionMunicipality::create(['name' => 'Kabupaten Uji', 'is_active' => true]);
+        $organizer = LearningOrganizer::create(['name' => 'Mitra Uji', 'type' => 'external', 'platform' => 'sistapraja']);
+        $provinceUser = User::factory()->create([
+            'role' => 'participant', 'profile_category' => 'asn', 'name' => 'Pegawai Provinsi Uji',
+            'institution_scope' => 'province', 'institution_id' => $office->id, 'kota' => $city->name,
+        ]);
+        $cityUser = User::factory()->create([
+            'role' => 'participant', 'profile_category' => 'asn', 'name' => 'Pegawai Kabupaten Uji',
+            'institution_scope' => 'municipality', 'institution_municipality_id' => $city->id,
+        ]);
+        $public = User::factory()->create([
+            'role' => 'participant', 'profile_category' => 'public', 'name' => 'Masyarakat Uji',
+            'institution_scope' => 'province', 'institution_id' => $office->id,
+        ]);
+        $directory = route('organizer.participants');
+        $update = route('learning-organizers.update', $organizer);
+        $settings = ['name' => $organizer->name, 'type' => 'external'];
+        $this->actingAs($public)->get($directory)->assertForbidden();
+        $this->actingAs($admin)->post(route('learning-organizers.accounts.store', $organizer), ['user_id' => $manager->id])
+            ->assertSessionHasNoErrors();
+        $this->put($update, $settings + ['participant_scope' => 'province', 'institution_id' => $office->id])
+            ->assertSessionHasNoErrors();
+
+        $this->actingAs($manager->fresh())->post(route('roles.switch'), ['role' => 'penyelenggara_pelatihan']);
+        $this->get($directory)->assertOk()->assertSee($provinceUser->name)
+            ->assertDontSee($cityUser->name)->assertDontSee($public->name)->assertSee('1 peserta');
+        $class = Training::create([
+            'nama_pelatihan' => 'Kelas Rekap', 'program_space' => 'sistapraja', 'learning_organizer_id' => $organizer->id,
+            'bidang' => $organizer->name, 'model' => 'standar', 'metode' => 'mooc', 'lokasi' => 'Daring',
+            'angkatan' => 'I', 'jumlah_peserta' => 10, 'jp' => 2, 'tgl_mulai' => '2026-12-07', 'tgl_selesai' => '2026-12-07',
+        ]);
+        $entry = $class->participants()->create([
+            'user_id' => $provinceUser->id, 'name' => $provinceUser->name, 'nip_nik' => '3200000000000001', 'registration_status' => 'approved',
+        ]);
+        $class->participants()->create([
+            'user_id' => $cityUser->id, 'name' => $cityUser->name, 'nip_nik' => '3200000000000002', 'registration_status' => 'pending',
+        ]);
+        $activity = new \App\Models\LearningActivity(['type' => 'label', 'title' => 'Materi']);
+        $activity->training()->associate($class);
+        $activity->save();
+        $activity->progress()->create(['participant_id' => $entry->id, 'manual_checked' => true]);
+        \App\Models\TrainingMessage::create(['training_id' => $class->id, 'user_id' => $provinceUser->id, 'message' => 'Diskusi peserta']);
+        $recapUrl = route('organizer.participants', ['tab' => 'rekap-peserta']);
+        $overrideScope = ['group' => 'kabupaten-kota', 'group_id' => $city->id];
+        $this->get(route('organizer.participants', ['tab' => 'rekap-peserta'] + $overrideScope))
+            ->assertOk()->assertSee($provinceUser->name)->assertSee('<li>Kelas Rekap</li>', false)
+            ->assertDontSee($cityUser->name)->assertDontSee($public->name);
+        $recapExportUrl = route('organizer.participants.recap.export', $overrideScope);
+        $recapExport = $this->from($recapUrl)->post($recapExportUrl)->assertDownload('rekap-peserta-instansi-batch-1.xlsx');
+        $recapRows = \PhpOffice\PhpSpreadsheet\IOFactory::load($recapExport->baseResponse->getFile()->getPathname())
+            ->getActiveSheet()->toArray();
+        $this->assertCount(2, $recapRows);
+        $this->assertSame($provinceUser->name, $recapRows[1][0]);
+        $this->assertSame('Kelas Rekap', $recapRows[1][4]);
+        $this->from($recapUrl)->post($recapExportUrl)->assertRedirect($recapUrl)->assertSessionHas('recap_export_status');
+
+        $this->get(route('organizer.dashboard'))->assertOk()->assertViewHas('stats', [
+            'trainings' => 1, 'registered' => 2, 'attended' => 1,
+        ]);
+        $export = $this->get(route('organizer.summary'))->assertDownload('ringkasan-kolaborasi.xlsx');
+        $rows = \PhpOffice\PhpSpreadsheet\IOFactory::load($export->baseResponse->getFile()->getPathname())
+            ->getActiveSheet()->toArray();
+        $this->assertCount(2, $rows);
+        $this->assertSame($provinceUser->name, $rows[1][0]);
+        $this->assertEquals([1, 1], array_slice($rows[1], 4));
+        $this->get(route('sistapraja.index'))->assertOk()->assertViewHas('organizerParticipantCount', 1);
+        $this->get($directory.'?q=Kabupaten')->assertOk()->assertDontSee($cityUser->name);
+
+        $this->actingAs($admin)->put($update, $settings + [
+            'participant_scope' => 'municipality', 'institution_municipality_id' => $city->id,
+        ])->assertSessionHasNoErrors();
+        $this->assertNull($organizer->fresh()->institution_id);
+        $this->actingAs($manager->fresh())->post(route('roles.switch'), ['role' => 'penyelenggara_pelatihan']);
+        $this->get($directory)->assertOk()->assertSee($cityUser->name)->assertDontSee($provinceUser->name);
+        $this->get($recapUrl)->assertOk()->assertSee('Kabupaten/Kota Tempat Kerja')
+            ->assertSee($cityUser->name)->assertDontSee($provinceUser->name);
+        $cityUser->roleAssignments()->create(['role' => 'pengajar']);
+        $this->get($directory)->assertSee('data-bs-target="#editParticipant'.$cityUser->id.'"', false)
+            ->assertSee('Simpan Perubahan')->assertDontSee('id="editParticipant'.$provinceUser->id.'"', false);
+        $this->from($directory)->put(route('organizer.participants.update', $cityUser), [
+            'name' => '', 'profile_category' => 'public',
+        ])->assertRedirect($directory)->assertSessionHasErrors('name', null, 'participantEdit');
+        $this->put(route('organizer.participants.update', $cityUser), [
+            'name' => 'Pegawai Kabupaten Diperbarui', 'whatsapp' => '628123456789', 'profile_category' => 'public',
+            'role' => 'superadmin', 'learning_organizer_id' => $organizer->id,
+        ])->assertSessionHasNoErrors()->assertRedirect($directory);
+        $this->assertSame('Pegawai Kabupaten Diperbarui', $cityUser->fresh()->name);
+        $this->assertSame('participant', $cityUser->fresh()->role);
+        $this->assertNull($cityUser->fresh()->learning_organizer_id);
+        $this->put(route('organizer.participants.update', $cityUser), ['name' => 'Uji', 'profile_category' => 'asn'])->assertNotFound();
+        $cityUser->update(['institution_municipality_id' => null]);
+        $this->get($directory)->assertOk()->assertDontSee($cityUser->name)->assertSee('0 peserta');
+    }
+
     public function test_regular_login_and_logout_respect_the_origin_portal(): void
     {
         $organizer = LearningOrganizer::create([
@@ -35,7 +134,7 @@ class LearningOrganizerTest extends TestCase
 
         $this->get(route('login'))->assertOk()->assertSee('Masuk ke Integral')->assertDontSee('Masuk ke Mitra Login');
         $this->post(route('login'), $credentials)->assertRedirect();
-        $this->post(route('logout'))->assertRedirect(route('login'));
+        $this->post(route('logout'))->assertRedirect(route('landing'));
         $this->assertGuest();
     }
 
@@ -104,7 +203,7 @@ class LearningOrganizerTest extends TestCase
             'tgl_selesai' => '2026-12-06', 'registration_mode' => 'public', 'program_space' => 'sistapraja',
         ];
         $this->actingAs($firstAdmin->fresh())->post(route('roles.switch'), ['role' => 'penyelenggara_pelatihan'])
-            ->assertRedirect(route('sistapraja.index'));
+            ->assertRedirect(route('organizer.dashboard'));
         $this->get(route('sistapraja.index'))->assertOk()->assertSee(route('my-talenta-jabar.index'));
         $this->post(route('trainings.store'), ['nama_pelatihan' => 'Kelas Satu', 'learning_organizer_id' => $second->id] + $fields)
             ->assertSessionHasNoErrors();
@@ -131,6 +230,19 @@ class LearningOrganizerTest extends TestCase
 
         $this->actingAs($public)->get(route('participant.program-registration', $class->proper_uid))
             ->assertRedirect(route('organizer.portal', ['slug' => $first->portal_slug, 'platform' => 'sistapraja']));
+        $this->actingAs($asn)->get(route('participant.sistapraja'))->assertOk()
+            ->assertSee('Kelas Satu')->assertSee('Pelatihan Kolaborasi')->assertSee($first->name)->assertDontSee('Kelas Dua');
+        $this->actingAs($public)->get(route('participant.my-talenta-jabar'))->assertOk()
+            ->assertSee('Kelas Satu (Salinan)')->assertSee('Pelatihan Kolaborasi');
+        $this->get(route('participant.my-talenta-jabar.collaboration'))
+            ->assertOk()->assertSee($first->logo_path)->assertDontSee($second->name);
+        $this->get(route('participant.my-talenta-jabar.collaboration.trainings', $first->portal_slug))
+            ->assertOk()->assertSee('Kelas Satu (Salinan)')->assertDontSee('>Kelas Satu</h3>', false);
+        $this->get(route('participant.sistapraja.collaboration'))->assertNotFound();
+        $this->actingAs($asn)->get(route('participant.sistapraja.collaboration'))
+            ->assertOk()->assertSee($first->name)->assertDontSee($second->name);
+        $this->get(route('participant.sistapraja.collaboration.trainings', $first->portal_slug))
+            ->assertOk()->assertSee('Kelas Satu')->assertDontSee('Kelas Satu (Salinan)');
         $this->actingAs($asn)->post(route('participant.program-registration.store', $class->proper_uid))
             ->assertRedirect(route('participant.learning.room', $class));
         $this->get($portal)->assertOk()->assertSee('Kelas Satu')->assertDontSee('Kelas Dua');

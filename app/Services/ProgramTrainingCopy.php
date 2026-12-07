@@ -22,7 +22,7 @@ class ProgramTrainingCopy
                 $source = Training::lockForUpdate()->findOrFail($source->id);
                 $copy = new Training($source->only([
                     'bidang', 'program_evaluasi', 'model', 'metode', 'lokasi', 'angkatan',
-                    'kerjasama', 'sumber_anggaran', 'jumlah_peserta', 'jp', 'tgl_mulai', 'tgl_selesai',
+                    'kerjasama', 'sumber_anggaran', 'is_pemdi', 'jumlah_peserta', 'jp', 'tgl_mulai', 'tgl_selesai',
                 ]));
                 $copy->forceFill([
                     'nama_pelatihan' => $name ?? Str::limit($source->nama_pelatihan, 245, '').' (Salinan)',

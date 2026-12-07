@@ -22,6 +22,8 @@ return Application::configure(basePath: dirname(__DIR__))
             | Request::HEADER_X_FORWARDED_PROTO
             | Request::HEADER_X_FORWARDED_PREFIX);
 
+        $middleware->web(prepend: [\App\Http\Middleware\LimitLearningRuntime::class]);
+
         $middleware->redirectTo(
             guests: '/login',      // Kemana tamu diarahkan jika mencoba akses rute terproteksi
             users: '/dashboard'    // Kemana user diarahkan setelah login

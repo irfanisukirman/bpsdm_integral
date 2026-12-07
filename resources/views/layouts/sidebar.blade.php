@@ -105,6 +105,9 @@
             <li class="menu-item {{ request()->routeIs('mitra.dashboard') ? 'active' : '' }}"><a href="{{ route('mitra.dashboard') }}" class="menu-link"><i class="menu-icon bx bx-user-plus"></i><div class="fw-bold">Pengajuan Mitra</div></a></li>
         @elseif(Auth::user()->role === 'penyelenggara_pelatihan')
             <li class="menu-header small text-uppercase"><span class="menu-header-text text-wrap">{{ Auth::user()->learningOrganizer?->name ?? 'Penyelenggara Pelatihan' }}</span></li>
+            <li class="menu-item {{ request()->routeIs('organizer.dashboard') ? 'active' : '' }}">
+                <a href="{{ route('organizer.dashboard') }}" class="menu-link"><i class="menu-icon bx bx-bar-chart-alt-2" aria-hidden="true"></i><div>Dashboard Kolaborasi</div></a>
+            </li>
             @foreach(\App\Models\Training::PROGRAM_SPACES as $space => $label)
                 <li class="menu-item {{ request()->routeIs($space.'.index', $space.'.kelas.*') || ($programSpace ?? null) === $space ? 'active' : '' }}">
                     <a href="{{ route($space.'.index') }}" class="menu-link">
@@ -145,6 +148,12 @@
                     <a href="{{ route('participant.'.$participantTrainingSpace) }}" class="menu-link">
                         <img class="menu-icon flex-shrink-0" src="{{ asset('assets/img/icons/'.$participantTrainingSpace.'.png') }}" alt="" width="22" height="22" style="object-fit: contain;">
                         <div>{{ $participantTrainingSpace === 'sistapraja' ? 'Sistapraja' : 'MyTalenta Jabar' }}</div>
+                    </a>
+                </li>
+                <li class="menu-item {{ request()->routeIs('participant.'.$participantTrainingSpace.'.collaboration*') ? 'active' : '' }}">
+                    <a href="{{ route('participant.'.$participantTrainingSpace.'.collaboration') }}" class="menu-link">
+                        <i class="menu-icon bx bx-buildings" aria-hidden="true"></i>
+                        <div>{{ $participantTrainingSpace === 'sistapraja' ? 'Sistapraja Kolaborasi' : 'MyTalenta Kolaborasi' }}</div>
                     </a>
                 </li>
             @endif
