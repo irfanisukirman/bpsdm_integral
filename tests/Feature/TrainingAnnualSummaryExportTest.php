@@ -26,7 +26,7 @@ class TrainingAnnualSummaryExportTest extends TestCase
         $training = Training::create(array_replace($base, [
             'nama_pelatihan' => 'Pelatihan selesai', 'tgl_mulai' => '2026-01-01', 'tgl_selesai' => '2026-01-02',
             'program_evaluasi' => 'PKP', 'model' => 'blended', 'metode' => 'blended',
-            'kerjasama' => 'Kerjasama/Fasilitasi', 'sumber_anggaran' => 'APBD Kab/Kota',
+            'is_pemdi' => true, 'kerjasama' => 'Kerjasama/Fasilitasi', 'sumber_anggaran' => 'APBD Kab/Kota',
         ]));
         $training->stages()->createMany([
             ['nama_tahapan' => 'Mandiri', 'metode' => 'daring', 'tgl_mulai' => '2026-01-01', 'tgl_selesai' => '2026-01-01'],
@@ -52,6 +52,7 @@ class TrainingAnnualSummaryExportTest extends TestCase
             'Angkatan', 'Total JP', 'Jumlah Peserta', 'Status',
             'Bidang Penyelenggara', 'Program Evaluasi', 'Model Pelatihan',
             'Lokasi', 'Target Peserta', 'Kerjasama', 'Sumber Anggaran', 'Tahapan Pelatihan',
+            'Kategori Pemdi (Pemerintah Digital)',
         ], $sheet->toArray()[0]);
         $this->assertSame(4, $sheet->getHighestDataRow());
         $this->assertSame('Pelatihan selesai', $sheet->getCell('A2')->getValue());
@@ -70,6 +71,8 @@ class TrainingAnnualSummaryExportTest extends TestCase
         ], $sheet->rangeToArray('I2:P2', null, false, false)[0]);
         $this->assertSame('n', $sheet->getCell('M2')->getDataType());
         $this->assertNull($sheet->getCell('P3')->getValue());
+        $this->assertSame('Ya', $sheet->getCell('Q2')->getValue());
+        $this->assertSame('Tidak', $sheet->getCell('Q3')->getValue());
         $this->assertSame(['Selesai', 'Berlangsung', 'Belum selesai'], array_column(array_slice($sheet->toArray(), 1), 7));
     }
 }

@@ -92,8 +92,9 @@ class LandingController extends Controller
             ->get(['participants.id', 'participants.training_id', 'evaluation_results_l2.postest'])
             ->groupBy('training_id')->map(fn ($rows) => $rows->pluck('postest', 'id'));
 
-        $roomTrainingIds = LearningProgress::whereNotNull('learning_progress.result')
-            ->join('learning_activities', 'learning_activities.id', '=', 'learning_progress.learning_activity_id')
+        $roomTrainingIds = LearningProgress::query()->from((new LearningProgress)->getTable().' as learning_progress')
+            ->whereNotNull('learning_progress.result')
+            ->join((new \App\Models\LearningActivity)->getTable().' as learning_activities', 'learning_activities.id', '=', 'learning_progress.learning_activity_id')
             ->distinct()->pluck('learning_activities.training_id')->flip();
 
         foreach ($trainings as $training) {

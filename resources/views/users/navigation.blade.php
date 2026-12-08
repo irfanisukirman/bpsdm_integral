@@ -1,8 +1,8 @@
 <nav class="nav gap-2 mb-4 users-navigation" aria-label="Kelola Pengguna">
-    <a class="btn users-tab-list" href="{{ route('users.index') }}" @unless($recapActive) aria-current="page" @endunless>
+    <a class="btn users-tab-list" href="{{ route($usersIndexRoute ?? 'users.index') }}" @unless($recapActive) aria-current="page" @endunless>
         <i class="bx bx-group me-1" aria-hidden="true"></i> Daftar User
     </a>
-    <a class="btn users-tab-recap" href="{{ route('users.index', ['tab' => 'rekap-peserta']) }}" @if($recapActive) aria-current="page" @endif>
+    <a class="btn users-tab-recap" href="{{ route($usersIndexRoute ?? 'users.index', ['tab' => 'rekap-peserta']) }}" @if($recapActive) aria-current="page" @endif>
         <i class="bx bx-list-check me-1" aria-hidden="true"></i> Rekap Peserta
     </a>
 </nav>

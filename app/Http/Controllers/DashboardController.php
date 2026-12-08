@@ -53,7 +53,7 @@ class DashboardController extends Controller
         }
 
         if ($user->role === 'penyelenggara_pelatihan') {
-            return to_route('sistapraja.index');
+            return to_route('organizer.dashboard');
         }
 
         if ($user->role === 'penandatangan') {

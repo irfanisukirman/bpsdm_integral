@@ -226,7 +226,7 @@ class LearningRoomController extends Controller
                     'type' => $type, 'title' => $data['title'], 'body' => $data['body'] ?? null,
                     'position' => $data['position'] ?? $position, 'parent_id' => $parentId,
                     'completion_mode' => in_array($type, ['section', 'certificate'], true) ? 'none' : $mode,
-                    'required' => !in_array($type, ['section', 'mini_project', 'certificate'], true),
+                    'required' => !in_array($type, ['section', 'mini_project'], true),
                     'due_at' => $type === 'assignment' ? ($data['due_at'] ?? null) : null,
                     'active_from' => $data['active_from'] ?? null,
                     'active_until' => $data['active_until'] ?? null,
@@ -345,11 +345,12 @@ class LearningRoomController extends Controller
         $activeActivities = $sections->flatMap->children;
         $completed = LearningProgress::where('participant_id', $participant->id)
             ->whereIn('learning_activity_id', $activities->pluck('id'))->get()->keyBy('learning_activity_id');
-        $completion = app(\App\Services\LearningCompletion::class)->summarize($activities, $completed);
+        $certificate = $training->isPublicProgram() ? $participant->certificate : null;
+        $completion = app(\App\Services\LearningCompletion::class)->summarize($activities, $completed, $certificate);
         $courseComplete = $completion['complete'];
-        $certificate = $training->isPublicProgram() && $courseComplete ? $participant->certificate : null;
-        $canRequestCertificate = $courseComplete && !$certificate?->generated_file_path && !$certificate?->final_file_path
-            && $activeActivities->contains('type', 'certificate')
+        $learningComplete = $completion['learning_complete'];
+        $canRequestCertificate = $learningComplete && !$certificate?->generated_file_path && !$certificate?->final_file_path
+            && $activities->contains('type', 'certificate')
             && \App\Models\TrainingCertificateSetting::where('training_id', $training->id)->first()?->readyForParticipant();
         $countedActivities = $completion['counted'];
         $finishedCount = $completion['finished'];
@@ -358,7 +359,7 @@ class LearningRoomController extends Controller
         $projectGroups = $activeActivities->where('type', 'mini_project')
             ->mapWithKeys(fn ($activity) => [$activity->id => $activity->projectGroups
                 ->first(fn ($group) => in_array($participant->id, $group->participant_ids, true))]);
-        return view('learning.room', compact('training', 'sections', 'countedActivities', 'finishedCount', 'percent', 'completed', 'blocked', 'projectGroups', 'courseComplete', 'certificate', 'canRequestCertificate'));
+        return view('learning.room', compact('training', 'sections', 'countedActivities', 'finishedCount', 'percent', 'completed', 'blocked', 'projectGroups', 'courseComplete', 'learningComplete', 'certificate', 'canRequestCertificate'));
     }
 
     public function deleteActivity(Request $request, Training $training, LearningActivity $activity)
@@ -1005,7 +1006,7 @@ class LearningRoomController extends Controller
         $blocked = [];
         $prerequisite = null;
         foreach ($activities as $activity) {
-            if (!$activity->countsTowardCompletion()) continue;
+            if ($activity->type === 'certificate' || !$activity->countsTowardCompletion()) continue;
             if ($prerequisite !== null) {
                 $blocked[$activity->id] = $prerequisite;
             } elseif (!$activity->isChecked($completed->get($activity->id))) {

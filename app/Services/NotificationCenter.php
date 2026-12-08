@@ -255,9 +255,9 @@ class NotificationCenter
                     ->orWhere('nip_nik', $user->nip_nik ?: $user->username);
             })->get();
 
-        $completedPrograms = app(LearningCompletion::class)->completedParticipantIds($participants->filter(
+        $certificateEligiblePrograms = app(LearningCompletion::class)->byParticipant($participants->filter(
             fn ($participant) => $participant->training?->isPublicProgram() && $participant->certificate?->sent_at
-        ))->flip();
+        ))->filter(fn ($progress) => $progress['learning_complete'])->keys()->flip();
 
         foreach ($participants as $participant) {
             $training = $participant->training;
@@ -268,7 +268,7 @@ class NotificationCenter
             $detailUrl = route('participant.training.show', $training->id);
             $certificate = $participant->certificate;
             if ($certificate?->final_file_path && $certificate->sent_at && !$certificate->downloaded_at
-                && (!$training->isPublicProgram() || $completedPrograms->has($participant->id))) {
+                && (!$training->isPublicProgram() || $certificateEligiblePrograms->has($participant->id))) {
                 $items->push($this->item(
                     'certificate-issued-'.$certificate->id.'-'.$certificate->sent_at?->timestamp,
                     'Sertifikat pelatihan telah terbit',

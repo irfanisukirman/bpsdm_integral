@@ -13,6 +13,8 @@
             <span class="badge bg-label-success">{{ $organizer->directoryScopeName() }}</span>
         @endif
     </div>
+    @include('users.navigation', ['recapActive' => false, 'usersIndexRoute' => 'organizer.participants'])
+    @if(session('success'))<div class="alert alert-success" role="status">{{ session('success') }}</div>@endif
     @if(!$organizer->directoryScope())
         <div class="alert alert-info" role="status">
             Lingkup peserta belum ditetapkan. Superadmin dapat memilih perangkat daerah atau kabupaten/kota di Kelola Penyelenggara.
@@ -32,7 +34,7 @@
             </div>
             <div class="table-responsive">
                 <table class="table table-hover align-middle mb-0">
-                    <thead><tr><th scope="col">Nama Peserta</th><th scope="col">NIP</th><th scope="col">Instansi</th><th scope="col">Status Kepegawaian</th></tr></thead>
+                    <thead><tr><th scope="col">Nama Peserta</th><th scope="col">NIP</th><th scope="col">Instansi</th><th scope="col">Status Kepegawaian</th><th scope="col">Aksi</th></tr></thead>
                     <tbody>
                         @forelse($participants as $participant)
                             <tr>
@@ -40,9 +42,15 @@
                                 <td>{{ $participant->nip ?: '-' }}</td>
                                 <td>{{ $participant->instansi ?: '-' }}</td>
                                 <td>{{ $participant->employmentStatus?->name ?? ($participant->status_kepegawaian ?: '-') }}</td>
+                                <td>
+                                    @if($participant->primaryRole() === 'participant')
+                                        <button type="button" class="btn btn-sm btn-outline-primary" data-bs-toggle="modal"
+                                            data-bs-target="#editParticipant{{ $participant->id }}">Edit</button>
+                                    @endif
+                                </td>
                             </tr>
                         @empty
-                            <tr><td colspan="4" class="text-center text-muted py-4">Belum ada peserta yang cocok dalam lingkup ini.</td></tr>
+                            <tr><td colspan="5" class="text-center text-muted py-4">Belum ada peserta yang cocok dalam lingkup ini.</td></tr>
                         @endforelse
                     </tbody>
                 </table>
@@ -50,5 +58,21 @@
             @if($participants->hasPages())<div class="card-footer">{{ $participants->links() }}</div>@endif
         </section>
     @endif
+    @foreach($participants as $participant)
+        @if($participant->primaryRole() === 'participant')
+            @include('learning-organizers.edit-participant', ['user' => $participant])
+        @endif
+    @endforeach
 </div>
 @endsection
+
+@if($errors->participantEdit->any())
+    @push('js')
+        <script>
+            document.addEventListener('DOMContentLoaded', () => {
+                const dialog = document.getElementById(@json('editParticipant'.(int) old('editing_participant')));
+                if (dialog) bootstrap.Modal.getOrCreateInstance(dialog).show();
+            });
+        </script>
+    @endpush
+@endif

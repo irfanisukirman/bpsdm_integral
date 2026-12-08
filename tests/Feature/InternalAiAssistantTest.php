@@ -2,6 +2,8 @@
 
 namespace Tests\Feature;
 
+use App\Models\File;
+use App\Models\Folder;
 use App\Models\Schedule;
 use App\Models\Training;
 use App\Models\User;
@@ -48,5 +50,32 @@ class InternalAiAssistantTest extends TestCase
         $this->get($url('evaluasi level 1 Mitigasi Bencana'))->assertOk()->assertSee('Data tidak tersedia');
         $this->get($url('evaluasi level 4 Mitigasi Bencana'))->assertOk()->assertSee('Data tidak tersedia');
         $this->get($url('da'))->assertOk()->assertSee('Damar Pratama');
+        $this->get($url('user pratama'))->assertOk()->assertSee('Damar Pratama');
+    }
+
+    public function test_document_search_includes_shared_descendants_and_excludes_private_folders(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin_bidang', 'bidang' => 'Bidang Uji']);
+        $owner = User::factory()->create(['role' => 'superadmin']);
+        $folder = fn (string $name, array $attributes = []) => Folder::create($attributes + [
+            'name' => $name, 'bidang' => 'Bidang Lain', 'user_id' => $owner->id,
+        ]);
+        $shared = $folder('Induk berbagi');
+        $shared->permissions()->create(['user_id' => $admin->id, 'permission' => 'viewer', 'shared_by' => $owner->id]);
+        $child = $folder('Modul terbagi', ['parent_id' => $shared->id]);
+        $private = $folder('Modul rahasia');
+        foreach ([$child, $private] as $target) {
+            File::create([
+                'folder_id' => $target->id, 'display_name' => $target->name.'.pdf',
+                'file_path' => $target->id.'.pdf', 'file_type' => 'application/pdf',
+                'file_size' => 100, 'user_id' => $owner->id,
+            ]);
+        }
+
+        $this->actingAs($admin)->get(route('ai-assistant.index', ['q' => 'dokumen modul']))->assertOk()
+            ->assertSee('Modul terbagi.pdf')->assertDontSee('Modul rahasia');
+        $shared->permissions()->delete();
+        $this->get(route('ai-assistant.index', ['q' => 'dokumen modul']))->assertOk()
+            ->assertSee('Data tidak tersedia')->assertDontSee('Modul terbagi');
     }
 }

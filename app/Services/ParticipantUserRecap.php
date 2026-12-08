@@ -2,6 +2,8 @@
 
 namespace App\Services;
 
+use App\Exports\ParticipantUserRecapExport;
+use App\Models\LearningOrganizer;
 use App\Models\Institution;
 use App\Models\InstitutionMunicipality;
 use App\Models\Participant;
@@ -10,63 +12,101 @@ use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection as UserCollection;
 use Illuminate\Http\Request;
+use Illuminate\Contracts\Cache\LockTimeoutException;
+use Illuminate\Support\Facades\Cache;
+use Maatwebsite\Excel\Facades\Excel;
 use Illuminate\Support\Collection;
 
 class ParticipantUserRecap
 {
     public const EXPORT_BATCH_SIZE = 1000;
 
-    public function data(Request $request): array
+    public function data(Request $request, ?LearningOrganizer $organizer = null): array
     {
-        [$byMunicipality, $groupId, $search] = $this->filters($request);
-        $groups = $this->groups($byMunicipality);
-        $participants = $this->query($byMunicipality, $groupId, $search)->paginate(15)->withQueryString();
+        [$byMunicipality, $groupId, $search] = $this->filters($request, $organizer);
+        $groups = $this->groups($byMunicipality, $groupId, $organizer);
+        $participants = $this->query($byMunicipality, $groupId, $search, $organizer)->paginate(15)->withQueryString();
         $participants->setCollection($this->rows($participants->getCollection(), $byMunicipality, $groups->pluck('name', 'id')));
 
         return compact('byMunicipality', 'groups', 'groupId', 'search', 'participants');
     }
 
-    public function filters(Request $request): array
+    public function filters(Request $request, ?LearningOrganizer $organizer = null): array
     {
         $search = $request->query('search');
 
         return [
-            $request->query('group') === 'kabupaten-kota',
-            $request->integer('group_id'),
+            $organizer ? $organizer->directoryScope() === 'municipality' : $request->query('group') === 'kabupaten-kota',
+            $organizer ? (int) ($organizer->institution_municipality_id ?? $organizer->institution_id) : $request->integer('group_id'),
             is_string($search) ? trim(mb_substr($search, 0, 100)) : '',
         ];
     }
 
-    public function exportBatch(bool $byMunicipality, int $groupId, string $search, int $afterId): array
+    public function exportBatch(bool $byMunicipality, int $groupId, string $search, int $afterId, ?LearningOrganizer $organizer = null): array
     {
-        $users = $this->query($byMunicipality, $groupId, $search)
+        $users = $this->query($byMunicipality, $groupId, $search, $organizer)
             ->where('id', '>', $afterId)
             ->reorder('id')
             ->limit(self::EXPORT_BATCH_SIZE)
             ->get();
 
         return [
-            $users->isEmpty() ? collect() : $this->rows($users, $byMunicipality, $this->groups($byMunicipality)->pluck('name', 'id')),
+            $users->isEmpty() ? collect() : $this->rows($users, $byMunicipality, $this->groups($byMunicipality, $groupId, $organizer)->pluck('name', 'id')),
             $users->last()?->id ?? $afterId,
         ];
     }
 
-    private function groups(bool $byMunicipality): Collection
+    public function download(Request $request, ?LearningOrganizer $organizer = null)
     {
-        return ($byMunicipality ? InstitutionMunicipality::query() : Institution::query())->orderBy('name')->get(['id', 'name', 'is_active']);
+        [$byMunicipality, $groupId, $search] = $this->filters($request, $organizer);
+        $scope = $byMunicipality ? 'kabupaten-kota' : 'instansi';
+        $filterKey = [$scope, $groupId, $search];
+        if ($organizer) {
+            $filterKey[] = $organizer->id;
+        }
+        $key = 'participant-recap-export:'.$request->user()->id.':'.hash('sha256', serialize($filterKey));
+
+        try {
+            return Cache::lock($key.':lock', 180)->block(5, function () use ($organizer, $byMunicipality, $groupId, $search, $scope, $key) {
+                $progress = Cache::get($key, ['last_id' => 0, 'batch' => 0]);
+                [$participants, $lastId] = $this->exportBatch($byMunicipality, $groupId, $search, $progress['last_id'], $organizer);
+                if ($participants->isEmpty()) {
+                    return back()->with('recap_export_status', 'Tidak ada peserta tersisa untuk diekspor dengan filter ini.');
+                }
+
+                $batch = $progress['batch'] + 1;
+                $download = Excel::download(
+                    new ParticipantUserRecapExport($participants, $byMunicipality),
+                    "rekap-peserta-{$scope}-batch-{$batch}.xlsx",
+                );
+                if (! Cache::forever($key, ['last_id' => $lastId, 'batch' => $batch])) {
+                    return back()->with('recap_export_status', 'Progres ekspor gagal disimpan. Silakan coba lagi.');
+                }
+
+                return $download;
+            });
+        } catch (LockTimeoutException) {
+            return back()->with('recap_export_status', 'Ekspor sebelumnya masih diproses. Silakan coba lagi sebentar.');
+        }
     }
 
-    private function query(bool $byMunicipality, int $groupId, string $search): Builder
+    private function groups(bool $byMunicipality, int $groupId, ?LearningOrganizer $organizer): Collection
+    {
+        return ($byMunicipality ? InstitutionMunicipality::query() : Institution::query())->when($organizer, fn ($query) => $query->whereKey($groupId))->orderBy('name')->get(['id', 'name', 'is_active']);
+    }
+
+    private function query(bool $byMunicipality, int $groupId, string $search, ?LearningOrganizer $organizer): Builder
     {
         $groupColumn = $byMunicipality ? 'institution_municipality_id' : 'institution_id';
 
-        return User::query()
-            ->select('id', 'name', 'nip', 'nik', 'nip_nik', 'institution_id', 'institution_municipality_id', 'instansi')
+        $query = $organizer?->participantDirectory() ?? User::query()
             ->where(fn ($query) => $query->where('role', 'participant')->orWhere('user_type', 'peserta'))
             ->whereNotNull($groupColumn)
             ->when($byMunicipality, fn ($query) => $query->where('institution_scope', 'municipality'),
                 fn ($query) => $query->where(fn ($scope) => $scope->where('institution_scope', 'province')->orWhereNull('institution_scope')))
-            ->when($groupId !== 0, fn ($query) => $query->where($groupColumn, $groupId))
+            ->when($groupId !== 0, fn ($query) => $query->where($groupColumn, $groupId));
+
+        return $query->select('id', 'name', 'nip', 'nik', 'nip_nik', 'institution_id', 'institution_municipality_id', 'instansi')
             ->when($search !== '', fn ($query) => $query->where(fn ($fields) => $fields
                 ->where('name', 'like', "%{$search}%")
                 ->orWhere('nip', 'like', "%{$search}%")

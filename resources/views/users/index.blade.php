@@ -385,6 +385,15 @@
                     </div>
                 </div>
                 <div class="mb-3">
+                    <label for="edit_profile_category" class="form-label">Kategori pengguna</label>
+                    <select name="profile_category" id="edit_profile_category" class="form-select">
+                        <option value="">Belum dipilih</option>
+                        @foreach(\App\Models\User::PROFILE_CATEGORIES as $value => $label)
+                            <option value="{{ $value }}">{{ $label }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                <div class="mb-3">
                     <label class="form-label fw-bold">PENYELENGGARA / BIDANG</label>
                         <select name="bidang" id="edit_bidang" class="form-select">
                             <option value="">Tanpa bidang</option>
@@ -450,6 +459,7 @@
 
         // Isi field input dengan data dari database
         $('#edit_name').val(data.name);
+        $('#edit_profile_category').val(data.profile_category ?? '');
         $('#edit_username').val(data.username);
         $('#edit_nip_nik').val(data.nip_nik);
         const administrativeRoles = ['superadmin', 'admin_bidang', 'admin_aset', 'pengelola_magang', 'resepsionis', 'pengelola_keuangan', 'manajemen_mutu', 'kasubag_pppk_pw'];

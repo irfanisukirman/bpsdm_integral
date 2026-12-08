@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Training;
+use App\Models\LearningOrganizer;
 use App\Models\Participant;
 use App\Models\User;
 use Illuminate\Http\Request;
@@ -111,10 +112,27 @@ class ParticipantController extends Controller
         return view('participant.available_trainings', compact('myTrainings', 'canJoinNewTraining', 'independentTrainings', 'programProgress'));
     }
 
+    public function collaborators(Request $request)
+    {
+        $space = $request->user()->publicTrainingSpace();
+        abort_unless($space === $request->route('program_space'), 404);
+
+        $organizers = $this->visibleCollaborators()->orderBy('name')->orderBy('id')->paginate(15);
+
+        return view('participant.collaborators', compact('organizers', 'space'));
+    }
+
+    private function visibleCollaborators()
+    {
+        return LearningOrganizer::where('portal_active', true)->where('show_collaboration_card', true);
+    }
+
     public function publicTrainings(Request $request)
     {
         $space = $request->user()->publicTrainingSpace();
         abort_unless($space === $request->route('program_space'), 404);
+        $slug = $request->route('organizerSlug');
+        $organizer = $slug ? $this->visibleCollaborators()->where('portal_slug', $slug)->firstOrFail() : null;
         $today = now('Asia/Jakarta')->toDateString();
         $method = $request->query('program');
         $method = is_string($method) && isset(Training::PROGRAM_SPACE_METHODS[$method]) ? $method : null;
@@ -123,14 +141,14 @@ class ParticipantController extends Controller
         $completedTrainings = $enrolled->whereIn('id', $completedIds)->pluck('training_id');
         $enrollmentByTraining = $enrolled->sortByDesc(fn ($participant) => (bool) $participant->user_id)->groupBy('training_id');
         $publicTrainings = Training::visibleInCatalog()->where('program_space', $space)
-            ->where(fn ($query) => $query->whereNull('learning_organizer_id')
-                ->orWhereIn('id', $enrolled->pluck('training_id')))
+            ->when($organizer, fn ($query) => $query->whereBelongsTo($organizer, 'learningOrganizer'))
+            ->with('learningOrganizer:id,name,logo_path')
             ->whereKeyNot($completedTrainings->all())
             ->when($method, fn ($query) => $query->where('metode', $method))
             ->forPublicCatalog($today)->paginate(9, ['*'], 'pelatihan')->appends(['program' => $method])
             ->through(fn (Training $training) => $training->setRelation('participants', $enrollmentByTraining->get($training->id, collect())));
 
-        return view('participant.public-trainings', compact('publicTrainings', 'space', 'today', 'method'));
+        return view('participant.public-trainings', compact('publicTrainings', 'space', 'today', 'method', 'organizer'));
     }
 
     private function publicProgramEnrollments(User $user, ?string $space = null)
@@ -613,7 +631,10 @@ class ParticipantController extends Controller
         );
         $summary = [
             'trainings' => $completion->filter()->count(),
-            'certificates' => $historyItems->filter(fn ($participant) => $completion[$participant->id] && filled($participant->certificate?->final_file_path) && filled($participant->certificate?->sent_at))->count(),
+            'certificates' => $historyItems->filter(fn ($participant) => ($participant->training->isPublicProgram()
+                ? ($programProgress->get($participant->id)['learning_complete'] ?? false)
+                : $completion[$participant->id])
+                && filled($participant->certificate?->final_file_path) && filled($participant->certificate?->sent_at))->count(),
             'latest_year' => $historyItems->first()?->training?->tgl_selesai
                 ? \Carbon\Carbon::parse($historyItems->first()->training->tgl_selesai)->year
                 : null,

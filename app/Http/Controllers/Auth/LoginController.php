@@ -207,6 +207,6 @@ class LoginController extends Controller implements HasMiddleware
 
         $portal = $portalId ? LearningOrganizer::where('portal_active', true)->find($portalId) : null;
 
-        return $portal ? to_route('organizer.portal', $portal->portal_slug) : to_route('login');
+        return $portal ? to_route('organizer.portal', $portal->portal_slug) : to_route('landing');
     }
 }

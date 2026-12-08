@@ -24,6 +24,7 @@ use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 
 class InternalAiAssistantController extends Controller
 {
@@ -89,7 +90,7 @@ class InternalAiAssistantController extends Controller
     {
         preg_match_all('/[\pL\pN]+/u', $question, $words);
 
-        return array_slice(array_values(array_diff($words[0], explode(' ',
+        return array_slice(array_values(array_diff(array_unique($words[0]), explode(' ',
             'apa apakah siapa bagaimana kapan dimana di mana yang ada untuk dari pada dengan dan atau tolong tampilkan carikan cari semua daftar saya ini hari besok kemarin jadwal agenda kegiatan pengajar narasumber widyaiswara wi mengajar pelatihan pengguna user akun nama laporan evaluasi nilai terendah belum lengkap monitoring tindak lanjut ruang belajar materi penugasan kuis peserta alumni aset ruangan dokumen berkas folder arsip berapa jumlah total kehadiran absensi presensi sedang berlangsung mendatang berjalan selesai'))), 0, 10);
     }
 
@@ -106,6 +107,21 @@ class InternalAiAssistantController extends Controller
         return $query;
     }
 
+    private function nameMatches(Builder $query, array $terms): array
+    {
+        $ordered = $query->orderBy('name')->distinct();
+        $prefixes = $this->matching((clone $ordered)->where('name', 'like', $terms[0].'%'), array_slice($terms, 1), ['name'])
+            ->limit(12)->pluck('name');
+
+        if ($prefixes->count() < 12) {
+            $remaining = $this->matching($ordered->whereNotIn('name', $prefixes), $terms, ['name'])
+                ->limit(12 - $prefixes->count())->pluck('name');
+            $prefixes = $prefixes->concat($remaining);
+        }
+
+        return $prefixes->map(fn (string $name) => $this->item($name, '', '', null))->all();
+    }
+
     private function accounts(User $user, array $terms): array
     {
         if ($terms === []) {
@@ -115,8 +131,7 @@ class InternalAiAssistantController extends Controller
             $query->where(fn (Builder $scope) => $scope->whereKey($user->id)
                 ->when(filled($user->bidang), fn (Builder $scope) => $scope->orWhere('bidang', $user->bidang)));
         });
-        $items = $this->matching($query, $terms, ['name'])->orderBy('name')->distinct()->limit(12)->pluck('name')
-            ->map(fn ($name) => $this->item($name, '', '', null))->all();
+        $items = $this->nameMatches($query, $terms);
 
         return $this->result('pengguna', 'Nama pengguna', $items, '');
     }
@@ -133,7 +148,10 @@ class InternalAiAssistantController extends Controller
 
     private function trainingQuery($user): Builder
     {
-        return Training::query()->when($user->role === 'admin_bidang', fn ($query) => $query->where('bidang', $user->bidang));
+        return Training::query()->when($user->role === 'admin_bidang', fn (Builder $query) => $query
+            ->whereNull('learning_organizer_id')
+            ->when(filled($user->bidang), fn (Builder $scope) => $scope->where('bidang', $user->bidang),
+                fn (Builder $scope) => $scope->whereRaw('1 = 0')));
     }
 
     private function schedules(User $user, array $terms, ?Carbon $date, bool $teachers = false): array
@@ -141,7 +159,8 @@ class InternalAiAssistantController extends Controller
         $query = Schedule::whereIn('training_id', $this->trainingQuery($user)->select('id'))
             ->with(['training:id,nama_pelatihan', 'pengajar:id,name'])
             ->where('schedule_type', '!=', 'break')
-            ->when($date, fn (Builder $query) => $query->whereDate('date', $date))
+            ->when($date, fn (Builder $query) => $query->where('date', '>=', $date->toDateString())
+                ->where('date', '<', $date->copy()->addDay()->toDateString()))
             ->when($teachers, fn (Builder $query) => $query->whereNotNull('pengajar_id'));
         foreach ($terms as $term) {
             $query->where(fn (Builder $match) => $this->matching($match, [$term], ['activity'])
@@ -183,24 +202,24 @@ class InternalAiAssistantController extends Controller
 
     private function documents(User $user, array $terms): array
     {
-        $access = app(DocumentAccessService::class);
-        $items = $this->matching(Folder::query(), $terms, ['name'])->orderBy('id')->cursor()
-            ->filter(fn (Folder $folder) => $access->canView($user, $folder))->take(6)
-            ->map(fn (Folder $folder) => $this->item($folder->name, $folder->bidang, 'Folder dokumen', route('documents.index', ['folder' => $folder->id])))->values()->all();
-        $files = $this->matching(File::with('folder'), $terms, ['display_name'])->lazyById()
-            ->filter(fn (File $file) => $file->folder && $access->canView($user, $file->folder))->take(6)
-            ->map(fn (File $file) => $this->item($file->display_name, $file->folder->name, 'Berkas', route('documents.index', ['folder' => $file->folder_id])))->values()->all();
+        $visible = app(DocumentAccessService::class)->visibleFolders($user);
+        $items = $this->matching(clone $visible, $terms, ['name'])->orderBy('id')->limit(6)->get()
+            ->map(fn (Folder $folder) => $this->item($folder->name, $folder->bidang, 'Folder dokumen', route('documents.index', ['folder' => $folder->id])))->all();
+        $files = $this->matching(File::with('folder:id,name')->whereIn('folder_id', $visible->select('id')), $terms, ['display_name'])
+            ->orderBy('id')->limit(6)->get(['folder_id', 'display_name'])
+            ->map(fn (File $file) => $this->item($file->display_name, $file->folder?->name ?? '', 'Berkas', route('documents.index', ['folder' => $file->folder_id])))->all();
 
         return $this->result('dokumen', 'Dokumen dan berkas', array_merge($items, $files), '');
     }
 
     private function learning(User $user, array $terms): array
     {
-        $trainings = $this->trainingQuery($user)->get(['id', 'nama_pelatihan', 'program_space'])->keyBy('id');
-        return $this->matching(LearningActivity::whereIn('training_id', $trainings->keys()), $terms, ['title'])
+        $activities = LearningActivity::whereIn('training_id', $this->trainingQuery($user)->select('id'))
+            ->with('training:id,nama_pelatihan,program_space');
+        return $this->matching($activities, $terms, ['title'])
             ->orderByDesc('id')->limit(12)->get(['id', 'training_id', 'title', 'type'])
-            ->map(function (LearningActivity $activity) use ($trainings) {
-                $training = $trainings[$activity->training_id];
+            ->map(function (LearningActivity $activity) {
+                $training = $activity->training;
 
                 return $this->item($activity->title, $training->nama_pelatihan, LearningActivity::TYPES[$activity->type] ?? 'Bagian',
                     route($training->classroomRoute('manage'), $training));
@@ -222,8 +241,7 @@ class InternalAiAssistantController extends Controller
             return $this->noData();
         }
         $query = Participant::whereIn('training_id', $this->trainingQuery($user)->select('id'))->where('registration_status', 'approved');
-        $items = $this->matching($query, $terms, ['name'])->orderBy('name')->distinct()->limit(12)->pluck('name')
-            ->map(fn ($name) => $this->item($name, '', '', null))->all();
+        $items = $this->nameMatches($query, $terms);
 
         return $this->result('peserta', 'Nama peserta', $items, '');
     }
@@ -232,7 +250,8 @@ class InternalAiAssistantController extends Controller
     {
         $trainings = $this->matching($this->trainingQuery($user), $terms, ['nama_pelatihan', 'bidang']);
         $schedules = Schedule::whereIn('training_id', $trainings->select('id'))->where('schedule_type', '!=', 'break')
-            ->when($date, fn (Builder $query) => $query->whereDate('date', $date))
+            ->when($date, fn (Builder $query) => $query->where('date', '>=', $date->toDateString())
+                ->where('date', '<', $date->copy()->addDay()->toDateString()))
             ->with('training:id,nama_pelatihan')
             ->withCount(['attendances as present_count' => fn (Builder $query) => $query->where('status', 'hadir')])
             ->orderByDesc('date')->orderBy('start_time')->limit(12)->get();
@@ -289,14 +308,22 @@ class InternalAiAssistantController extends Controller
 
     private function teachers($user): array
     {
-        $ids = $this->trainingQuery($user)->pluck('id');
-        $groups = Schedule::with(['pengajar:id,name'])->whereIn('training_id', $ids)->whereNotNull('pengajar_id')
-            ->whereYear('date', now('Asia/Jakarta')->year)->get()->groupBy('pengajar_id');
-        $items = $groups->map(function ($rows) {
-            $teacher = $rows->first()->pengajar; $jp = $rows->where('duration_unit', 'JP')->sum('jp'); $oj = $rows->where('duration_unit', 'OJ')->sum('jp'); $total = $jp + $oj;
-            return ['title' => $teacher?->name ?: 'Pengajar tidak ditemukan', 'subtitle' => '',
-                'metric' => $total.' unit · '.$jp.' JP · '.$oj.' OJ', 'url' => route('teacher-monitoring.index', ['year' => now()->year]), 'tone' => $total >= 32 ? 'danger' : 'primary', '_sort' => $total];
-        })->sortByDesc('_sort')->take(12)->map(fn ($item) => collect($item)->except('_sort')->all())->values()->all();
+        $year = now('Asia/Jakarta')->startOfYear();
+        $totals = Schedule::query()->whereIn('training_id', $this->trainingQuery($user)->select('id'))
+            ->whereNotNull('pengajar_id')->where('date', '>=', $year->toDateString())
+            ->where('date', '<', $year->copy()->addYear()->toDateString())
+            ->select('pengajar_id')
+            ->selectRaw("SUM(CASE WHEN duration_unit = 'JP' THEN COALESCE(jp, 0) ELSE 0 END) AS total_jp")
+            ->selectRaw("SUM(CASE WHEN duration_unit = 'OJ' THEN COALESCE(jp, 0) ELSE 0 END) AS total_oj")
+            ->groupBy('pengajar_id')->orderByRaw('(total_jp + total_oj) DESC')->orderBy('pengajar_id')
+            ->limit(12)->with('pengajar:id,name')->get();
+        $items = $totals->map(function (Schedule $row) use ($year) {
+            $total = $row->total_jp + $row->total_oj;
+
+            return $this->item($row->pengajar?->name ?? 'Pengajar tidak ditemukan', '',
+                $total.' unit ? '.$row->total_jp.' JP ? '.$row->total_oj.' OJ',
+                route('teacher-monitoring.index', ['year' => $year->year]), $total >= 32 ? 'danger' : 'primary');
+        })->all();
         return $this->result('pengajar', 'Beban mengajar tahun '.now()->year.' ditampilkan dari yang tertinggi.', $items, 'Ambang perhatian ≥32 unit JP/OJ ditandai merah.');
     }
 
@@ -373,12 +400,17 @@ class InternalAiAssistantController extends Controller
 
     private function repeatedParticipants($user): array
     {
-        $ids = $this->trainingQuery($user)->whereYear('tgl_mulai', now()->year)->pluck('id');
-        $items = Participant::whereIn('training_id', $ids)->whereNotNull('nip_nik')->get()->groupBy('nip_nik')->filter(fn ($rows) => $rows->pluck('training_id')->unique()->count() > 1)
-            ->sortByDesc(fn ($rows) => $rows->pluck('training_id')->unique()->count())->take(12)->map(function ($rows) {
-                $person = $rows->first(); $count = $rows->pluck('training_id')->unique()->count(); return ['title' => $person->name, 'subtitle' => '',
-                    'metric' => $count.' pelatihan tahun '.now()->year, 'url' => null, 'tone' => 'warning'];
-            })->values()->all();
+        $year = now('Asia/Jakarta')->startOfYear();
+        $trainings = $this->trainingQuery($user)->where('tgl_mulai', '>=', $year->toDateString())
+            ->where('tgl_mulai', '<', $year->copy()->addYear()->toDateString())->select('id');
+        $counts = Participant::query()->whereIn('training_id', $trainings)->whereNotNull('nip_nik')
+            ->selectRaw('MIN(id) AS participant_id, COUNT(DISTINCT training_id) AS total_trainings')
+            ->groupBy('nip_nik')->havingRaw('COUNT(DISTINCT training_id) > 1')
+            ->orderByDesc('total_trainings')->orderBy('participant_id')->limit(12);
+        $items = DB::query()->fromSub($counts, 'matching_participants')
+            ->join('participants', 'participants.id', '=', 'matching_participants.participant_id')
+            ->orderByDesc('total_trainings')->orderBy('participant_id')->get(['participants.name', 'total_trainings'])
+            ->map(fn ($row) => $this->item($row->name, '', $row->total_trainings.' pelatihan tahun '.$year->year, null, 'warning'))->all();
         return $this->result('alumni', count($items).' peserta pada hasil teratas mengikuti lebih dari satu pelatihan tahun berjalan.', $items, 'Informasi ini untuk pemerataan, bukan larangan mengikuti pelatihan.');
     }
 

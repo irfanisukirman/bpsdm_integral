@@ -15,6 +15,7 @@
             $learningType = $isProgramSpace ? (\App\Models\Training::PROGRAM_SPACE_METHODS[$training->metode] ?? null) : null;
             $canRegister = $isProgramSpace && in_array($training->registration_mode, ['public', 'approval'], true);
             $enrollment = ($showEnrollment ?? false) ? $training->participants->first() : null;
+            $organizer = ($showOrganizer ?? false) ? $training->learningOrganizer : null;
         @endphp
         <div class="col-sm-6 col-lg-4">
             <article class="card h-100 overflow-hidden border-0 shadow-sm">
@@ -37,6 +38,7 @@
                 <div class="card-body p-4">
                     <div class="d-flex flex-wrap gap-1 mb-2">
                         <span class="badge bg-label-{{ $tone }}">{{ $status }}</span>
+                        @if($organizer)<span class="badge bg-label-info">Pelatihan Kolaborasi</span>@endif
                         @if($learningType)<span class="badge bg-label-success">{{ $learningType }}</span>@endif
                         <span class="badge {{ $canRegister ? 'bg-success text-white' : 'bg-label-secondary' }}">{{ $canRegister ? 'Umum' : 'Khusus' }}</span>
                     </div>
@@ -64,6 +66,16 @@
                         <small class="d-block text-muted mt-3">Perlu kata sandi pendaftaran.</small>
                     @endif
                 </div>
+                @if($showOrganizer ?? false)
+                    <div class="card-footer d-flex align-items-center gap-2 border-top py-2 mt-auto">
+                        <img src="{{ $organizer?->logo_url ?? asset('assets/img/favicon/inte.png') }}" alt=""
+                            width="32" height="32" loading="lazy" class="rounded flex-shrink-0" style="object-fit: contain">
+                        <div class="small text-break">
+                            <span class="d-block text-muted">Penyelenggara</span>
+                            <strong>{{ $organizer?->name ?? 'Integral' }}</strong>
+                        </div>
+                    </div>
+                @endif
             </article>
         </div>
     @empty

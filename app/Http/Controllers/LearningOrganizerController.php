@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Exports\OrganizerParticipantSummary;
 use App\Models\Institution;
 use App\Models\InstitutionMunicipality;
 use App\Models\LearningOrganizer;
@@ -30,11 +31,43 @@ class LearningOrganizerController extends Controller
         return view('learning-organizers.portal', compact('organizer', 'space', 'search', 'today', 'publicTrainings'));
     }
 
-    public function participants(Request $request)
+    public function dashboard(Request $request)
+    {
+        $organizer = $this->currentOrganizer($request);
+        $enrollments = OrganizerParticipantSummary::enrollments($organizer);
+        $stats = [
+            'trainings' => $organizer->trainings()->count(),
+            'registered' => (clone $enrollments)->distinct()->count('participants.user_id'),
+            'attended' => OrganizerParticipantSummary::withActivity($enrollments)->distinct()->count('participants.user_id'),
+        ];
+
+        return view('learning-organizers.dashboard', compact('organizer', 'stats'));
+    }
+
+    public function exportSummary(Request $request)
+    {
+        $organizer = $this->currentOrganizer($request);
+        abort_unless($organizer->directoryScope(), 422, 'Lingkup peserta belum ditetapkan.');
+
+        return \Maatwebsite\Excel\Facades\Excel::download(
+            new OrganizerParticipantSummary($organizer), 'ringkasan-kolaborasi.xlsx'
+        );
+    }
+
+    private function currentOrganizer(Request $request): LearningOrganizer
     {
         $user = $request->user();
         abort_unless($user->role === 'penyelenggara_pelatihan' && $user->learningOrganizer, 403);
-        $organizer = $user->learningOrganizer;
+
+        return $user->learningOrganizer;
+    }
+
+    public function participants(Request $request, \App\Services\ParticipantUserRecap $recap)
+    {
+        $organizer = $this->currentOrganizer($request);
+        if ($request->query('tab') === 'rekap-peserta') {
+            return view('users.recap', $recap->data($request, $organizer) + ['organizer' => $organizer]);
+        }
         $search = trim($request->string('q')->toString());
         $participants = $organizer->participantDirectory()->with('employmentStatus:id,name')
             ->when($search !== '', fn ($query) => $query->where(fn ($match) => $match
@@ -43,6 +76,30 @@ class LearningOrganizerController extends Controller
             ->orderBy('name')->orderBy('id')->paginate(20)->withQueryString();
 
         return view('learning-organizers.participants', compact('organizer', 'participants', 'search'));
+    }
+
+    public function exportParticipantRecap(Request $request, \App\Services\ParticipantUserRecap $recap)
+    {
+        return $recap->download($request, $this->currentOrganizer($request));
+    }
+
+    public function updateParticipant(Request $request, int $participant)
+    {
+        $organizer = $this->currentOrganizer($request);
+        $request->merge(['editing_participant' => $participant]);
+        $data = $request->validateWithBag('participantEdit', [
+            'name' => ['required', 'string', 'max:255'],
+            'whatsapp' => ['nullable', 'string', 'regex:/^\+?[0-9]{7,20}$/D'],
+            'profile_category' => ['required', Rule::in(array_keys(User::PROFILE_CATEGORIES))],
+        ]);
+
+        DB::transaction(function () use ($organizer, $participant, $data) {
+            $user = $organizer->participantDirectory()->lockForUpdate()->findOrFail($participant);
+            abort_unless($user->primaryRole() === 'participant', 403);
+            $user->update($data);
+        });
+
+        return to_route('organizer.participants')->with('success', 'Data peserta berhasil diperbarui.');
     }
 
     public function accounts(Request $request, LearningOrganizer $organizer)

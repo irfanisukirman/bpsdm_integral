@@ -23,7 +23,7 @@
             @if($isProgram)
                 <a href="{{ route('training-certificates.template', $training) }}" class="btn btn-outline-primary"><i class="bx bx-download me-1"></i>Unduh Template A4 Landscape</a>
             @endif
-            @if($requiresSignature)
+            @if($requiresSignature && auth()->user()->role !== 'penyelenggara_pelatihan')
                 <a href="{{route('electronic-signatures.integral')}}" class="btn btn-outline-primary"><i class="bx bx-pen me-1"></i>Buka TTE Integral</a>
             @endif
         </div>

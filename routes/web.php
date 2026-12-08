@@ -463,7 +463,12 @@ Route::middleware(['auth'])->group(function () {
     Route::get('trainings/export-summary', [TrainingController::class, 'exportAnnualSummary'])->name('trainings.export-summary');
     Route::get('sistapraja', [TrainingController::class, 'index'])->defaults('program_space', 'sistapraja')->name('sistapraja.index');
     Route::get('my-talenta-jabar', [TrainingController::class, 'index'])->defaults('program_space', 'my-talenta-jabar')->name('my-talenta-jabar.index');
+    Route::get('penyelenggara/kelola/dashboard', [\App\Http\Controllers\LearningOrganizerController::class, 'dashboard'])->name('organizer.dashboard');
+    Route::get('penyelenggara/kelola/ringkasan', [\App\Http\Controllers\LearningOrganizerController::class, 'exportSummary'])->name('organizer.summary');
     Route::get('penyelenggara/kelola/user', [\App\Http\Controllers\LearningOrganizerController::class, 'participants'])->name('organizer.participants');
+    Route::post('penyelenggara/kelola/user/rekap/ekspor', [\App\Http\Controllers\LearningOrganizerController::class, 'exportParticipantRecap'])->name('organizer.participants.recap.export');
+    Route::put('penyelenggara/kelola/user/{participant}', [\App\Http\Controllers\LearningOrganizerController::class, 'updateParticipant'])
+        ->whereNumber('participant')->name('organizer.participants.update');
     Route::get('kelola-penyelenggara/{organizer}/akun', [\App\Http\Controllers\LearningOrganizerController::class, 'accounts'])->name('learning-organizers.accounts');
     Route::post('kelola-penyelenggara/{organizer}/akun', [\App\Http\Controllers\LearningOrganizerController::class, 'assignAccount'])->name('learning-organizers.accounts.store');
     Route::delete('kelola-penyelenggara/{organizer}/akun/{user}', [\App\Http\Controllers\LearningOrganizerController::class, 'removeAccount'])->name('learning-organizers.accounts.destroy');
@@ -749,6 +754,13 @@ Route::middleware(['auth'])->group(function () {
         Route::get('/trainings', [ParticipantController::class, 'availableTrainings'])->name('participant.trainings');
         Route::get('/sistapraja', [ParticipantController::class, 'publicTrainings'])->defaults('program_space', 'sistapraja')->name('participant.sistapraja');
         Route::get('/my-talenta-jabar', [ParticipantController::class, 'publicTrainings'])->defaults('program_space', 'my-talenta-jabar')->name('participant.my-talenta-jabar');
+        foreach (array_keys(\App\Models\Training::PROGRAM_SPACES) as $space) {
+            Route::get('/'.$space.'/kolaborasi', [ParticipantController::class, 'collaborators'])
+                ->defaults('program_space', $space)->name('participant.'.$space.'.collaboration');
+            Route::get('/'.$space.'/kolaborasi/{organizerSlug}', [ParticipantController::class, 'publicTrainings'])
+                ->where('organizerSlug', '[a-z0-9-]+')->defaults('program_space', $space)
+                ->name('participant.'.$space.'.collaboration.trainings');
+        }
         Route::get('/pendaftaran-program/{token}', [ParticipantController::class, 'programRegistration'])->whereUuid('token')->name('participant.program-registration');
         Route::post('/pendaftaran-program/{token}', [ParticipantController::class, 'registerForProgram'])->whereUuid('token')
             ->middleware('throttle:10,1')->name('participant.program-registration.store');
