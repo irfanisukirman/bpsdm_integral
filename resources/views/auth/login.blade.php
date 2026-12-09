@@ -13,6 +13,18 @@
     $portalParameters = isset($portal) ? ['portal' => $portal->portal_slug] : [];
     $backUrl = isset($portal) ? route('organizer.portal', $portal->portal_slug) : route('landing');
 @endphp
+@if(session('logout_session_expired'))
+    <div class="toast-container position-fixed top-0 end-0 mw-100 p-3" style="z-index: 1080;">
+        <div class="toast show" role="status" aria-atomic="true">
+            <div class="toast-header">
+                <i class="bx bx-time-five text-warning me-2" aria-hidden="true"></i>
+                <strong class="me-auto">Sesi berakhir</strong>
+                <button type="button" class="btn-close" data-bs-dismiss="toast" aria-label="Tutup pemberitahuan"></button>
+            </div>
+            <div class="toast-body">Sesi Anda sudah berakhir. Silakan masuk kembali.</div>
+        </div>
+    </div>
+@endif
 <main class="login-shell">
     <a href="{{ $backUrl }}" class="login-back"><i class="bx bx-arrow-back"></i>{{ isset($portal) ? 'Kembali ke Portal' : 'Kembali ke Beranda' }}</a>
     <div class="login-panel">
