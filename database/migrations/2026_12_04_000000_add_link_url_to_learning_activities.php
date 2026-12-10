@@ -8,15 +8,23 @@ return new class extends Migration
 {
     public function up(): void
     {
-        Schema::table('learning_activities', function (Blueprint $table) {
+        Schema::table($this->activitiesTable(), function (Blueprint $table) {
             $table->text('link_url')->nullable();
         });
     }
 
     public function down(): void
     {
-        Schema::table('learning_activities', function (Blueprint $table) {
+        Schema::table($this->activitiesTable(), function (Blueprint $table) {
             $table->dropColumn('link_url');
         });
+    }
+
+    private function activitiesTable(): string
+    {
+        $table = 'learning_activities';
+
+        // A fresh install runs this migration before the schema split.
+        return Schema::hasTable($table) ? $table : (new \App\Models\LearningActivity)->getTable();
     }
 };

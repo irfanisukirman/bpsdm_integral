@@ -23,9 +23,14 @@
                 <div class="complaint-chat mb-3">
                     <div class="complaint-bubble">
                         <strong>Bantuan Integral</strong>
+                        @if($chatIdentity)
+                            <p class="mb-0 mt-1">Halo, Kaka {{ $chatIdentity['chat_name'] }}! Instansi: {{ $chatIdentity['chat_institution'] }}. Ada yang bisa kami bantu?</p>
+                        @else
                         <p class="mb-0 mt-1">Selamat datang, Kaka! Ada yang bisa admin bantu? Silakan isi nama dan instansi Kaka, lalu sampaikan keluhannya. Admin akan melanjutkan percakapan di sini.</p>
+                        @endif
                     </div>
                 </div>
+                @unless($chatIdentity)
                 <div class="mb-3">
                     <label for="complaint-chat-name" class="form-label">Nama Kaka</label>
                     <input id="complaint-chat-name" name="chat_name" class="form-control" maxlength="100" autocomplete="name"
@@ -36,6 +41,7 @@
                     <input id="complaint-chat-institution" name="chat_institution" class="form-control" maxlength="150" autocomplete="organization"
                         value="{{ old('chat_institution') }}" required>
                 </div>
+                @endunless
             @else
                 <div class="mb-3">
                     <label for="complaint-category" class="form-label">Kategori</label>

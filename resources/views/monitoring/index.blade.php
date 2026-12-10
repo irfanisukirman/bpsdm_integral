@@ -105,6 +105,9 @@
                             <a href="{{ route('monitoring.fill', $training) }}" class="btn btn-primary">
                                 <i class="bx bx-edit-alt me-1" aria-hidden="true"></i>{{ $training->monitoring_results_exists ? 'Buka Instrumen' : 'Isi Instrumen' }}
                             </a>
+                            <a href="{{ url(url()->signedRoute('monitoring.public.fill', ['id' => $training->id], absolute: false)) }}" class="btn btn-outline-primary" target="_blank" rel="noopener noreferrer">
+                                <i class="bx bx-link-external me-1" aria-hidden="true"></i>Link Publik
+                            </a>
                             <a href="{{ route('followup.index', ['training_id' => $training->id]) }}" class="btn btn-outline-secondary">Tindak Lanjut</a>
                             <a href="{{ route('monitoring.download-options', $training) }}" class="btn btn-outline-secondary">Laporan</a>
                         @endif

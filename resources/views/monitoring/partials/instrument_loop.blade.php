@@ -33,7 +33,10 @@
                 <tr>
                     <td class="text-wrap small text-dark">{{ $q->question_text }}</td>
                     <td class="text-center">
-                        <select name="ans[{{ $q->id }}]" class="form-select form-select-sm select-ans w-auto mx-auto border-primary" data-target="fu-box-{{ $uniqueId }}" required>
+                        <select aria-label="Jawaban: {{ $q->question_text }}" name="ans[{{ $q->id }}]" class="form-select form-select-sm select-ans w-auto mx-auto border-primary" data-target="fu-box-{{ $uniqueId }}" required>
+                            @if($public && !$existingRes?->answer)
+                                <option value="" selected disabled>Pilih jawaban</option>
+                            @endif
                             <option value="ya" {{ optional($existingRes)->answer == 'ya' ? 'selected' : '' }}>YA</option>
                             <option value="tidak" {{ optional($existingRes)->answer == 'tidak' ? 'selected' : '' }}>TIDAK</option>
                         </select>

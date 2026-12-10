@@ -121,7 +121,9 @@ class ComplaintController extends Controller
             ? ComplaintCategory::where('is_active', true)->orderBy('id')->pluck('name', 'code')
             : collect();
 
-        return $this->privateView($view, compact('guest', 'category', 'categories', 'trainingId', 'trainings', 'widget', 'mode'));
+        $chatIdentity = $mode === 'chat' && $request->user() ? $this->chatIdentity($request->user()) : null;
+
+        return $this->privateView($view, compact('chatIdentity', 'guest', 'category', 'categories', 'trainingId', 'trainings', 'widget', 'mode'));
     }
 
     public function store(Request $request)
@@ -134,10 +136,24 @@ class ComplaintController extends Controller
         return $this->createTicket($request, $request->user());
     }
 
+    private function chatIdentity(User $user): array
+    {
+        $institution = $user->institution?->name ?: (trim((string) $user->instansi)
+            ?: ($user->institutionMunicipality?->name ?: $user->bidang));
+
+        return [
+            'chat_name' => mb_substr(trim($user->name), 0, 100),
+            'chat_institution' => mb_substr(trim((string) $institution) ?: 'Instansi belum tercatat', 0, 150),
+        ];
+    }
+
     private function createTicket(Request $request, ?User $owner)
     {
         $mode = $request->query('mode');
         $chat = $mode === 'chat';
+        if ($chat && $owner) {
+            $request->merge($this->chatIdentity($owner));
+        }
         $contactRules = $chat ? [
             'chat_name' => ['required', 'string', 'max:100'],
             'chat_institution' => ['required', 'string', 'max:150'],

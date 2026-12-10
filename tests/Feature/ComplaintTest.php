@@ -170,8 +170,14 @@ class ComplaintTest extends TestCase
             ->assertSee('Ketik pesan');
         $this->assertDatabaseHas('complaint_tickets', ['chat_name' => 'Siti', 'chat_institution' => 'BPSDM', 'category' => 'other']);
 
-        $participant = User::factory()->create(['role' => 'participant']);
-        $this->actingAs($participant)->post(route('complaints.store', ['mode' => 'chat']), $chatMessage)->assertRedirect();
+        $participant = User::factory()->create(['role' => 'participant', 'name' => 'Siti', 'instansi' => 'BPSDM']);
+        $this->actingAs($participant)->get(route('complaints.create', ['widget' => 1, 'mode' => 'chat']))
+            ->assertOk()->assertSee('Halo, Kaka Siti!')->assertSee('Instansi: BPSDM')
+            ->assertSee('data-complaint-chat-start="message"', false)->assertDontSeeText('Siapa nama Kaka?');
+        $this->post(route('complaints.store', ['mode' => 'chat']), [
+            'chat_name' => 'Nama dari form', 'chat_institution' => 'Instansi dari form',
+            'message' => $chatMessage['message'],
+        ])->assertRedirect();
         $ticket = ComplaintTicket::whereBelongsTo($participant)->firstOrFail();
         $superadmin = User::factory()->create(['role' => 'superadmin']);
         $initialInbox = $this->actingAs($admin)->get(route('complaints.inbox'))->assertOk()

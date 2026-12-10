@@ -11,7 +11,8 @@
         'certificate' => 'bx-medal', 'assignment' => 'bx-task', 'mini_project' => 'bx-layer',
         'label' => 'bx-book-open', 'announcement' => 'bx-megaphone', 'image' => 'bx-image',
     ];
-    $nextActivity = $countedActivities->first(fn ($activity) => !isset($blocked[$activity->id])
+    $nextActivity = $sections->flatMap->children->first(fn ($activity) => ($activity->countsTowardProgress() || $activity->type === 'certificate')
+        && !isset($blocked[$activity->id])
         && ($activity->type !== 'certificate' || $learningComplete)
         && !$activity->isChecked($completed->get($activity->id), $certificate));
 @endphp

@@ -803,6 +803,11 @@ Route::middleware(['auth'])->group(function () {
 
 });
 
+Route::get('monitoring/publik/{id}', [MonitoringController::class, 'create'])
+    ->whereNumber('id')->middleware('throttle:60,1')->name('monitoring.public.fill');
+Route::post('monitoring/publik/{id}', [MonitoringController::class, 'store'])
+    ->whereNumber('id')->middleware('throttle:10,1')->name('monitoring.public.store');
+
 // Hasil pasca: survei langsung dari Integral, wawancara dan publikasi agregat.
 Route::controller(\App\Http\Controllers\PostEvaluationController::class)->group(function () {
     Route::get('isi-proper/{training:proper_uid}', 'properForm')->whereUuid('training')->name('post-evaluation.proper.public');

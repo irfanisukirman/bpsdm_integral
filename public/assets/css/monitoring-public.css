@@ -1,0 +1,67 @@
+.monitoring-public {
+    min-height: 100vh;
+    background: #f0f6f2;
+}
+.monitoring-public main {
+    max-width: 1120px;
+    margin-inline: auto;
+}
+.monitoring-public-hero {
+    color: #fff;
+    background: linear-gradient(120deg, #103d32, #08734e);
+    border-radius: 1.25rem;
+    padding: clamp(1.25rem, 5vw, 3rem);
+    box-shadow: 0 12px 26px rgb(16 61 50 / 13%);
+    overflow-wrap: anywhere;
+}
+.monitoring-public-hero h1 {
+    color: #fff !important;
+    font-size: clamp(1.65rem, 5.5vw, 2.8rem);
+    margin: .9rem 0 .35rem;
+    line-height: 1.2;
+}
+.monitoring-public-brand {
+    display: inline-flex;
+    align-items: center;
+    gap: .55rem;
+    font-weight: 700;
+}
+.monitoring-public-brand img {
+    background: #fff;
+    padding: .18rem;
+    border-radius: .5rem;
+}
+.monitoring-public-training { color: #e4faee; font-size: 1.125rem; margin-bottom: 1.25rem; }
+.monitoring-public-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .7rem 1.65rem;
+    margin: 0;
+    padding-top: .9rem;
+    border-top: 1px solid rgb(255 255 255 / 28%);
+}
+.monitoring-public-meta dt { color: #d4f3e2; font-size: .8rem; }
+.monitoring-public-meta dd { margin: 0; color: #fff; font-weight: 600; }
+.monitoring-public-instrument { font-size: 1.25rem; margin: 1.65rem 0 .85rem; }
+.monitoring-public .nav-tabs { flex-wrap: wrap; gap: .35rem; }
+.monitoring-public .question-card, .monitoring-public form > .card { border-radius: .85rem; overflow: hidden; }
+.monitoring-public .question-card table { margin-bottom: 0; }
+.monitoring-public .question-card td { white-space: normal; vertical-align: top; overflow-wrap: anywhere; }
+.monitoring-public .question-card td:last-child { width: 35%; }
+.monitoring-public .select-ans { min-width: 8.5rem; }
+.monitoring-public form > .card > .card-footer .btn { white-space: normal; }
+.monitoring-public .form-control, .monitoring-public .form-select { min-height: 2.75rem; }
+
+@media (max-width: 767.98px) {
+    .monitoring-public .question-card .table-responsive { overflow: visible; }
+    .monitoring-public .question-card :is(table, tbody, tr, td) { display: block; }
+    .monitoring-public .question-card thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    .monitoring-public .question-card tr { padding: .9rem 1rem; border-bottom: 1px solid #e3eae5; }
+    .monitoring-public .question-card td { border: 0; padding: 0; }
+    .monitoring-public .question-card td:first-child { font-size: .95rem; font-weight: 600; }
+    .monitoring-public .question-card td:nth-child(2) { margin-top: .55rem; }
+    .monitoring-public .question-card td:last-child { width: 100%; }
+    .monitoring-public .question-card td:last-child > div > div { margin-top: .65rem; }
+    .monitoring-public .question-card .select-ans { width: 100% !important; }
+    .monitoring-public :is(input, textarea, select) { font-size: 1rem; }
+}

@@ -34,7 +34,7 @@
             </button>
         </div>
         <div class="card-body" data-complaint-menu>
-            <p class="fw-semibold mb-3">Ada yang bisa kami bantu?</p>
+            <p class="fw-semibold mb-3">@auth Ada yang bisa kami bantu, Kaka {{ auth()->user()->name }}? @else Ada yang bisa kami bantu? @endauth</p>
             <div class="d-grid gap-2">
                 <a href="{{ route($complaintCreateRoute, $complaintCreateParams + ['mode' => 'chat'], false) }}" target="integral-complaint-frame"
                     class="btn btn-primary" data-complaint-frame-link data-complaint-chat-option hidden>

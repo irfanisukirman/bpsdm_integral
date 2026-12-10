@@ -304,7 +304,10 @@
       const question = questions[step].replace('{nama}', () => chatStart.elements.chat_name.value);
       await showTyping(600, () => addBubble(question, false));
       message.maxLength = step === 'message' ? 5000 : 150;
-      message.placeholder = step === 'message' ? 'Ketik keluhan Kaka…' : 'Ketik nama instansi Kaka…';
+      const greeting = chatStart.dataset.complaintGreeting || 'Kaka';
+      message.placeholder = step === 'message'
+        ? 'Ketik keluhan ' + greeting + '\u2026'
+        : 'Ketik nama instansi ' + greeting + '\u2026';
       message.setAttribute('aria-label', message.placeholder);
       attachment.disabled = step !== 'message';
       chatStart.querySelector('[data-complaint-chat-tools]').hidden = attachment.disabled;

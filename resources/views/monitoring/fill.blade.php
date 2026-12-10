@@ -1,9 +1,25 @@
-@extends('layouts.master')
+@extends($public ? 'monitoring.public-layout' : 'layouts.master')
 
-@section('title', 'Isi Instrumen Monitoring')
+@section('title', $public ? 'Lembar Monitoring Pelatihan' : 'Isi Instrumen Monitoring')
 
 @section('content')
 <div class="container-xxl flex-grow-1 container-p-y">
+    @if($public)
+        <header class="monitoring-public-hero">
+            <span class="monitoring-public-brand">
+                <img src="{{ asset('assets/img/favicon/inte.png') }}" width="30" height="30" alt="">
+                Integral
+            </span>
+            <h1>Lembar Monitoring Pelatihan</h1>
+            <p class="monitoring-public-training">{{ $training->nama_pelatihan }}</p>
+            <dl class="monitoring-public-meta">
+                <div><dt>Penyelenggara</dt><dd>{{ $training->bidang }}</dd></div>
+                <div><dt>Model</dt><dd>{{ ucfirst($training->model) }}</dd></div>
+                <div><dt>Metode</dt><dd>{{ ucfirst($training->metode) }}</dd></div>
+            </dl>
+        </header>
+        <h2 class="monitoring-public-instrument">Instrumen Monitoring</h2>
+    @else
     <!-- Header -->
     <div class="d-flex justify-content-between align-items-center mb-4">
         <h4 class="fw-bold py-3 mb-0">
@@ -40,6 +56,8 @@
         </div>
     </div>
 
+    @endif
+
     @if(session('success'))
         <div class="alert alert-success alert-dismissible border-0 shadow-sm mb-4" role="alert">
             <i class="bx bx-check-circle me-1"></i> {{ session('success') }}
@@ -60,10 +78,13 @@
     @if($training->model === 'standar')
         <div class="card border mb-4 shadow-none">
             <div class="card-body py-3">
-                <form method="GET" action="{{ route('monitoring.fill', $training->id) }}" class="row g-2 align-items-end">
+                <form method="GET" action="{{ $public ? strtok($fillUrl, '?') : $fillUrl }}" class="row g-2 align-items-end">
+                    @if($public)
+                        <input type="hidden" name="signature" value="{{ request()->query('signature') }}">
+                    @endif
                     <div class="col-md-5">
-                        <label class="form-label fw-bold mb-1">Tanggal Monitoring Harian</label>
-                        <input type="date" name="monitoring_date" class="form-control"
+                        <label for="monitoring-date" class="form-label fw-bold mb-1">Tanggal Monitoring Harian</label>
+                        <input type="date" id="monitoring-date" name="monitoring_date" class="form-control"
                                min="{{ \Carbon\Carbon::parse($training->tgl_mulai)->toDateString() }}"
                                max="{{ \Carbon\Carbon::parse($training->tgl_selesai)->toDateString() }}"
                                value="{{ $monitoringDate }}">
@@ -114,7 +135,7 @@
             <div class="tab-content border-0 p-0 pt-4 bg-transparent">
                 @foreach($training->stages as $index => $st)
                 <div class="tab-pane fade {{ $index == 0 ? 'show active' : '' }}" id="navs-stage-{{ $st->id }}" role="tabpanel">
-                    <form action="{{ route('monitoring.store', $training->id) }}" method="POST">
+                    <form action="{{ $storeUrl }}" method="POST">
                         @csrf
                         <input type="hidden" name="stage_id" value="{{ $st->id }}">
                         
@@ -129,7 +150,7 @@
             </div>
         @else
             <!-- TAMPILAN STANDAR (Tanpa Tab) -->
-            <form action="{{ route('monitoring.store', $training->id) }}" method="POST">
+            <form action="{{ $storeUrl }}" method="POST">
                 @csrf
                 <input type="hidden" name="stage_id" value="std">
                 <input type="hidden" name="monitoring_date" value="{{ $monitoringDate }}">

@@ -85,9 +85,19 @@ class MonitoringController extends Controller
      */
     public function create(Request $request, $id)
     {
+        $public = $request->routeIs('monitoring.public.fill');
+        if ($public) {
+            abort_unless($request->hasValidSignatureWhileIgnoring(['monitoring_date'], false), 403);
+            $request->validate(['monitoring_date' => 'nullable|date_format:Y-m-d']);
+        }
+
         // Eager Load relasi agar data jawaban dan kesimpulan terbawa
         $training = Training::with(['stages', 'monitoringResults'])->findOrFail($id);
-        $this->authorizeTraining($training);
+        if (!$public) {
+            $this->authorizeTraining($training);
+        }
+        $fillUrl = $public ? url()->signedRoute('monitoring.public.fill', ['id' => $id], absolute: false) : route('monitoring.fill', $id);
+        $storeUrl = $public ? $fillUrl : route('monitoring.store', $id);
         $organizers = \App\Models\User::withRoles(['admin_bidang'])->with('roleAssignments')
             ->orderBy('bidang')
             ->get()->each(fn ($organizer) => $organizer->useRoleContext('admin_bidang'))->filter(fn ($organizer) => filled($organizer->bidang))
@@ -95,7 +105,7 @@ class MonitoringController extends Controller
             ->values();
         $monitoringDate = null;
         if ($training->model === 'standar') {
-            $requestedDate = $request->query('monitoring_date', now()->toDateString());
+            $requestedDate = $request->query('monitoring_date') ?: now()->toDateString();
             $monitoringDate = Carbon::parse($requestedDate);
             $startDate = Carbon::parse($training->tgl_mulai)->startOfDay();
             $endDate = Carbon::parse($training->tgl_selesai)->endOfDay();
@@ -120,7 +130,12 @@ class MonitoringController extends Controller
             }
         }
 
-        return view('monitoring.fill', compact('training', 'questionsByStage', 'organizers', 'monitoringDate'));
+        $response = response()->view('monitoring.fill', compact(
+            'training', 'questionsByStage', 'organizers', 'monitoringDate', 'public', 'fillUrl', 'storeUrl'
+        ));
+
+        return $public ? $response->header('Referrer-Policy', 'no-referrer')
+            ->header('X-Robots-Tag', 'noindex, nofollow')->header('Cache-Control', 'private, no-store') : $response;
     }
 
     /**
@@ -128,14 +143,25 @@ class MonitoringController extends Controller
      */
     public function store(Request $request, $id)
     {
+        $public = $request->routeIs('monitoring.public.store');
+        if ($public) {
+            abort_unless($request->hasValidSignature(false), 403);
+        }
         $request->validate([
-            'stage_id' => 'required',
+            'stage_id' => ['required', 'regex:/^(std|[1-9][0-9]*)$/D'],
             'ans' => 'required|array',
             'final_conclusion' => 'required|string',
+            'category_conclusions' => 'nullable|array',
+            'category_conclusions.*' => 'nullable|string',
+            'due_date' => 'nullable|array',
+            'due_date.*' => 'nullable|date',
             'monitoring_date' => 'nullable|date',
         ]);
         $training = Training::with('stages')->findOrFail($id);
-        $this->authorizeTraining($training);
+        if (!$public) {
+            $this->authorizeTraining($training);
+        }
+        abort_unless(($training->model === 'standar') === ($request->stage_id === 'std'), 422, 'Jenis instrumen tidak sesuai.');
 
         // Konversi stage_id ke integer agar sinkron dengan database
         $stage_id = ($request->stage_id === 'std' || $request->stage_id === null) ? null : (int)$request->stage_id;
@@ -175,7 +201,9 @@ class MonitoringController extends Controller
             }
         }
 
-        DB::transaction(function () use ($request, $id, $stage_id, $monitoringDate, $training, $stage) {
+        DB::transaction(function () use ($request, $id, $stage_id, $monitoringDate, $training, $stage, $public) {
+            Training::whereKey($id)->lockForUpdate()->firstOrFail();
+            $categories = [];
             // 1. Simpan Jawaban Indikator
             foreach ($request->ans as $q_id => $answer) {
                 $method = $stage?->metode ?? $training->metode;
@@ -184,6 +212,7 @@ class MonitoringController extends Controller
                         $query->where('metode', $method)->orWhere('metode', 'semua');
                     })
                     ->findOrFail($q_id);
+                $categories[$question->category] = true;
                 $keys = [
                     'training_id' => $id,
                     'training_stage_id' => $stage_id,
@@ -191,6 +220,9 @@ class MonitoringController extends Controller
                     'question_id' => $q_id,
                 ];
                 $existing = MonitoringResult::where($keys)->first();
+                if ($public && in_array($existing?->workflow_status, ['submitted', 'verified'], true)) {
+                    throw ValidationException::withMessages(['ans' => 'Instrumen sudah memiliki tindak lanjut yang dikirim atau diverifikasi. Hubungi pengelola untuk memperbaruinya.']);
+                }
                 $isChangedFinding = $existing && $answer === 'tidak' && (
                     $existing->notes !== $request->input("notes.$q_id") ||
                     $existing->recommendation !== $request->input("recommendation.$q_id") ||
@@ -223,6 +255,9 @@ class MonitoringController extends Controller
             // 2. Simpan Kesimpulan per Kategori
             if ($request->has('category_conclusions')) {
                 foreach ($request->category_conclusions as $cat => $text) {
+                    if ($public && !isset($categories[$cat])) {
+                        continue;
+                    }
                     \App\Models\MonitoringSummary::updateOrCreate(
                         ['training_id' => $id, 'training_stage_id' => $stage_id, 'category' => $cat],
                         ['conclusion' => $text]
@@ -237,7 +272,12 @@ class MonitoringController extends Controller
             );
         });
 
-        return redirect()->back()->with('success', 'Data untuk tahapan berhasil disimpan dan diperbarui.');
+        $redirect = $public
+            ? redirect()->to(url()->signedRoute('monitoring.public.fill', ['id' => $id], absolute: false)
+                .($monitoringDate ? '&'.http_build_query(['monitoring_date' => $monitoringDate]) : ''))
+            : redirect()->back();
+
+        return $redirect->with('success', 'Data untuk tahapan berhasil disimpan dan diperbarui.');
     }
 
     public function storeFinalSummary(Request $request, $id)
