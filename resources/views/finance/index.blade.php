@@ -17,7 +17,7 @@
  @endforeach
 <div class="col-12"><div class="card border-0 shadow-sm absorption-card"><div class="card-body"><div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-2"><div><small class="text-muted">Persentase Penyerapan Anggaran</small><h4 class="fw-bold mb-0">{{number_format($stats['absorption'],2,',','.')}}%</h4></div><div class="text-end"><small class="text-muted d-block">Total Realisasi / Total Anggaran</small><strong>{{$rupiah($stats['realization'])}} / {{$rupiah($stats['budget'])}}</strong></div></div><div class="progress" style="height:12px"><div class="progress-bar bg-success" role="progressbar" style="width:{{min(100,max(0,$stats['absorption']))}}%" aria-valuenow="{{$stats['absorption']}}" aria-valuemin="0" aria-valuemax="100"></div></div></div></div></div>
  </div>
- <ul class="nav nav-pills mb-3 gap-2" role="tablist"><li class="nav-item"><button class="nav-link active" data-bs-toggle="tab" data-bs-target="#budgetTab"><i class="bx bx-sitemap me-1"></i>Struktur & Rekap Anggaran</button></li><li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#teacherTab"><i class="bx bx-chalkboard me-1"></i>Pembayaran Pengajar <span class="badge bg-danger ms-1">{{$teacherSchedules->pluck('pengajar_id')->unique()->count()}}</span></button></li><li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#transactionTab"><i class="bx bx-receipt me-1"></i>Transaksi</button></li></ul>
+ <ul class="nav nav-pills finance-tabs mb-3 gap-2" role="tablist"><li class="nav-item"><button class="nav-link active" data-bs-toggle="tab" data-bs-target="#budgetTab"><i class="bx bx-sitemap me-1"></i>Struktur & Rekap Anggaran</button></li><li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#teacherTab"><i class="bx bx-chalkboard me-1"></i>Pembayaran Pengajar <span class="badge bg-danger ms-1">{{$teacherSchedules->pluck('pengajar_id')->unique()->count()}}</span></button></li><li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#transactionTab"><i class="bx bx-receipt me-1"></i>Transaksi</button></li></ul>
  <div class="tab-content p-0 bg-transparent shadow-none">
   <div class="tab-pane fade show active" id="budgetTab">
    <div class="card border-0 shadow-sm">
@@ -44,6 +44,23 @@
 @endsection
 @push('css')
 <style>.finance-hero{display:flex;align-items:center;justify-content:space-between;gap:2rem;background:linear-gradient(120deg,#1f3d7a,#4169c1);border-radius:18px;padding:2rem;box-shadow:0 14px 35px rgba(31,61,122,.22)}.hero-label{font-size:.72rem;letter-spacing:.1em;color:#dce8ff}.metric-icon{width:48px;height:48px;display:grid;place-items:center;border-radius:12px;font-size:1.5rem}.nav-pills .nav-link{background:#fff;box-shadow:0 2px 10px rgba(67,89,113,.08)}.nav-pills .nav-link.active{background:#696cff}.table td{vertical-align:middle}.finance-budget-table{font-size:.78rem}.finance-budget-table thead th{white-space:nowrap;vertical-align:middle;background:#f6f8fc}.finance-budget-table .prognosis-head{background:#e8f0ff;color:#3156a3}.finance-budget-table .month-column{min-width:115px}.finance-budget-table .month-total{background:#f0f6ff;font-weight:700}.finance-budget-table .finance-total-row th{background:#243f78;color:#fff;border-color:#385994}.finance-parent-row{background:#eef4ff!important;border-top:2px solid #c9dafd}.finance-parent-row td{font-weight:600}.coding-info-card{height:100%;padding:1rem;border:1px solid #dce4f3;border-radius:12px;background:#f7f9fd}.coding-info-card small{display:block;color:#697a8d;margin-bottom:.35rem}.coding-info-card strong{display:block;font-size:1.05rem}.coding-info-card.is-remaining{background:#eef8f3;border-color:#bde4cf}@media(max-width:767px){.finance-hero{flex-direction:column;align-items:flex-start;padding:1.5rem}}</style>
+<style>
+    @media screen {
+        [data-integral-theme="dark"] .finance-tabs {
+            --finance-tab-outline: #70cd94;
+        }
+
+        [data-integral-theme="dark"] .finance-tabs .nav-link:not(.active) {
+            background: var(--integral-raised);
+            color: var(--integral-text);
+            box-shadow: inset 0 0 0 1px var(--integral-border);
+        }
+
+        .finance-tabs .nav-link:not(.active):is(:hover, :focus-visible) {
+            box-shadow: inset 0 0 0 1px var(--finance-tab-outline, #008444);
+        }
+    }
+</style>
 @endpush
 @push('js')
 <script>
