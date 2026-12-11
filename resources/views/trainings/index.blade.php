@@ -84,7 +84,7 @@
                         <img class="training-row__thumbnail" loading="lazy" alt=""
                              src="{{ $t->thumbnail_path ? \Illuminate\Support\Facades\Storage::disk('public')->url($t->thumbnail_path) : asset('assets/img/illustrations/man-with-laptop-light.png') }}">
                         <div class="min-w-0">
-                            <div class="d-flex flex-wrap gap-2 mb-2"><span class="badge bg-label-{{ $statusTone }}"><i class="bx {{ $statusIcon }} me-1"></i>{{ $statusLabel }}</span>@if($isProgramSpace)<span class="badge bg-label-{{ $t->learning_published ? 'success' : 'secondary' }}">{{ $t->learning_published ? 'Aktif' : 'Nonaktif' }}</span>@endif<span class="badge {{ $t->model==='blended' ? 'bg-label-warning':'bg-label-primary' }}">{{ $t->model==='blended' ? 'Blended':'Standar' }}</span>@if($t->pending_participants_count)<span class="badge bg-label-danger">{{ $t->pending_participants_count }} peserta menunggu</span>@endif</div>
+                            <div class="training-row__badges d-flex flex-wrap align-items-stretch gap-2 mb-2"><span class="badge bg-label-{{ $statusTone }}"><i class="bx {{ $statusIcon }} me-1"></i>{{ $statusLabel }}</span>@if($isProgramSpace)<span class="badge bg-label-{{ $t->learning_published ? 'success' : 'secondary' }}">{{ $t->learning_published ? 'Aktif' : 'Nonaktif' }}</span>@endif<span class="badge {{ $t->model==='blended' ? 'bg-label-warning':'bg-label-primary' }}">{{ $t->model==='blended' ? 'Blended':'Standar' }}</span>@if($t->pending_participants_count)<span class="badge bg-label-danger">{{ $t->pending_participants_count }} peserta menunggu</span>@endif</div>
                             <span class="training-row__program">{{ $t->program_evaluasi ?: 'PROGRAM PELATIHAN' }} · ANGKATAN {{ $t->angkatan }}</span>
                             <h5 class="training-row__title">{{ $t->nama_pelatihan }}</h5>
                             <div class="training-row__location"><i class="bx bx-map"></i><span>{{ $t->lokasi ?: 'Lokasi belum ditentukan' }}</span></div>
@@ -231,7 +231,8 @@ document.addEventListener('DOMContentLoaded',function(){const element=document.g
 [data-integral-theme="dark"] .compact-live { background: #193c32; color: #a0e4c1; }
 [data-integral-theme="dark"] .compact-alert { background: #453920; color: #f5dfa2; }
 [data-integral-theme="dark"] .training-row__details { border-color: var(--integral-border); }
-.training-row__identity{display:flex;align-items:flex-start;gap:.8rem}
+.training-row__identity{display:flex;align-items:center;gap:.8rem}
+.training-row__badges > .badge{display:inline-flex;align-items:center}
 .training-row__thumbnail{width:clamp(4.75rem,8vw,7.5rem);aspect-ratio:16/9;object-fit:cover;flex-shrink:0;border-radius:.65rem;background:#edf5ef}
 @media(max-width:1199.98px){.training-row__content{grid-template-columns:minmax(250px,1.3fr) minmax(220px,1fr) auto}.training-row__monitor{display:none}.portfolio-stat small{white-space:normal}}
 @media(max-width:991.98px){.training-row__content{grid-template-columns:1fr auto}.training-row__details{grid-column:1/-1;grid-template-columns:1fr 1fr auto;padding-top:.75rem;border-top:1px solid #eee}.compact-metrics{justify-content:flex-end}}
