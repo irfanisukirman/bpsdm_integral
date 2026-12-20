@@ -6,7 +6,7 @@
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Integral | Technology</title>
+    <title>Integral | Portal Pelatihan BPSDM Jawa Barat</title>
     
     <!-- Favicon -->
     <link rel="icon" type="image/x-icon" href="{{ asset('assets/img/favicon/inte.png') }}" />
@@ -483,9 +483,9 @@
             .integration-card { padding: 1.25rem; }
             .integration-card__head { margin-bottom: .9rem; }
         }    </style>
-    <link rel="stylesheet" href="{{ asset('assets/css/integral-welcome.css') }}?v=20261205-register-hover">
+    <link rel="stylesheet" href="{{ asset('assets/css/integral-welcome.css') }}?v=20261220-registration-period">
     <link rel="stylesheet" href="{{ asset('assets/css/integral-public-footer.css') }}">
-    <link rel="stylesheet" href="{{ asset('assets/css/integral-public-training.css') }}">
+    <link rel="stylesheet" href="{{ asset('assets/css/integral-public-training.css') }}?v=20261220-registration-period">
     <link rel="stylesheet" href="{{ asset('assets/css/integral-public-motion.css') }}?v=20261118-page-logo">
     <link rel="stylesheet" href="{{ asset('assets/css/integral-page-loader.css') }}?v=20261118-logo-spin-large">
     @if($showComplaintWidget)
@@ -513,20 +513,13 @@
                     <li class="nav-item">
                         <a class="nav-link fw-semibold px-3" href="#top">Beranda</a>
                     </li>
-                    <li class="nav-item"><a class="nav-link fw-semibold px-3" href="#integrasi-aplikasi">Aplikasi Utama</a></li>
-
-                    <li class="nav-item">
-                        <a class="nav-link fw-semibold px-3" href="#stats">Statistik</a>
-                    </li>
                     <li class="nav-item">
                         <a class="nav-link fw-semibold px-3" href="#daftar-pelatihan">Daftar Pelatihan</a>
                     </li>
+                    <li class="nav-item"><a class="nav-link fw-semibold px-3" href="#integrasi-aplikasi">Aplikasi Utama</a></li>
                     <li class="nav-item"><a class="nav-link fw-semibold px-3" href="#kolaborasi">Kolaborasi</a></li>
                     <li class="nav-item"><a class="nav-link fw-semibold px-3" href="#kalender-kegiatan">Kalender</a></li>
-                    <li class="nav-item"><a class="nav-link fw-semibold px-3" href="#aset-publik">Aset</a></li>
                     <li class="nav-item"><a class="nav-link fw-semibold px-3" href="{{ route('public.asset-rentals.index') }}">Reservasi Fasilitas</a></li>
-                    @if($showComplaintWidget)
-                    @endif
                 </ul>
                 
                 <div class="ms-auto">
@@ -536,7 +529,7 @@
                         </a>
                     @else
                         <a href="{{ route('login') }}" class="btn btn-integral btn-primary-gradient shadow-sm">
-                            <i class="bx bx-log-in-circle me-1"></i> Masuk Sistem
+                            <i class="bx bx-log-in-circle me-1"></i> Masuk
                         </a>
                     @endauth
                 </div>
@@ -548,8 +541,8 @@
         <img class="welcome-gedung-sate" src="{{ asset('assets/img/illustrations/gedung-sate.png') }}" alt="" aria-hidden="true" fetchpriority="high" decoding="async">
         <div class="container">
             <nav class="welcome-breadcrumb" aria-label="Lokasi halaman"><a href="{{ route('landing') }}">Beranda</a><i class="bx bx-chevron-right" aria-hidden="true"></i><span aria-current="page">Integral</span></nav>
-            <h2>Aplikasi Integral</h2>
-            <p>Platform pengelolaan pelatihan terintegrasi BPSDM Provinsi Jawa Barat. Hubungkan persiapan, pelaksanaan, evaluasi, dan pelaporan dalam satu layanan.</p>
+            <h2>Portal Pelatihan Integral</h2>
+            <p>Platform pengembangan kompetensi BPSDM Provinsi Jawa Barat.</p>
         </div>
     </header>
 
@@ -558,12 +551,11 @@
         <div class="container">
             <div class="row align-items-center g-4">
                 <div class="col-lg-6 hero-copy hero-copy-minimal animate__animated animate__fadeInLeft">
-                    <h1 class="hero-title hero-integral-title">Satu Platform untuk<br><span>Beragam Kebutuhan</span><br>Pengelolaan Pelatihan</h1>
-                    <div class="hero-system-name">Integrated Training Management System</div>
-                    <p class="hero-description mb-0">Satu platform untuk mengelola pelatihan, peserta, presensi, evaluasi, dokumen, sertifikat, monitoring, dan pelaporan secara terpadu.</p>
+                    <h1 class="hero-title hero-integral-title">Kembangkan <span>Kompetensi Anda</span></h1>
+                    <p class="hero-description mb-0">Temukan pelatihan untuk ASN dan masyarakat dari BPSDM Jawa Barat bersama mitra penyelenggara.</p>
                     <div class="d-flex gap-3 hero-btns hero-actions mt-4">
-                        <a href="{{ route('login') }}" class="btn btn-integral btn-primary-gradient btn-lg shadow"><i class="bx bx-log-in-circle me-1"></i> Masuk Integral</a>
-                        <a href="#daftar-pelatihan" class="btn btn-outline-secondary btn-lg btn-integral">Lihat Daftar Pelatihan <i class="bx bx-down-arrow-alt ms-1"></i></a>
+                        <a href="#daftar-pelatihan" class="btn btn-integral btn-primary-gradient btn-lg shadow">Jelajahi Pelatihan <i class="bx bx-right-arrow-alt ms-1" aria-hidden="true"></i></a>
+                        <a href="{{ route(auth()->check() ? 'dashboard' : 'login') }}" class="btn btn-outline-secondary btn-lg btn-integral"><i class="bx bx-log-in-circle me-1" aria-hidden="true"></i>{{ auth()->check() ? 'Dashboard Saya' : 'Masuk Integral' }}</a>
                     </div>
                 </div>
                 <div class="col-lg-6 animate__animated animate__fadeInRight">
@@ -575,23 +567,23 @@
         </div>
     </section>
 
+    @include('partials.public-training-list')
+
     {{-- INTEGRASI APLIKASI --}}
     <section id="integrasi-aplikasi" class="integration-section py-5">
         @php
             $mainApplications = [
-                ['name' => 'Jabar Corpu Talent', 'description' => 'Platform pembelajaran digital dan ruang berbagi pengetahuan bagi ASN Jawa Barat.', 'url' => 'https://jabarcorputalent.jabarprov.go.id', 'color' => '#f4b740', 'icon' => 'bx-book-reader', 'logo' => 'https://integral-bpsdm.jabarprov.go.id/images/logo-jct.png'],
-                ['name' => 'Jabar Talent Connect', 'description' => 'Platform penyusunan kebutuhan dan kurikulum pengembangan kompetensi ASN.', 'url' => 'https://integral-bpsdm.jabarprov.go.id/jtc', 'color' => '#16a75c', 'icon' => 'bx-network-chart', 'logo' => 'https://integral-bpsdm.jabarprov.go.id/images/logo-talent.png'],
-                ['name' => 'Ajuan Rekomendasi', 'description' => 'Layanan pengajuan surat rekomendasi untuk kegiatan pendalaman tugas Anggota DPRD.', 'url' => 'https://integral-bpsdm.jabarprov.go.id/aksi', 'color' => '#ff5b5c', 'icon' => 'bx-file-find', 'logo' => 'https://integral-bpsdm.jabarprov.go.id/images/logo-aksi.png'],
+                ['name' => 'Jabar Corpu Talent', 'description' => 'Belajar digital dan berbagi pengetahuan bagi ASN Jawa Barat.', 'url' => 'https://jabarcorputalent.jabarprov.go.id', 'color' => '#f4b740', 'icon' => 'bx-book-reader', 'logo' => 'https://integral-bpsdm.jabarprov.go.id/images/logo-jct.png'],
+                ['name' => 'Jabar Talent Connect', 'description' => 'Perencanaan kebutuhan dan kurikulum kompetensi ASN.', 'url' => 'https://integral-bpsdm.jabarprov.go.id/jtc', 'color' => '#16a75c', 'icon' => 'bx-network-chart', 'logo' => 'https://integral-bpsdm.jabarprov.go.id/images/logo-talent.png'],
+                ['name' => 'Ajuan Rekomendasi', 'description' => 'Pengajuan rekomendasi pendalaman tugas Anggota DPRD.', 'url' => 'https://integral-bpsdm.jabarprov.go.id/aksi', 'color' => '#ff5b5c', 'icon' => 'bx-file-find', 'logo' => 'https://integral-bpsdm.jabarprov.go.id/images/logo-aksi.png'],
             ];
         @endphp
         <div class="container py-5 position-relative" style="z-index:1">
             <div class="text-center mb-5">
-                <span class="section-tag">Layanan Digital BPSDM Jawa Barat</span>
-                <h2 class="fw-bold text-dark h1">Aplikasi Utama BPSDM Jabar</h2>
-                <p class="text-muted mx-auto" style="max-width:680px">Akses aplikasi utama BPSDM Provinsi Jawa Barat untuk mendukung pengembangan kompetensi dan layanan kediklatan.</p>
+                <h2 class="fw-bold text-dark h1">Layanan Digital BPSDM</h2>
+                <p class="text-muted mx-auto" style="max-width:680px">Akses layanan pengembangan kompetensi dan kediklatan.</p>
             </div>
 
-            <div class="integration-group-label"><i class="bx bx-category"></i>Daftar Aplikasi Utama</div>
             <div class="row g-4 justify-content-center">
                 @foreach($mainApplications as $application)
                     <div class="col-md-6 col-lg-4">
@@ -612,10 +604,10 @@
         </div>
     </section>
 
-    @include('partials.public-training-list')
     <section id="kolaborasi" class="py-5" style="scroll-margin-top: 5rem">
         <div class="container py-3">
-            <h2 class="fw-bold mb-4">Kolaborasi</h2>
+            <h2 class="fw-bold mb-2">Kolaborasi</h2>
+            <p class="text-muted mb-4">Jelajahi portal pembelajaran mitra kami.</p>
             <div class="row g-3">
                 @forelse($collaborators as $organizer)
                     <div class="col-12 col-sm-6 col-lg-4">
@@ -634,39 +626,12 @@
         </div>
     </section>
 
-    <section id="stats" class="py-5" style="background: linear-gradient(135deg, #008444 0%, #006430 100%); position: relative; overflow: hidden;">
-        <!-- Dekorasi Background -->
-        <div style="position: absolute; top: -50px; right: -50px; width: 200px; height: 200px; background: rgba(255,255,255,0.1); border-radius: 50%;"></div>
-        
-        <div class="container py-5 position-relative" style="z-index: 2;">
-            @include('partials.public-stats', ['stats' => $stats])
-        </div>
-    </section>
-
     <section id="kalender-kegiatan" class="py-5 bg-white">
         <div class="container py-5">
-            <div class="text-center mb-5"><span class="section-tag">Agenda BPSDM</span><h2 class="fw-bold">Kalender Kegiatan</h2><p class="text-muted">Jadwal pelatihan dan agenda publik BPSDM dalam satu kalender.</p></div>
+            <div class="text-center mb-5"><h2 class="fw-bold">Kalender Kegiatan</h2><p class="text-muted">Jadwal pelatihan dan agenda BPSDM mendatang.</p></div>
             @include('partials.public-agenda-list')
         </div>
     </section>
-
-    <section id="aset-publik" class="py-5 bg-light">
-        <div class="container py-5"><div class="text-center mb-5"><span class="section-tag">Fasilitas</span><h2 class="fw-bold">Aset & Ruangan</h2><p class="text-muted">Fasilitas yang tersedia di lingkungan BPSDM Jawa Barat.</p></div>
-            <div class="row g-4" id="publicAssetGrid">@forelse($publicAssets as $assetItem)<div class="col-md-6 col-lg-4 public-asset-item {{ $loop->iteration > 6 ? 'd-none asset-extra' : '' }}"><div class="card h-100 border-0 shadow-sm overflow-hidden">
-                @if($assetItem->images->isNotEmpty())<div id="publicAsset{{ $assetItem->id }}" class="carousel slide"><div class="carousel-inner">@foreach($assetItem->images as $image)<div class="carousel-item {{ $loop->first ? 'active' : '' }}"><img src="{{ asset('storage/'.$image->path) }}" class="d-block w-100" style="height:220px;object-fit:cover" alt="{{ $assetItem->name }}"></div>@endforeach</div>@if($assetItem->images->count()>1)<button class="carousel-control-prev" data-bs-target="#publicAsset{{ $assetItem->id }}" data-bs-slide="prev"><span class="carousel-control-prev-icon"></span></button><button class="carousel-control-next" data-bs-target="#publicAsset{{ $assetItem->id }}" data-bs-slide="next"><span class="carousel-control-next-icon"></span></button>@endif</div>@endif
-                <div class="card-body"><span class="badge bg-label-success">{{ ucfirst($assetItem->type) }}</span><h5 class="fw-bold mt-2">{{ $assetItem->name }}</h5><p class="small text-muted"><i class="bx bx-map"></i> {{ $assetItem->location }} · <i class="bx bx-group"></i> {{ $assetItem->capacity ?: '-' }} orang</p><p class="mb-0">{{ $assetItem->facilities }}</p></div>
-            </div></div>@empty<div class="col-12 text-center text-muted py-5">Belum ada aset yang dipublikasikan.</div>@endforelse</div>
-            @if($publicAssets->count() > 6)
-                <div class="text-center mt-5">
-                    <button type="button" id="togglePublicAssets" class="btn btn-outline-primary btn-lg rounded-pill px-4" data-more-count="{{ $publicAssets->count() - 6 }}">
-                        <i class="bx bx-chevron-down me-1"></i>
-                        <span>Lihat {{ $publicAssets->count() - 6 }} Aset Lainnya</span>
-                    </button>
-                </div>
-            @endif
-        </div>
-    </section>
-
 
     @include('partials.integral-public-footer')
 
@@ -704,36 +669,7 @@
             });
         });
 
-        const counters = document.querySelectorAll('.counter');
-        const speed = 200; // Semakin besar angka, semakin lambat
-
-        const assetToggle = document.getElementById('togglePublicAssets');
-        if (assetToggle) {
-            assetToggle.addEventListener('click', function () {
-                const extras = document.querySelectorAll('.public-asset-item.asset-extra');
-                const isExpanded = this.classList.toggle('is-expanded');
-
-                extras.forEach((item, index) => {
-                    item.classList.toggle('d-none', !isExpanded);
-                    if (isExpanded) {
-                        item.classList.add('animate__animated', 'animate__fadeInUp');
-                        item.style.animationDelay = `${Math.min(index * 0.05, 0.3)}s`;
-                    }
-                });
-
-                this.querySelector('span').textContent = isExpanded
-                    ? 'Tampilkan Lebih Sedikit'
-                    : `Lihat ${this.dataset.moreCount} Aset Lainnya`;
-                this.querySelector('i').className = isExpanded
-                    ? 'bx bx-chevron-up me-1'
-                    : 'bx bx-chevron-down me-1';
-
-                if (!isExpanded) {
-                    document.getElementById('aset-publik').scrollIntoView({ behavior: 'smooth', block: 'start' });
-                }
-            });
-        }
     </script>
-    <script src="{{ asset('assets/js/integral-public-motion.js') }}?v=20261118-page-logo"></script>
+    <script src="{{ asset('assets/js/integral-public-motion.js') }}?v=20261220-catalog"></script>
 </body>
 </html>

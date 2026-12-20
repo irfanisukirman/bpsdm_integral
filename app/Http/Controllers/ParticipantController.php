@@ -62,12 +62,20 @@ class ParticipantController extends Controller
             ->sortBy(fn($participant) => $participant->training?->tgl_sebar_l34)
             ->values();
 
+        $myTrainings = $this->activeSpecialTrainings($user);
+        $specialParticipants = new \Illuminate\Database\Eloquent\Collection(
+            $myTrainings->flatMap->participants->where('registration_status', 'approved')->all()
+        );
+        $specialProgress = app(LearningCompletion::class)->byParticipant($specialParticipants);
+
         return view('participant.dashboard', compact(
             'user',
             'totalFollowed',
             'myJpThisYear',
-            'postEvaluationTrainings'
-        ));
+            'postEvaluationTrainings',
+            'myTrainings',
+            'specialProgress'
+        ) + $this->activeIndependentTrainingData($user));
     }
 
     /**
@@ -75,41 +83,40 @@ class ParticipantController extends Controller
      */
     public function availableTrainings()
     {
-        $user = auth()->user();
+        return to_route('participant.dashboard')->withFragment('pelatihan-aktif');
+    }
 
-        $enrollments = Participant::with('training')
-            ->where('user_id', $user->id)
-            ->get();
-
-        $canJoinNewTraining = $this->canJoinNewTraining($enrollments->where('program_space', 'pelatihan'));
-
+    private function activeIndependentTrainingData(User $user): array
+    {
         $programEnrollments = $this->publicProgramEnrollments($user)->with('training')->get();
         $programProgress = app(LearningCompletion::class)->byParticipant($programEnrollments->where('registration_status', 'approved'));
         $independentTrainings = $programEnrollments
             ->reject(fn ($participant) => $programProgress->get($participant->id)['complete'] ?? false)
             ->sortByDesc(fn ($participant) => $participant->training->tgl_mulai);
 
-        // Tampilkan pelatihan aktif/belum lengkap serta evaluasi pasca yang sudah jatuh tempo.
-        $myTrainings = Training::where('program_space', 'pelatihan')->with([
-            'participants',
-            'stages',
-            'schedules' => fn($query) => $query
-                ->with(['pengajar', 'bookings.asset'])
-                ->orderBy('date')
-                ->orderBy('start_time'),
-        ])
+        return compact('independentTrainings', 'programProgress');
+    }
+
+    private function activeSpecialTrainings(User $user)
+    {
+        return Training::where('program_space', 'pelatihan')
+            ->with(['participants' => fn ($query) => $query->where('user_id', $user->id)])
+            ->with([
+                'stages',
+                'schedules' => fn ($query) => $query->with(['pengajar', 'bookings.asset'])->orderBy('date')->orderBy('start_time'),
+            ])
             ->whereHas('participants', function ($q) use ($user) {
                 $q->where('user_id', $user->id);
             })
             ->orderByDesc('tgl_mulai')
             ->get()
-            ->filter(function ($t) use ($user) {
-                $participant = $t->participants->where('user_id', $user->id)->first();
-                $needsPostEvaluation = $participant->is_post_evaluation_due && !$participant->hasFilledL34Mandiri();
-                return !$participant->is_core_training_complete || $needsPostEvaluation;
-            });
-
-        return view('participant.available_trainings', compact('myTrainings', 'canJoinNewTraining', 'independentTrainings', 'programProgress'));
+            ->filter(function ($training) {
+                $participant = $training->participants->first();
+                $participant->setRelation('training', $training);
+                return !$participant->is_core_training_complete
+                    || ($participant->is_post_evaluation_due && !$participant->hasFilledL34Mandiri());
+            })
+            ->values();
     }
 
     public function collaborators(Request $request)
@@ -135,20 +142,30 @@ class ParticipantController extends Controller
         $organizer = $slug ? $this->visibleCollaborators()->where('portal_slug', $slug)->firstOrFail() : null;
         $today = now('Asia/Jakarta')->toDateString();
         $method = $request->query('program');
-        $method = is_string($method) && isset(Training::PROGRAM_SPACE_METHODS[$method]) ? $method : null;
+        $method = is_string($method) && in_array($method, ['pelatihan', ...array_keys(Training::PROGRAM_SPACE_METHODS)], true) ? $method : null;
+        $search = $request->query('q');
+        $search = is_string($search) ? mb_substr(trim($search), 0, 120) : '';
         $enrolled = $this->publicProgramEnrollments($request->user(), $space)->get();
         $completedIds = app(LearningCompletion::class)->completedParticipantIds($enrolled->where('registration_status', 'approved'));
         $completedTrainings = $enrolled->whereIn('id', $completedIds)->pluck('training_id');
-        $enrollmentByTraining = $enrolled->sortByDesc(fn ($participant) => (bool) $participant->user_id)->groupBy('training_id');
-        $publicTrainings = Training::visibleInCatalog()->where('program_space', $space)
+        $publicTrainings = Training::visibleInCatalog()
+            ->forParticipantAudience($request->user()->profile_category)
+            ->when($method === 'pelatihan', fn ($query) => $query->where('program_space', 'pelatihan'),
+                fn ($query) => $query->whereIn('program_space', !$method && !$organizer ? [$space, 'pelatihan'] : [$space]))
             ->when($organizer, fn ($query) => $query->whereBelongsTo($organizer, 'learningOrganizer'))
             ->with('learningOrganizer:id,name,logo_path')
             ->whereKeyNot($completedTrainings->all())
-            ->when($method, fn ($query) => $query->where('metode', $method))
-            ->forPublicCatalog($today)->paginate(9, ['*'], 'pelatihan')->appends(['program' => $method])
-            ->through(fn (Training $training) => $training->setRelation('participants', $enrollmentByTraining->get($training->id, collect())));
+            ->when($method && $method !== 'pelatihan', fn ($query) => $query->where('metode', $method))
+            ->searchPublicCatalog($search)
+            ->with(['participants' => fn ($query) => $query->where(fn ($identity) => $identity
+                ->where('user_id', $request->user()->id)
+                ->when(filled($request->user()->nip_nik), fn ($identity) => $identity->orWhere(fn ($legacy) =>
+                    $legacy->whereNull('user_id')->where('nip_nik', $request->user()->nip_nik))))
+                ->orderByDesc('user_id')])
+            ->forPublicCatalog($today)->paginate(9, ['*'], 'pelatihan')
+            ->appends(array_filter(['program' => $method, 'q' => $search], fn ($value) => filled($value)));
 
-        return view('participant.public-trainings', compact('publicTrainings', 'space', 'today', 'method', 'organizer'));
+        return view('participant.public-trainings', compact('publicTrainings', 'space', 'today', 'method', 'organizer', 'search'));
     }
 
     private function publicProgramEnrollments(User $user, ?string $space = null)
@@ -163,10 +180,27 @@ class ParticipantController extends Controller
             });
     }
 
-    public function enrollByCode(Request $request)
+    public function specialRegistration(Request $request, Training $training)
     {
+        abort_unless($training->program_space === 'pelatihan', 404);
+        $enrollment = $training->participants()->where('user_id', $request->user()->id)->first();
+        if ($enrollment?->registration_status === 'approved') {
+            return to_route('participant.training.show', $training);
+        }
+
+        abort_unless($enrollment || $training->allowsSpecialAudience($request->user()), 403, 'Pelatihan ini tidak sesuai kategori akun Anda.');
+
+        return view('participant.special-registration', compact('training', 'enrollment'));
+    }
+
+    public function enrollByCode(Request $request, ?Training $training = null)
+    {
+        if ($training) {
+            abort_unless($training->program_space === 'pelatihan', 404);
+            abort_unless($training->registrationPeriodStatus() === 'open', 403, $training->registrationPeriodMessage());
+        }
         $request->validate([
-            'invitation_code' => ['required', 'string'],
+            'invitation_code' => ['required', 'string', 'max:6'],
             'biodata' => ['required', 'file', 'mimes:pdf', 'max:5120'],
             'surat_tugas' => ['required', 'file', 'mimes:pdf', 'max:5120'],
             'pas_foto' => ['required', 'file', 'mimes:jpeg,jpg,png', 'max:5120'],
@@ -176,6 +210,9 @@ class ParticipantController extends Controller
             'pas_foto.required' => 'Pas foto wajib diunggah.',
         ]);
 
+        if (blank($request->user()->nip_nik)) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['invitation_code' => 'Lengkapi NIP/NIK pada profil sebelum mendaftar.']);
+        }
         $enrollments = Participant::with('training')
             ->where('user_id', auth()->id())
             ->where('program_space', 'pelatihan')
@@ -185,11 +222,18 @@ class ParticipantController extends Controller
         }
 
         // Cari pelatihan berdasarkan kode
-        $training = Training::where('program_space', 'pelatihan')->where('invitation_code', strtoupper($request->invitation_code))->first();
+        $training = Training::where('program_space', 'pelatihan')
+            ->when($training, fn ($query) => $query->whereKey($training->id))
+            ->where('invitation_code', strtoupper(trim($request->invitation_code)))->first();
 
         if (!$training) {
             return redirect()->back()->with('error', 'Kode Undangan tidak valid atau pelatihan tidak ditemukan.');
         }
+        if (!$training->allowsSpecialAudience($request->user())) {
+            return redirect()->back()->with('error', 'Pelatihan ini tidak sesuai kategori ASN atau Masyarakat pada profil Anda.');
+        }
+        abort_unless($training->registrationPeriodStatus() === 'open', 403, $training->registrationPeriodMessage());
+
 
         // Gunakan fungsi enroll yang sudah kita buat sebelumnya (Tinggal panggil logikanya)
         return $this->enroll($request, $training->id);
@@ -216,8 +260,12 @@ class ParticipantController extends Controller
         $data = $request->validate(['password' => 'nullable|string|max:72']);
         $user = $request->user();
         $program = $this->programForRegistration($token)->firstOrFail();
+        $alreadyEnrolled = $program->participants()->where('user_id', $user->id)->exists();
+        if (!$alreadyEnrolled) {
+            abort_unless($program->registrationPeriodStatus() === 'open', 403, $program->registrationPeriodMessage());
+        }
         if ($program->learning_organizer_id && $user->publicTrainingSpace() !== $program->program_space
-            && !$program->participants()->where('user_id', $user->id)->exists()) {
+            && !$alreadyEnrolled) {
             return $this->organizerProgramCategoryRedirect($request, $program, $token);
         }
         if (blank($user->nip_nik)) {
@@ -233,6 +281,7 @@ class ParticipantController extends Controller
                 abort_unless((int) $enrollment->user_id === (int) $user->id, 409, 'NIP/NIK sudah terdaftar. Hubungi pengelola.');
                 return [$training, $enrollment];
             }
+            abort_unless($training->registrationPeriodStatus() === 'open', 403, $training->registrationPeriodMessage());
             if ($training->registration_mode === 'public' && $training->registration_password_hash
                 && !\Illuminate\Support\Facades\Hash::check($data['password'] ?? '', $training->registration_password_hash)) {
                 throw \Illuminate\Validation\ValidationException::withMessages(['password' => 'Kata sandi pendaftaran salah.']);
@@ -413,7 +462,7 @@ class ParticipantController extends Controller
         $user = Auth::user();
 
         // Validasi Token
-        if (strtoupper($request->invitation_code) !== strtoupper($training->invitation_code)) {
+        if (strtoupper(trim($request->invitation_code)) !== strtoupper($training->invitation_code)) {
             return redirect()->back()->with('error', 'Kode Undangan Salah!');
         }
 
@@ -421,10 +470,20 @@ class ParticipantController extends Controller
 
         try {
             DB::transaction(function () use ($request, $training, $user, $id, &$storedPaths) {
-                $participant = Participant::updateOrCreate([
-                    'training_id' => $id,
-                    'nip_nik' => $user->nip_nik,
-                ], [
+                $locked = Training::lockForUpdate()->findOrFail($id);
+                if ($locked->registrationPeriodStatus() !== 'open') {
+                    throw \Illuminate\Validation\ValidationException::withMessages(['invitation_code' => $locked->registrationPeriodMessage()]);
+                }
+                if (!$locked->allowsSpecialAudience($user)) {
+                    throw \Illuminate\Validation\ValidationException::withMessages(['invitation_code' => 'Pelatihan ini tidak sesuai kategori akun Anda.']);
+                }
+                $existing = $training->participants()->where(fn ($query) => $query->where('user_id', $user->id)
+                    ->orWhere('nip_nik', $user->nip_nik))->first();
+                if ($existing && ((int) $existing->user_id !== (int) $user->id || $existing->registration_status !== 'rejected')) {
+                    throw \Illuminate\Validation\ValidationException::withMessages(['invitation_code' => 'Peserta sudah terdaftar. Periksa daftar pelatihan atau hubungi pengelola.']);
+                }
+                $participant = $existing ?? new Participant(['training_id' => $id, 'nip_nik' => $user->nip_nik]);
+                $participant->fill([
                     'user_id'            => $user->id,
                     'registration_status' => 'pending',
                     'name'               => $user->name,
@@ -436,7 +495,7 @@ class ParticipantController extends Controller
                     'kecamatan'          => $user->kecamatan,
                     'kelurahan'          => $user->kelurahan,
                     'status_kepegawaian' => $user->status_kepegawaian,
-                ]);
+                ])->save();
 
                 foreach (['biodata', 'surat_tugas', 'pas_foto'] as $type) {
                     $storedPaths[] = $this->storeRequirementFile(
@@ -448,6 +507,8 @@ class ParticipantController extends Controller
                     );
                 }
             });
+        } catch (\Illuminate\Validation\ValidationException $exception) {
+            throw $exception;
         } catch (Throwable $exception) {
             foreach ($storedPaths as $path) {
                 Storage::disk('public')->delete($path);
@@ -458,7 +519,7 @@ class ParticipantController extends Controller
                 ->with('error', 'Pendaftaran gagal disimpan. Silakan coba unggah kembali dokumen Anda.');
         }
 
-        return redirect()->route('participant.trainings')
+        return to_route('participant.dashboard')->withFragment('pelatihan-aktif')
             ->with('success', 'Pendaftaran dan dokumen kelengkapan berhasil dikirim. Silakan menunggu pemeriksaan admin.');
     }
 
@@ -526,17 +587,17 @@ class ParticipantController extends Controller
 
         // 1. Jika data peserta tidak ditemukan sama sekali
         if (!$participant) {
-            return redirect()->route('participant.trainings')->with('error', 'Akses ditolak. Anda belum terdaftar di pelatihan ini.');
+            return to_route('participant.dashboard')->withFragment('pelatihan-aktif')->with('error', 'Akses ditolak. Anda belum terdaftar di pelatihan ini.');
         }
 
         // 2. Jika status masih PENDING, jangan biarkan masuk detail
         if ($participant->registration_status === 'pending') {
-            return redirect()->route('participant.trainings')->with('error', 'Pendaftaran Anda sedang menunggu persetujuan (Approval) dari Admin Bidang.');
+            return to_route('participant.dashboard')->withFragment('pelatihan-aktif')->with('error', 'Pendaftaran Anda sedang menunggu persetujuan (Approval) dari Admin Bidang.');
         }
 
         // 3. Jika status REJECTED
         if ($participant->registration_status === 'rejected') {
-            return redirect()->route('participant.trainings')->with('error', 'Maaf, pendaftaran Anda ditolak oleh Admin.');
+            return to_route('participant.dashboard')->withFragment('pelatihan-aktif')->with('error', 'Maaf, pendaftaran Anda ditolak oleh Admin.');
         }
 
         // Ambil form evaluasi

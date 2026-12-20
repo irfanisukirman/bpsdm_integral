@@ -68,7 +68,7 @@ class AttendanceController extends Controller
     public function publicShowDaily(Request $request, $training_id, $date)
     {
         $training = Training::findOrFail($training_id);
-        $setup = Schedule::where('training_id', $training_id)->where('date', $date)->first();
+        $setup = Schedule::where('training_id', $training_id)->where('date', $date)->orderBy('id')->first();
 
         if (!$setup || !$setup->attendance_open) {
             $status = 'not_set';
@@ -78,7 +78,8 @@ class AttendanceController extends Controller
         $now = \Carbon\Carbon::now('Asia/Jakarta');
         $currentTime = $now->format('H:i:s');
         
-        if ($currentTime < $setup->attendance_open || $currentTime > $setup->attendance_close) {
+        $linked = \App\Models\LearningActivity::where('training_id', $training_id)->where('type', 'attendance')->whereDate('attendance_date', $date)->exists();
+        if ($currentTime < $setup->attendance_open || $currentTime > $setup->attendance_close || ($linked && $now->toDateString() !== $date)) {
             $status = 'closed';
             $open = $setup->attendance_open;
             $close = $setup->attendance_close;
@@ -166,24 +167,41 @@ class AttendanceController extends Controller
         }
 
         // Sesuai probis harian: absen dicatat ke sesi pertama di hari tersebut
-        $firstSchedule = Schedule::where('training_id', $training_id)->where('date', $date)->firstOrFail();
+        $record = DB::transaction(function () use ($training_id, $date, $participant, $request) {
+            $training = Training::lockForUpdate()->findOrFail($training_id);
+            $activity = \App\Models\LearningActivity::where('training_id', $training_id)->where('type', 'attendance')->whereDate('attendance_date', $date)->first();
+            if ($activity && !$training->isPublicProgram()) {
+                abort_unless(app(\App\Services\LearningAttendance::class)->window($activity, $training)['status'] === 'open', 403, 'Absensi belum dibuka atau sudah ditutup.');
+            }
+            $firstSchedule = Schedule::where('training_id', $training_id)->where('date', $date)->orderBy('id')->firstOrFail();
+            if ($activity && !$training->isPublicProgram()) {
+                $existing = Attendance::whereIn('schedule_id', $training->schedules()->where('date', $date)->pluck('id'))
+                    ->where('participant_id', $participant->id)->first();
+                if ($existing?->status === $request->status) {
+                    app(\App\Services\LearningAttendance::class)->syncDaily($training, $date, $participant->id);
+                    return $existing;
+                }
+                if ($existing) $firstSchedule = $existing->schedule;
+            }
+            $record = Attendance::updateOrCreate(
+                [
+                    'schedule_id' => $firstSchedule->id,
+                    'participant_id' => $participant->id
+                ],
+                [
+                    'status' => $request->status,
+                    'keterangan' => in_array($request->status, ['izin', 'sakit'], true)
+                        ? trim($request->keterangan)
+                        : null,
+                    'check_in_at' => $activity && !$training->isPublicProgram() ? now('Asia/Jakarta') : $request->local_checkin_time,
+                    'timezone_label' => $activity && !$training->isPublicProgram() ? 'WIB' : $request->timezone_label,
+                ]
+            );
+            app(\App\Services\LearningAttendance::class)->syncDaily($training, $date, $participant->id);
+            return $record;
+        });
 
-        Attendance::updateOrCreate(
-            [
-                'schedule_id' => $firstSchedule->id, 
-                'participant_id' => $participant->id
-            ],
-            [
-                'status' => $request->status,
-                'keterangan' => in_array($request->status, ['izin', 'sakit'], true)
-                    ? trim($request->keterangan)
-                    : null,
-                'check_in_at' => $request->local_checkin_time, // Gunakan waktu dari perangkat peserta
-                'timezone_label' => $request->timezone_label, // Simpan WIB/WITA/WIT
-            ]
-        );
-
-        return redirect()->back()->with('success', 'Presensi berhasil dicatat pada pukul ' . date('H:i', strtotime($request->local_checkin_time)) . ' ' . $request->timezone_label);
+        return redirect()->back()->with('success', 'Presensi berhasil dicatat pada pukul ' . date('H:i', strtotime($record->check_in_at)) . ' ' . $record->timezone_label);
     }
 
     // --- SISI PUBLIK (PESERTA) ---

@@ -7,7 +7,6 @@ use App\Models\Question;
 use App\Models\Training;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 class ExampleTest extends TestCase
@@ -19,13 +18,11 @@ class ExampleTest extends TestCase
      */
     public function test_the_application_returns_a_successful_response(): void
     {
-        if (DB::getDriverName() === 'sqlite') {
-            DB::connection()->getPdo()->sqliteCreateFunction('CONCAT', fn (...$parts) => in_array(null, $parts, true) ? null : implode('', $parts));
-        }
         $response = $this->get('/');
 
-        $response->assertOk()->assertSee('Daftar Pelatihan')->assertSee('Rerata Hasil Belajar L2')
-            ->assertSee('Skor Perubahan Perilaku L3')->assertDontSee('Agenda Publik Mendatang')->assertDontSee('Aset Aktif');
+        $response->assertOk()->assertSee('Daftar Pelatihan')->assertDontSee('Rerata Hasil Belajar L2')
+            ->assertDontSee('Skor Perubahan Perilaku L3')->assertDontSee('Agenda Publik Mendatang')->assertDontSee('Aset Aktif')
+            ->assertDontSee('Aset & Ruangan')->assertDontSee('id="stats"', false)->assertDontSee('id="aset-publik"', false);
         $response->assertDontSee('Buat Aduan')->assertSee('Buka bantuan Integral')->assertSee('Ajukan Pengaduan');
 
         $this->travelTo(now('Asia/Jakarta')->setDate(2026, 12, 4)->setTime(12, 0));
@@ -53,8 +50,13 @@ class ExampleTest extends TestCase
 
         $this->get('/')->assertOk()->assertSeeInOrder(['Pelatihan Uji Berjalan', 'Pelatihan Uji Mendatang', 'Pelatihan Uji Selesai'])
             ->assertSee('trainings/thumbnails/uji.png')->assertSee('man-with-laptop-light.png')
-            ->assertSee('1 peserta')->assertSee('Kerjasama/Fasilitasi')->assertDontSee('Identitas Peserta Uji')
-            ->assertViewHas('stats', fn ($stats) => $stats['level2_score'] === 84.5 && $stats['level3_score'] === 90.0);
+            ->assertSee('1 peserta')->assertDontSee('Kerjasama/Fasilitasi')->assertSee('Penyelenggara')->assertSee('<strong class="d-block">Integral</strong>', false)->assertDontSee('Bidang Uji')->assertDontSee('Identitas Peserta Uji')
+            ->assertViewMissing('stats')->assertViewMissing('publicAssets');
+
+        $this->get('/?q=Mendatang&program=pelatihan')->assertOk()->assertSee('Pelatihan Uji Mendatang')
+            ->assertDontSee('Pelatihan Uji Berjalan')->assertDontSee('Pelatihan Uji Selesai')->assertSee('value="Mendatang"', false);
+        $this->get('/?q=TidakAdaPelatihan')->assertOk()->assertSee('Pelatihan tidak ditemukan.');
+        $this->get('/?q=Integral')->assertOk()->assertSee('Pelatihan Uji Berjalan');
 
         $schedule = ['start_time' => '08:00', 'end_time' => '10:00', 'pic' => 'Pengajar Uji'];
         $training->schedules()->create($schedule + ['date' => '2026-12-02', 'activity' => 'Sesi Terakhir Uji']);

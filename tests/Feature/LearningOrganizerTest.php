@@ -161,6 +161,7 @@ class LearningOrganizerTest extends TestCase
 
     public function test_collaboration_portals_and_training_management_are_isolated(): void
     {
+        $this->travelTo(\Carbon\Carbon::parse('2026-12-05 12:00', 'Asia/Jakarta'));
         Storage::fake('public');
         if (DB::getDriverName() === 'sqlite') {
             DB::connection()->getPdo()->sqliteCreateFunction('CONCAT', fn (...$parts) => implode('', $parts));
@@ -213,6 +214,12 @@ class LearningOrganizerTest extends TestCase
         $this->post(route('sistapraja.kelas.store', $class), ['type' => 'section', 'title' => 'Materi Mitra'])
             ->assertSessionHasNoErrors();
         $this->put(route('sistapraja.kelas.publish', $class), ['published' => '1'])->assertSessionHasNoErrors();
+        $this->post(route('trainings.program-duplicate', $class), [
+            'destination' => 'my-talenta-jabar', 'destination_organizer' => (string) $second->id,
+        ])->assertForbidden();
+        $this->post(route('trainings.program-duplicate', $class), [
+            'destination' => 'my-talenta-jabar', 'destination_organizer' => 'integral',
+        ])->assertForbidden();
         $this->post(route('trainings.program-duplicate', $class), ['destination' => 'my-talenta-jabar'])
             ->assertSessionHasNoErrors();
         $copy = Training::where('program_space', 'my-talenta-jabar')->sole();
@@ -232,12 +239,20 @@ class LearningOrganizerTest extends TestCase
             ->assertRedirect(route('organizer.portal', ['slug' => $first->portal_slug, 'platform' => 'sistapraja']));
         $this->actingAs($asn)->get(route('participant.sistapraja'))->assertOk()
             ->assertSee('Kelas Satu')->assertSee('Pelatihan Kolaborasi')->assertSee($first->name)->assertDontSee('Kelas Dua');
+        $this->get(route('participant.sistapraja', ['q' => 'Kelas Satu', 'program' => 'mooc']))->assertOk()
+            ->assertSee('Kelas Satu')->assertSee('value="Kelas Satu"', false)->assertDontSee('Kelas Dua');
+        $this->get(route('participant.sistapraja', ['q' => 'Kelas Satu', 'program' => 'webinar']))->assertOk()
+            ->assertSee('Pelatihan tidak ditemukan.')->assertDontSee('>Kelas Satu</h3>', false);
         $this->actingAs($public)->get(route('participant.my-talenta-jabar'))->assertOk()
             ->assertSee('Kelas Satu (Salinan)')->assertSee('Pelatihan Kolaborasi');
+        $this->get(route('participant.my-talenta-jabar', ['q' => $first->name]))->assertOk()->assertSee('Kelas Satu (Salinan)');
+        $this->get(route('participant.my-talenta-jabar', ['q' => 'TidakAdaPelatihan']))->assertOk()->assertSee('Pelatihan tidak ditemukan.');
         $this->get(route('participant.my-talenta-jabar.collaboration'))
             ->assertOk()->assertSee($first->logo_path)->assertDontSee($second->name);
         $this->get(route('participant.my-talenta-jabar.collaboration.trainings', $first->portal_slug))
             ->assertOk()->assertSee('Kelas Satu (Salinan)')->assertDontSee('>Kelas Satu</h3>', false);
+        $this->get(route('participant.my-talenta-jabar.collaboration.trainings', ['organizerSlug' => $first->portal_slug, 'q' => 'TidakAdaPelatihan']))
+            ->assertOk()->assertSee('Pelatihan tidak ditemukan.');
         $this->get(route('participant.sistapraja.collaboration'))->assertNotFound();
         $this->actingAs($asn)->get(route('participant.sistapraja.collaboration'))
             ->assertOk()->assertSee($first->name)->assertDontSee($second->name);
@@ -253,7 +268,7 @@ class LearningOrganizerTest extends TestCase
         $this->delete(route('learning-organizers.destroy', $first))->assertSessionHasErrors('organizer');
         $this->delete(route('learning-organizers.accounts.destroy', [$first, $firstAdmin]))->assertSessionHasNoErrors();
         $this->assertFalse($firstAdmin->fresh()->hasAssignedRole('penyelenggara_pelatihan'));
-        $this->get('/')->assertOk()->assertSee($portal)->assertDontSee('Kelas Satu');
+        $this->get('/')->assertOk()->assertSee($portal)->assertSee('Kelas Satu')->assertSee($first->logo_path)->assertSee('Pelatihan Kolaborasi');
         $this->put(route('learning-organizers.update', $first), [
             'name' => $first->name, 'type' => 'external', 'portal_active' => '0', 'show_collaboration_card' => '1',
         ])->assertSessionHasNoErrors();

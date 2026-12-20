@@ -17,8 +17,8 @@
                 @else
                     <p class="mb-0">Pendaftaran tidak disetujui. Hubungi pengelola pelatihan.</p>
                 @endif
-            @elseif($enrollment)
-                <p class="mb-0">{{ $enrollment->registration_status === 'pending' ? 'Pendaftaran Anda menunggu persetujuan pengelola.' : 'Pendaftaran tidak disetujui. Hubungi pengelola pelatihan.' }}</p>
+            @elseif($training->registrationPeriodStatus() !== 'open')
+                <div class="alert alert-warning mb-0" role="status">{{ $training->registrationPeriodMessage() }}</div>
             @else
                 @if($training->registration_mode === 'approval')
                     <p class="text-muted">Pendaftaran akan diperiksa oleh pengelola.</p>

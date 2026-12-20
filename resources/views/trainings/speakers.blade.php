@@ -10,6 +10,9 @@
     <h4 class="fw-bold mb-1">Daftar Pengajar / Narasumber</h4>
     <p class="text-muted mb-4">{{ $training->nama_pelatihan }}</p>
 
+    @if(session('success'))<div class="alert alert-success" role="status">{{ session('success') }}</div>@endif
+    @if($errors->any())<div class="alert alert-danger" role="alert">{{ $errors->first() }}</div>@endif
+
     @foreach($speakers as $speaker)
         @php($available = collect($speaker['files'])->where('available', true)->count())
         <section class="card mb-3">
@@ -19,9 +22,14 @@
                         <h5 class="mb-1">{{ $speaker['teacher']->name }}</h5>
                         <p class="mb-0 text-muted">{{ $speaker['biodata']['Instansi'] }} · {{ $available }} dari {{ count($speaker['files']) }} berkas tersedia</p>
                     </div>
+                    <div class="d-flex flex-wrap gap-2">
+                        <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#speakerUpload-{{ $speaker['teacher']->id }}">
+                            <i class="bx bx-upload me-1" aria-hidden="true"></i>Unggah Kelengkapan
+                        </button>
                     <a href="{{ route('trainings.speakers.download', [$training, $speaker['teacher']]) }}" class="btn btn-outline-primary">
                         <i class="bx bx-download me-1" aria-hidden="true"></i>Unduh Kelengkapan (ZIP)
                     </a>
+                    </div>
                 </div>
                 <details class="mt-3">
                     <summary class="fw-semibold text-primary">Lihat Biodata dan Berkas</summary>
@@ -57,6 +65,52 @@
                 </details>
             </div>
         </section>
+        <div class="modal fade" id="speakerUpload-{{ $speaker['teacher']->id }}" tabindex="-1" aria-labelledby="speakerUploadTitle-{{ $speaker['teacher']->id }}" aria-hidden="true">
+            <div class="modal-dialog modal-lg modal-dialog-scrollable">
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <div>
+                            <h5 class="modal-title" id="speakerUploadTitle-{{ $speaker['teacher']->id }}">Unggah Kelengkapan</h5>
+                            <p class="text-muted mb-0">{{ $speaker['teacher']->name }}</p>
+                        </div>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button>
+                    </div>
+                    <div class="modal-body">
+                        <form method="POST" enctype="multipart/form-data" action="{{ route('trainings.speakers.upload', [$training, $speaker['teacher']]) }}" class="border rounded p-3 mb-3">
+                            @csrf
+                            <h6>Dokumen Narasumber</h6>
+                            <p class="small text-muted">Pilih berkas yang ingin ditambahkan atau diganti. Dokumen ini juga tersedia di pelatihan lain narasumber.</p>
+                            @foreach(['file_cv' => 'CV', 'file_sertifikat' => 'Sertifikat ToT', 'file_surat_tugas' => 'Surat Tugas'] as $field => $label)
+                                <label class="form-label d-block">{{ $label }} (PDF, maks. 5 MB)
+                                    <input type="file" name="{{ $field }}" class="form-control mt-1" accept=".pdf,application/pdf">
+                                </label>
+                            @endforeach
+                            <div><button class="btn btn-primary btn-sm">Simpan Dokumen Narasumber</button></div>
+                        </form>
+                        <h6 class="mb-2">Dokumen per Sesi</h6>
+                        @foreach($speaker['sessions'] as $session)
+                            <details class="border rounded p-3 mb-2">
+                                <summary class="fw-semibold">{{ $session->activity }} &middot; {{ $session->date }}</summary>
+                                <form method="POST" enctype="multipart/form-data" action="{{ route('trainings.speakers.session.upload', [$training, $speaker['teacher'], $session]) }}" class="mt-3">
+                                    @csrf
+                                    @foreach([
+                                        'bahan_ajar' => ['Bahan Ajar (maks. 20 MB)', '.pdf,.ppt,.pptx,.doc,.docx,.xls,.xlsx'],
+                                        'rbpmp_rp' => ['RBPMP/RP (maks. 10 MB)', '.pdf,.doc,.docx'],
+                                        'bukti_mengajar' => ['Bukti Mengajar (maks. 10 MB)', '.pdf,.jpg,.jpeg,.png'],
+                                    ] as $field => [$label, $accept])
+                                        <label class="form-label d-block">{{ $label }}
+                                            <input type="file" name="{{ $field }}" class="form-control mt-1" accept="{{ $accept }}">
+                                        </label>
+                                    @endforeach
+                                    <button class="btn btn-primary btn-sm mt-2">Simpan Dokumen Sesi</button>
+                                </form>
+                            </details>
+                        @endforeach
+                    </div>
+                    <div class="modal-footer"><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Tutup</button></div>
+                </div>
+            </div>
+        </div>
     @endforeach
 
     @if($manualSpeakers->isNotEmpty())

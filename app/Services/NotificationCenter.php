@@ -31,6 +31,7 @@ class NotificationCenter
 {
     public function unreadCountForTraining(User $user, Training $training): int
     {
+        if (!$training->forum_enabled) return 0;
         $lastReadId = (int) TrainingForumRead::where('training_id', $training->id)
             ->where('user_id', $user->id)
             ->value('last_read_message_id');
@@ -550,28 +551,17 @@ class NotificationCenter
     }
     private function forumItems(User $user): Collection
     {
-        $trainings = Training::query()
-            ->when($user->role !== 'superadmin', function ($query) use ($user) {
-                $query->where(function ($access) use ($user) {
-                    if ($user->role === 'admin_bidang') {
-                        $access->where('bidang', $user->bidang);
-                    } else {
-                        $access->whereHas('schedules', fn ($schedule) => $schedule->where('pengajar_id', $user->id))
-                            ->orWhereHas('participants', function ($participant) use ($user) {
-                                $participant->where(function ($identity) use ($user) {
-                                    $identity->where('user_id', $user->id)
-                                        ->orWhere('nip_nik', $user->nip_nik ?: $user->username);
-                                })->where(function ($status) {
-                                    $status->where('registration_status', 'approved')->orWhereNull('registration_status');
-                                });
-                            });
-                    }
-                });
-            })->get(['id', 'nama_pelatihan']);
+        $unreadTrainings = TrainingMessage::query()
+            ->whereIn('training_messages.training_id', Training::forumAccessibleTo($user)->select('id'))
+            ->leftJoin('training_forum_reads as reads', fn ($join) => $join->on('reads.training_id', '=', 'training_messages.training_id')->where('reads.user_id', $user->id))
+            ->where('training_messages.user_id', '!=', $user->id)
+            ->whereRaw('training_messages.id > COALESCE(reads.last_read_message_id, 0)')
+            ->selectRaw('training_messages.training_id, COUNT(*) as unread_count')
+            ->groupBy('training_messages.training_id')->with('training:id,nama_pelatihan')->get();
 
-        return $trainings->map(function ($training) use ($user) {
-            $unread = $this->unreadCountForTraining($user, $training);
-            if (!$unread) return null;
+        return $unreadTrainings->map(function ($row) {
+            $training = $row->training;
+            $unread = $row->unread_count;
 
             return $this->item(
                 'forum-'.$training->id,
@@ -582,7 +572,7 @@ class NotificationCenter
                 route('training.forum.index', $training),
                 'Buka forum'
             );
-        })->filter()->values();
+        })->values();
     }
 
     private function assetAgendaItems(User $user): Collection

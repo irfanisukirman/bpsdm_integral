@@ -1,19 +1,3 @@
-@extends('layouts.master')
-
-@section('title', 'Pelatihan Aktif & Evaluasi')
-
-@section('content')
-    <div class="container-xxl flex-grow-1 container-p-y">
-        <!-- Header Section -->
-        <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3 mb-4">
-            <div>
-                <h4 class="fw-bold mb-1">
-                    <span class="text-muted fw-light">Portal Peserta /</span> Pelatihan Aktif
-                </h4>
-                <p class="text-muted mb-0">Pantau progres dan tuntaskan kewajiban evaluasi Anda.</p>
-            </div>
-        </div>
-
         @if (session('success'))
             <div class="alert alert-success border-0 shadow-sm mb-4 animate__animated animate__fadeIn">
                 <i class="bx bx-check-circle me-1"></i> {{ session('success') }}
@@ -50,7 +34,9 @@
                         $isApproved = $regStatus == 'approved';
                         $isPending = $regStatus == 'pending';
                         $isRejected = $regStatus == 'rejected';
-                        $isExpired = \Carbon\Carbon::parse($t->tgl_selesai)->isPast();
+                        $period = $t->registrationPeriodStatus();
+                        $isExpired = $period === 'closed';
+                        $progress = $specialProgress->get($p->id);
 
                         $hasDocs = $isApproved && ($p->biodata_file_id && $p->surat_tugas_file_id && $p->pas_foto_file_id);
                         $hasL1 = $isApproved && $p->hasCompletedAllL1();
@@ -76,6 +62,8 @@
                                         <span class="badge bg-warning"><i class="bx bx-bell me-1"></i>EVALUASI PASCA TERSEDIA</span>
                                     @elseif($isExpired)
                                         <span class="badge bg-label-danger"><i class="bx bx-error-circle me-1"></i>PELATIHAN SELESAI</span>
+                                    @elseif($period === 'upcoming')
+                                        <span class="badge bg-label-warning"><i class="bx bx-calendar me-1"></i>AKAN DATANG</span>
                                     @else
                                         <span class="badge bg-label-success"><i class="bx bx-play-circle me-1"></i>SEDANG BERJALAN</span>
                                     @endif
@@ -94,6 +82,9 @@
                                         <span><i class="bx bx-book-open me-1"></i>{{ ucfirst($t->metode ?? $t->model ?? '-') }}</span>
                                         <span><i class="bx bx-time-five me-1"></i>{{ $t->jp ?? 0 }} JP</span>
                                     </div>
+                                    @if($isApproved && $t->learning_published && ($progress['total'] ?? 0) > 0)
+                                        <div class="mt-3">@include('participant.learning-progress', ['percent' => $progress['percent']])</div>
+                                    @endif
                                 </div>
 
                                 <div class="training-schedule-panel p-3 rounded-3 {{ $needsPostEvaluation ? 'bg-label-warning' : ($isExpired ? 'bg-label-danger' : 'bg-label-primary') }} text-center">
@@ -196,7 +187,6 @@
                 </div>
             @endif
         </div>
-    </div>
 
     {{-- MODAL JADWAL PER PELATIHAN --}}
     @foreach($myTrainings as $scheduleTraining)
@@ -301,23 +291,7 @@
                     <input type="text" name="invitation_code"
                         class="form-control form-control-lg text-center fw-bold border-primary" placeholder="------"
                         maxlength="6" style="letter-spacing: 5px; text-transform: uppercase;" required autofocus>
-                    <hr class="my-4">
-                    <p class="small text-muted">Unggah seluruh kelengkapan sekarang. Admin akan memeriksanya sebelum menyetujui pendaftaran.</p>
-                    <div class="mb-3">
-                        <label class="form-label fw-bold">Biodata <span class="text-danger">*</span></label>
-                        <input type="file" name="biodata" class="form-control" accept="application/pdf" required>
-                        <small class="text-muted">PDF, maksimal 5 MB</small>
-                    </div>
-                    <div class="mb-3">
-                        <label class="form-label fw-bold">Surat Tugas <span class="text-danger">*</span></label>
-                        <input type="file" name="surat_tugas" class="form-control" accept="application/pdf" required>
-                        <small class="text-muted">PDF, maksimal 5 MB</small>
-                    </div>
-                    <div>
-                        <label class="form-label fw-bold">Pas Foto <span class="text-danger">*</span></label>
-                        <input type="file" name="pas_foto" class="form-control" accept="image/jpeg,image/png" required>
-                        <small class="text-muted">JPG/PNG, maksimal 5 MB</small>
-                    </div>
+                    @include('participant.special-registration-fields')
                 </div>
                 <div class="modal-footer border-0 p-3">
                     <button type="submit" class="btn btn-primary btn-lg w-100 shadow">Verifikasi & Daftar</button>
@@ -326,6 +300,7 @@
         </div>
     </div>
 
+    @push('css')
     <style>
         .fw-extrabold { font-weight: 800; }
         .transition-all { transition: all 0.3s ease-in-out; }
@@ -346,6 +321,7 @@
         }
 
         .schedule-modal-day:last-child { margin-bottom: 0 !important; }
+        .schedule-modal-day .table-responsive { overflow-x: auto!important; }
         .schedule-modal-day th,
         .schedule-modal-day td { vertical-align: middle; }
         .task-section {
@@ -413,4 +389,4 @@
         }
 
     </style>
-@endsection
+@endpush

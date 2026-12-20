@@ -8,7 +8,7 @@
     <link rel="stylesheet" href="{{ asset('assets/vendor/css/core.css') }}">
     <link rel="stylesheet" href="{{ asset('assets/vendor/css/theme-default.css') }}">
     <link rel="stylesheet" href="{{ asset('assets/vendor/fonts/boxicons.css') }}">
-    <link rel="stylesheet" href="{{ asset('assets/css/integral-public-training.css') }}">
+    <link rel="stylesheet" href="{{ asset('assets/css/integral-public-training.css') }}?v=20261220-registration-period">
     <link rel="stylesheet" href="{{ asset('assets/css/integral-public-footer.css') }}">
     <style>
         body { font-family: Lato, sans-serif; background: #fff; }

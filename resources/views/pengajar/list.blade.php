@@ -40,12 +40,14 @@
                     <td>
                         <div class="d-flex flex-wrap gap-1">
                             <a class="btn btn-primary btn-sm" href="{{ route('pengajar.manage', $training) }}"><i class="bx bx-cog me-1"></i>Kelola</a>
+                            @if($training->forum_enabled)
                             <a class="btn btn-outline-primary btn-sm position-relative" href="{{ route('training.forum.index', $training) }}">
                                 <i class="bx bx-conversation me-1"></i>Forum
                                 @if($forumUnread > 0)
                                     <span class="badge rounded-pill bg-danger ms-1">{{ $forumUnread > 99 ? '99+' : $forumUnread }}</span>
                                 @endif
                             </a>
+                            @endif
                         </div>
                     </td>
                 </tr>

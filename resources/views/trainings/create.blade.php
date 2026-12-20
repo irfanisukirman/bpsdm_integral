@@ -76,6 +76,7 @@
                     @endif
 
                     @include('trainings.partials.cooperation-funding', ['training' => null])
+                    @unless($programSpace) @include('trainings.partials.special-audience', ['training' => null]) @endunless
                     @if($programSpace) @include('trainings.partials.program-registration-settings', ['training' => null]) @endif
                     <div class="row">
                         <div class="col-md-4 mb-3">

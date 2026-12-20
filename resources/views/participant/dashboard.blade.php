@@ -16,7 +16,7 @@
                                 Anda login menggunakan NIP: <span class="fw-bold">{{ $user->nip_nik }}</span>. 
                                 Pantau terus riwayat pelatihan dan capaian kompetensi Anda di sini.
                             </p>
-                            <a href="{{ route('participant.trainings') }}" class="btn btn-sm btn-primary">Lihat Pelatihan Baru</a>
+                            <a href="#pelatihan-aktif" class="btn btn-sm btn-primary">Lihat Pelatihan Saya</a>
                         </div>
                     </div>
                     <div class="col-sm-5 text-center text-sm-left">
@@ -100,7 +100,7 @@
                 <h5 class="mb-1 text-warning"><i class="bx bx-bell-ring me-2"></i>Evaluasi Pascapelatihan Perlu Diisi</h5>
                 <small class="text-muted">{{ $postEvaluationTrainings->count() }} pelatihan sudah memasuki jadwal evaluasi dampak.</small>
             </div>
-            <a href="{{ route('participant.trainings') }}" class="btn btn-warning btn-sm">Lihat Semua</a>
+            <a href="#pelatihan-aktif" class="btn btn-warning btn-sm">Lihat Semua</a>
         </div>
         <div class="list-group list-group-flush">
             @foreach($postEvaluationTrainings as $evaluationParticipant)
@@ -118,6 +118,16 @@
     </div>
     @endif
 
+    <section class="mb-4" id="pelatihan-aktif" style="scroll-margin-top:6rem" aria-labelledby="dashboard-active-title">
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+            <div>
+                <h4 id="dashboard-active-title" class="fw-bold mb-1">Pelatihan Belum Selesai</h4>
+                <p class="small text-muted mb-0">{{ $independentTrainings->count() + $myTrainings->count() }} pelatihan dalam daftar Anda</p>
+            </div>
+            <a href="{{ route('participant.history') }}" class="btn btn-sm btn-outline-primary">Riwayat Pelatihan <i class="bx bx-right-arrow-alt" aria-hidden="true"></i></a>
+        </div>
+        @include('participant.active-trainings')
+    </section>
 
     <div class="row">
         <!-- Statistik Kecil -->
@@ -131,7 +141,7 @@
                         <span class="d-block fw-semibold text-muted">Pelatihan Tersedia</span>
                     </div>
                     <h3 class="card-title mb-2 text-info">{{ \App\Models\Training::where('tgl_selesai', '>=', now())->count() }}</h3>
-                    <a href="{{ route('participant.trainings') }}" class="small text-decoration-none">Cek Pelatihan Baru <i class="bx bx-right-arrow-alt"></i></a>
+                    <a href="{{ $user->publicTrainingSpace() ? route('participant.'.$user->publicTrainingSpace()) : '#pelatihan-aktif' }}" class="small text-decoration-none">Cek Pelatihan Baru <i class="bx bx-right-arrow-alt"></i></a>
                 </div>
             </div>
         </div>

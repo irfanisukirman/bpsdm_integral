@@ -33,6 +33,7 @@
                         <th>Nama Pelatihan</th>
                         <th>Penyelenggara</th>
                         <th>Waktu Pelaksanaan</th>
+                        <th class="text-center text-nowrap">Jumlah JP</th>
                         <th>Status</th>
                         <th class="text-center">Sertifikat</th>
                         <th class="text-center history-action-column">Aksi</th>
@@ -59,6 +60,9 @@
                                 <small class="text-muted" style="font-size: 10px;">s.d {{ \Carbon\Carbon::parse($h->training->tgl_selesai)->format('d/m/Y') }}</small>
                             </div>
                         </td>
+                        <td class="text-center text-nowrap">
+                            <span class="fw-semibold">{{ $h->training->jp !== null ? $h->training->jp.' JP' : '-' }}</span>
+                        </td>
                         <td>
                             <span class="badge bg-label-{{ $finished ? 'success' : 'warning' }}">{{ $finished ? 'Selesai' : 'Belum Selesai' }}</span>
                             @if($h->training->isPublicProgram())
@@ -79,7 +83,7 @@
                         <td class="text-center history-action-cell">
                             {{-- TOMBOL AKSI DETAIL --}}
                             <div class="d-flex justify-content-center">
-                                @if($h->training->learning_published)
+                                @if($h->training->isPublicProgram() && $h->training->learning_published)
                                     <a href="{{ route('participant.learning.room', $h->training) }}" class="btn btn-sm btn-primary text-nowrap">
                                         <i class="bx bx-book-open me-1"></i>{{ $finished ? 'Belajar Lagi' : 'Lanjut Belajar' }}
                                     </a>
@@ -91,12 +95,12 @@
                     </tr>
                     @empty
                     <tr>
-                        <td colspan="7" class="text-center py-5">
+                        <td colspan="8" class="text-center py-5">
                             <div class="text-muted">
                                 <i class="bx bx-history display-1 mb-3"></i>
                                 <h5>{{ $search !== '' ? 'Riwayat Tidak Ditemukan' : 'Belum Ada Riwayat' }}</h5>
                                 <p>{{ $search !== '' ? 'Tidak ada pelatihan yang cocok dengan pencarian.' : 'Anda belum memiliki pelatihan yang terdaftar.' }}</p>
-                                <a href="{{ route('participant.trainings') }}" class="btn btn-outline-primary btn-sm">Cari Pelatihan</a>
+                                <a href="{{ auth()->user()->publicTrainingSpace() ? route('participant.'.auth()->user()->publicTrainingSpace()) : route('participant.dashboard').'#pelatihan-aktif' }}" class="btn btn-outline-primary btn-sm">Cari Pelatihan</a>
                             </div>
                         </td>
                     </tr>
@@ -135,7 +139,7 @@
     }
     @media (max-width: 767.98px) {
         .history-table {
-            min-width: 720px;
+            min-width: 800px;
         }
         .history-action-column,
         .history-action-cell {

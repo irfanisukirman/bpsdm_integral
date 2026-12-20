@@ -81,6 +81,7 @@
                     @endif
 
                     @include('trainings.partials.cooperation-funding')
+                    @unless($isProgramSpace) @include('trainings.partials.special-audience') @endunless
                     @if($isProgramSpace) @include('trainings.partials.program-registration-settings') @endif
                     <div class="row">
                         <div class="col-md-4 mb-3">

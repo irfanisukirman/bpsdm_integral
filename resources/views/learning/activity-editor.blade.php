@@ -1,6 +1,10 @@
 @extends('layouts.master')
-@php($editorTitle = $editing ? 'Edit Bagian atau Aktivitas' : ($targetSection ? 'Tambah Aktivitas' : 'Tambah Bagian atau Aktivitas'))
+@php($editorTitle = $editing ? 'Edit Bagian atau Aktivitas' : ($headerOnly ? 'Tambah Header' : ($targetSection ? 'Tambah Aktivitas' : 'Tambah Bagian atau Aktivitas')))
 @section('title', $editorTitle)
+@push('css')
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/select2-bootstrap-5-theme@1.3.0/dist/select2-bootstrap-5-theme.min.css">
+@endpush
 @section('content')
 <div class="container-xxl container-p-y">
     <a href="{{ route($training->classroomRoute('manage'), $training) }}" class="small"><i class="bx bx-arrow-back me-1" aria-hidden="true"></i>Kelola Ruang Belajar</a>
@@ -20,7 +24,7 @@
         <form method="POST" enctype="multipart/form-data" action="{{ $editing ? route($training->classroomRoute('update'), [$training, $editing]) : route($training->classroomRoute('store'), $training) }}">
             @csrf
             @if($editing) @method('PUT') @endif
-            @php($selectedType = $editing?->type ?? old('type', $targetSection ? '' : 'section'))
+            @php($selectedType = $headerOnly ? 'section' : ($editing?->type ?? old('type', $targetSection ? '' : 'section')))
             @if($targetSection)
                 <input type="hidden" name="parent_id" value="{{ $targetSection->id }}">
             @endif
@@ -34,15 +38,69 @@
                         <option value="" disabled @selected($selectedType === '')>Pilih jenis aktivitas</option>
                     @endif
                     @foreach(['section' => 'Bagian / Header', ...\App\Models\LearningActivity::TYPES] as $type => $label)
+                        @continue($headerOnly && $type !== 'section')
                         @continue($type === 'section' && $targetSection)
                         @continue($type === 'certificate' && !$training->isPublicProgram())
                         <option value="{{ $type }}" @selected($selectedType === $type)>{{ $label }}</option>
                     @endforeach
                 </select>
             </div>
-            <div class="mb-3" data-learning-types="mini_project" hidden>
-                <h5 class="mb-1">Kelompok dan Narasumber Penilai</h5>
-                <p class="text-muted small">Tentukan anggota dan satu narasumber per kelompok. Mini Project bersifat opsional. Ceklis terisi setelah peserta mengunggah laporan.</p>
+            <div class="border rounded p-3 mb-3" data-learning-types="attendance" hidden>
+                <h5 class="mb-3">Jadwal Absensi</h5>
+                @php($selectedDate = old('attendance_date', $editing?->attendance_date?->toDateString()))
+                <label for="attendanceDate" class="form-label">Tanggal Pelaksanaan</label>
+                @if($training->isPublicProgram())
+                    <input type="date" id="attendanceDate" name="attendance_date" value="{{ $selectedDate }}" class="form-control mb-3" required>
+                @else
+                    <select id="attendanceDate" name="attendance_date" class="form-select mb-2" required>
+                        <option value="">Pilih tanggal jadwal pelatihan</option>
+                        @foreach($attendanceSchedules as $schedule)
+                            <option value="{{ $schedule->date }}" data-open="{{ substr($schedule->attendance_open ?? $schedule->start_time, 0, 5) }}" data-close="{{ substr($schedule->attendance_close ?? $schedule->end_time, 0, 5) }}" @selected($selectedDate === $schedule->date)>{{ \Carbon\Carbon::parse($schedule->date)->format('d/m/Y') }} — {{ $schedule->activity }}</option>
+                        @endforeach
+                    </select>
+                    <p class="small text-muted">Waktu absensi terhubung ke presensi harian pelatihan.</p>
+                @endif
+                @php($selectedSchedule = $attendanceSchedules->firstWhere('date', $selectedDate))
+                <div class="row g-3">
+                    <div class="col-sm-6">
+                        <label for="attendanceOpen" class="form-label">Jam Buka (WIB)</label>
+                        <input type="time" id="attendanceOpen" name="attendance_open" class="form-control" value="{{ old('attendance_open', substr($selectedSchedule?->attendance_open ?? $editing?->attendance_open ?? '', 0, 5)) }}" required>
+                    </div>
+                    <div class="col-sm-6">
+                        <label for="attendanceClose" class="form-label">Jam Tutup (WIB)</label>
+                        <input type="time" id="attendanceClose" name="attendance_close" class="form-control" value="{{ old('attendance_close', substr($selectedSchedule?->attendance_close ?? $editing?->attendance_close ?? '', 0, 5)) }}" required>
+                    </div>
+                </div>
+            </div>
+            <div class="border rounded p-3 mb-3" data-learning-types="coaching" hidden>
+                <label for="coachingCount" class="form-label fw-semibold">Jumlah Pertemuan Coaching</label>
+                @php($coachingDates = array_values((array) old('coaching_dates', $editing?->coaching_dates ?? ['', ''])) ?: ['', ''])
+                <div class="input-group mb-3">
+                    <button type="button" class="btn btn-outline-secondary" id="removeCoachingMeeting" aria-label="Kurangi pertemuan"><i class="bx bx-minus" aria-hidden="true"></i></button>
+                    <input id="coachingCount" class="form-control text-center" type="number" min="1" max="50" step="1" value="{{ count($coachingDates) }}">
+                    <button type="button" class="btn btn-outline-primary" id="addCoachingMeeting"><i class="bx bx-plus me-1" aria-hidden="true"></i>Tambah Pertemuan</button>
+                </div>
+                <div id="coachingDates" class="row g-2">
+                    @foreach($coachingDates as $date)
+                        <div class="col-md-6">
+                            <label class="form-label d-block">Pertemuan {{ $loop->iteration }}
+                                <input type="date" name="coaching_dates[]" class="form-control" value="{{ $date }}" required>
+                            </label>
+                        </div>
+                    @endforeach
+                </div>
+                <div class="border-top mt-3 pt-3">
+                    <input type="hidden" name="coaching_requires_approval" value="0">
+                    <div class="form-check form-switch">
+                        <input class="form-check-input" type="checkbox" role="switch" id="coachingApproval" name="coaching_requires_approval" value="1" @checked(old('coaching_requires_approval', $editing?->requiresCoachingApproval() ?? true))>
+                        <label class="form-check-label fw-semibold" for="coachingApproval">Perlu persetujuan coach</label>
+                    </div>
+                    <small class="text-muted d-block mt-1">Jika dinonaktifkan, pertemuan langsung selesai setelah laporan dikirim dan peserta dapat melanjutkan pertemuan berikutnya.</small>
+                </div>
+            </div>
+            <div class="mb-3" data-learning-types="mini_project coaching" hidden>
+                <h5 class="mb-1" id="learningGroupTitle">Kelompok dan Narasumber Penilai</h5>
+                <p class="text-muted small" id="learningGroupHelp">Tentukan anggota dan satu narasumber per kelompok. Mini Project bersifat opsional. Ceklis terisi setelah peserta mengunggah laporan.</p>
                 @php($projectGroups = old('project_groups', $editing?->projectGroups->toArray() ?? []))
                 <div id="learningProjectGroups">
                     @foreach(array_values((array) ($projectGroups ?: [[]])) as $index => $group)
@@ -55,7 +113,7 @@
                 <button type="button" id="addLearningProjectGroup" class="btn btn-sm btn-outline-primary">Tambah Kelompok</button>
             </div>
             @unless($targetSection)
-            <div class="mb-3" data-learning-types="file video quiz assignment mini_project label announcement image certificate" @if($selectedType === 'link') hidden @endif>
+            <div class="mb-3" data-learning-types="file video quiz assignment mini_project coaching attendance label announcement image certificate" @if($selectedType === 'link') hidden @endif>
                 <label for="learningParent" class="form-label">Header</label>
                 <select id="learningParent" class="form-select" name="parent_id" @disabled($selectedType === 'link')>
                     <option value="">Pilih Bagian</option>
@@ -133,16 +191,29 @@
                 <label for="learningDue" class="form-label">Tenggat Pengumpulan (WIB)</label>
                 <input id="learningDue" class="form-control" name="due_at" type="datetime-local" value="{{ old('due_at', $editing?->due_at?->format('Y-m-d\TH:i')) }}">
             </div>
-            <div class="mb-3" data-learning-types="file video quiz assignment label announcement image" @if($selectedType === 'link') hidden @endif>
-                <label for="learningCompletion" class="form-label">Cara Menandai Aktivitas Selesai</label>
-                @php($mode = old('completion_mode', $editing?->completionMode()))
-                <select class="form-select" name="completion_mode" id="learningCompletion" @disabled($selectedType === 'link')>
-                    <option value="">Bawaan Jenis Aktivitas</option>
-                    <option value="auto" @selected($mode === 'auto')>Otomatis</option>
-                    <option value="manual" @selected($mode === 'manual')>Manual oleh Peserta</option>
+            <div class="mb-3" data-learning-types="file video quiz assignment mini_project coaching attendance label announcement image link">
+                <label class="form-label" for="learningPrerequisite">Visibilitas Aktivitas</label>
+                <select class="form-select" name="prerequisite_activity_id" id="learningPrerequisite" aria-describedby="learningPrerequisiteHelp">
+                    <option value="">Ikuti aturan kelas</option>
+                    @foreach($sections as $section)
+                        @php($candidates = $section->children->where('type', '!=', 'certificate')->filter(fn ($item) => $item->id !== $editing?->id))
+                        @if($candidates->isNotEmpty())
+                            <optgroup label="{{ $section->title }}">
+                                @foreach($candidates as $candidate)
+                                    <option value="{{ $candidate->id }}" @selected((string) old('prerequisite_activity_id', $editing?->prerequisite_activity_id) === (string) $candidate->id)>Setelah selesai: {{ $candidate->title }}</option>
+                                @endforeach
+                            </optgroup>
+                        @endif
+                    @endforeach
                 </select>
-                <div class="form-text">Ceklis otomatis tersedia untuk unduhan materi, video, kuis, dan penugasan.</div>
+                <div class="form-text" id="learningPrerequisiteHelp">Pilih aktivitas yang letaknya lebih awal. Prasyarat ini juga berlaku saat Belajar berurutan dimatikan.</div>
             </div>
+            <p class="form-text" data-learning-types="file video quiz assignment mini_project" hidden>
+                Ceklis muncul otomatis setelah materi diunduh, video selesai ditonton, kuis dikirim, atau tugas diunggah.
+            </p>
+            <p class="form-text" data-learning-types="label announcement image link" hidden>
+                Peserta dapat menandai aktivitas ini selesai.
+            </p>
             @if($training->isPublicProgram())
                 <div class="alert alert-info" data-learning-types="certificate" hidden>
                     Sertifikat bisa diunduh setelah peserta menyelesaikan pembelajaran dan pengelola mengirim sertifikat final.
@@ -156,9 +227,17 @@
 </div>
 @endsection
 @push('js')
+<script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
 <script>
 (() => {
     const type = document.getElementById('learningType');
+    const attendanceDate = document.getElementById('attendanceDate');
+    attendanceDate.addEventListener('change', () => {
+        const option = attendanceDate.selectedOptions?.[0];
+        if (!option) return;
+        document.getElementById('attendanceOpen').value = option.dataset.open || '';
+        document.getElementById('attendanceClose').value = option.dataset.close || '';
+    });
     const titleLabel = document.getElementById('learningTitleLabel');
     const fields = document.querySelectorAll('[data-learning-types]');
     const refresh = () => fields.forEach(field => {
@@ -168,13 +247,53 @@
     const refreshCompletion = () => {
         refresh();
         titleLabel.textContent = type.value === 'link' ? 'Nama Link' : 'Judul';
-        const completion = document.getElementById('learningCompletion');
-        const auto = completion.querySelector('[value="auto"]');
-        auto.disabled = !['file', 'video', 'quiz', 'assignment'].includes(type.value);
-        if (auto.disabled && auto.selected) completion.value = '';
+        const coaching = type.value === 'coaching';
+        document.getElementById('learningGroupTitle').textContent = coaching ? 'Pembagian Coach dan Peserta' : 'Kelompok dan Narasumber Penilai';
+        document.getElementById('learningGroupHelp').textContent = coaching
+            ? 'Pilih satu coach dan beberapa peserta. Peserta yang sudah dipilih di kelompok lain akan disembunyikan.'
+            : 'Tentukan anggota dan satu narasumber per kelompok. Mini Project bersifat opsional.';
+        refreshMappedParticipants();
+
     };
     const groups = document.getElementById('learningProjectGroups');
     const template = document.getElementById('learningProjectGroupTemplate');
+    const count = document.getElementById('coachingCount');
+    const dates = document.getElementById('coachingDates');
+    const addMeeting = document.getElementById('addCoachingMeeting');
+    const removeMeeting = document.getElementById('removeCoachingMeeting');
+    function syncCoachingDates() {
+        const total = Math.max(1, Math.min(50, Math.trunc(Number(count.value) || 1)));
+        count.value = total;
+        while (dates.children.length > total) dates.lastElementChild.remove();
+        while (dates.children.length < total) {
+            const row = dates.firstElementChild.cloneNode(true);
+            row.querySelector('label').firstChild.textContent = 'Pertemuan ' + (dates.children.length + 1);
+            row.querySelector('input').value = '';
+            dates.append(row);
+        }
+        addMeeting.disabled = total >= 50;
+        removeMeeting.disabled = total <= 1;
+    }
+    count.addEventListener('change', syncCoachingDates);
+    addMeeting.addEventListener('click', () => {
+        count.value = Number(count.value) + 1;
+        syncCoachingDates();
+        dates.lastElementChild.querySelector('input').focus();
+    });
+    removeMeeting.addEventListener('click', () => {
+        count.value = Number(count.value) - 1;
+        syncCoachingDates();
+    });
+    function refreshMappedParticipants() {
+        const selects = [...groups.querySelectorAll('select[multiple]')];
+        selects.forEach(select => {
+            const taken = new Set(selects.filter(other => other !== select).flatMap(other => [...other.selectedOptions].map(option => option.value)));
+            [...select.options].forEach(option => {
+                option.hidden = option.disabled = type.value === 'coaching' && !option.selected && taken.has(option.value);
+            });
+        });
+    }
+    groups.addEventListener('change', refreshMappedParticipants);
     let nextGroupIndex = groups.children.length;
     document.getElementById('addLearningProjectGroup').addEventListener('click', () => {
         const group = template.content.cloneNode(true);
@@ -183,14 +302,41 @@
             input.name = input.name.replace('__INDEX__', index);
         });
         groups.append(group);
+        refreshMappedParticipants();
         groups.lastElementChild.querySelector('input').focus();
     });
     groups.addEventListener('click', event => {
         const button = event.target.closest('[data-remove-project-group]');
-        if (button) button.closest('fieldset').remove();
+        if (button) {
+            button.closest('fieldset').remove();
+            refreshMappedParticipants();
+        }
     });
     type.addEventListener('change', refreshCompletion);
     refreshCompletion();
+    syncCoachingDates();
+    if (!type.disabled && type.options.length > 1 && window.jQuery?.fn.select2) {
+        const select = window.jQuery(type);
+        select.select2({
+            theme: 'bootstrap-5',
+            width: '100%',
+            placeholder: 'Pilih jenis aktivitas',
+            minimumResultsForSearch: 0,
+            language: {
+                noResults: () => 'Jenis aktivitas tidak ditemukan',
+                searching: () => 'Mencari…'
+            }
+        });
+        select.on('change.select2', refreshCompletion);
+        select.on('select2:open', () => {
+            const search = document.querySelector('.select2-container--open .select2-search__field');
+            if (search) {
+                search.placeholder = 'Cari jenis aktivitas…';
+                search.setAttribute('aria-label', 'Cari jenis aktivitas');
+                search.focus();
+            }
+        });
+    }
 })();
 </script>
 @endpush

@@ -13,6 +13,62 @@ class TrainingProgramSpaceTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_special_training_catalog_requires_the_invitation_token(): void
+    {
+        $this->travelTo(\Carbon\Carbon::parse('2026-12-20 12:00', 'Asia/Jakarta'));
+        if (\Illuminate\Support\Facades\DB::getDriverName() === 'sqlite') {
+            \Illuminate\Support\Facades\DB::connection()->getPdo()->sqliteCreateFunction('CONCAT', fn (...$parts) => implode('', $parts));
+        }
+        Storage::fake('public');
+        $learner = User::factory()->create([
+            'role' => 'participant', 'profile_category' => 'asn', 'nip_nik' => '3273000000000001',
+        ]);
+        $training = Training::create([
+            'nama_pelatihan' => 'Kelas Khusus Token', 'bidang' => 'Bidang Uji', 'model' => 'standar',
+            'metode' => 'klasikal', 'lokasi' => 'Bandung', 'angkatan' => 'I',
+            'jumlah_peserta' => 20, 'jp' => 8, 'tgl_mulai' => '2026-12-17', 'tgl_selesai' => '2026-12-20',
+        ])->refresh();
+        $url = route('participant.special-registration', $training);
+        $post = route('participant.special-registration.store', $training);
+        $catalog = ['program' => 'pelatihan'];
+        $this->get('/?program=pelatihan')->assertOk()->assertSee('Kelas Khusus Token')->assertSee($url);
+        $this->get($url)->assertRedirect(route('login'));
+        $this->actingAs($learner)->get(route('participant.sistapraja', $catalog))
+            ->assertOk()->assertSee('Blended Learning')->assertSee('Kelas Khusus Token')->assertSee($url);
+        $learner->update(['profile_category' => 'public']);
+        $this->actingAs($learner->fresh())->get(route('participant.my-talenta-jabar', $catalog))
+            ->assertOk()->assertSee('Kelas Khusus Token')->assertSee($url);
+        $this->get($url)->assertOk()->assertSee('Token Undangan')->assertDontSee($training->invitation_code);
+        $files = fn () => [
+            'biodata' => \Illuminate\Http\UploadedFile::fake()->create('biodata.pdf', 10, 'application/pdf'),
+            'surat_tugas' => \Illuminate\Http\UploadedFile::fake()->create('surat.pdf', 10, 'application/pdf'),
+            'pas_foto' => \Illuminate\Http\UploadedFile::fake()->create('foto.jpg', 10, 'image/jpeg'),
+        ];
+        $this->from($url)->post($post, ['invitation_code' => 'WRONG1'] + $files())
+            ->assertRedirect($url)->assertSessionHas('error');
+        $this->assertFalse($training->participants()->exists());
+        $training->update(['special_audience' => 'asn']);
+        $this->get(route('participant.my-talenta-jabar', $catalog))->assertOk()->assertDontSee('Kelas Khusus Token');
+        $this->get($url)->assertForbidden();
+        $this->from($url)->post($post, ['invitation_code' => $training->invitation_code] + $files())
+            ->assertRedirect($url)->assertSessionHas('error');
+        $this->assertFalse($training->participants()->exists());
+        $learner->update(['profile_category' => 'asn']);
+        $this->actingAs($learner->fresh())->get(route('participant.sistapraja', $catalog))
+            ->assertOk()->assertSee('Kelas Khusus Token');
+        $this->travelTo(\Carbon\Carbon::parse('2026-12-16 23:59:59', 'Asia/Jakarta'));
+        $this->get($url)->assertOk()->assertSee('Pendaftaran dibuka pada')->assertDontSee('Token Undangan');
+        $this->post($post, ['invitation_code' => $training->invitation_code] + $files())->assertForbidden();
+        $this->travelTo(\Carbon\Carbon::parse('2026-12-21 00:00:00', 'Asia/Jakarta'));
+        $this->get($url)->assertOk()->assertSee('Pendaftaran pelatihan sudah ditutup.')->assertDontSee('Token Undangan');
+        $this->post($post, ['invitation_code' => $training->invitation_code] + $files())->assertForbidden();
+        $this->assertFalse($training->participants()->exists());
+        $this->travelTo(\Carbon\Carbon::parse('2026-12-20 23:59:59', 'Asia/Jakarta'));
+        $this->post($post, ['invitation_code' => $training->invitation_code] + $files())
+            ->assertRedirect(route('participant.dashboard').'#pelatihan-aktif')->assertSessionHasNoErrors();
+        $this->assertSame('pending', $training->participants()->sole()->registration_status);
+    }
+
     public function test_program_certificates_support_qr_release_and_signature_queue(): void
     {
         Storage::fake('local');
@@ -131,9 +187,11 @@ class TrainingProgramSpaceTest extends TestCase
         ]);
         $store = route('sistapraja.kelas.store', $training);
         $this->actingAs($admin)->get(route('sistapraja.kelas.create', $training))
-            ->assertOk()->assertSee('value="certificate"', false);
+            ->assertOk()->assertDontSee('value="certificate"', false);
         $this->post($store, ['type' => 'section', 'title' => 'Modul'])->assertSessionHasNoErrors();
         $section = LearningActivity::where('training_id', $training->id)->sole();
+        $this->get(route('sistapraja.kelas.create', ['training' => $training, 'parent_id' => $section->id]))
+            ->assertOk()->assertSee('value="certificate"', false);
         $this->post($store, ['type' => 'label', 'title' => 'Materi Wajib', 'parent_id' => $section->id])->assertSessionHasNoErrors();
         $this->post($store, ['type' => 'label', 'title' => 'Materi Lanjutan', 'parent_id' => $section->id])->assertSessionHasNoErrors();
         $certificateActivity = ['type' => 'certificate', 'title' => 'Sertifikat Kelas', 'parent_id' => $section->id];
@@ -159,30 +217,105 @@ class TrainingProgramSpaceTest extends TestCase
         $room = route('participant.learning.room', $training);
         $history = route('participant.history');
         $download = route('participant-certificates.download', $certificate);
-        $this->actingAs($learner)->get($room)->assertOk()->assertSee('Kembali ke Daftar Pelatihan')->assertSee(route('participant.trainings'))
+        $this->actingAs($learner)->get($room)->assertOk()->assertSee('Kembali ke Riwayat Pelatihan')->assertSee($history)
             ->assertSee('Selesaikan aktivitas pembelajaran')->assertDontSee($download);
         $this->get($history)->assertOk()->assertSee('Kelas Bersertifikat')->assertSee('Belum Selesai')->assertDontSee($download);
         $this->get($download)->assertForbidden();
 
-        $active = route('participant.trainings');
+        $this->get(route('participant.trainings'))->assertRedirect(route('participant.dashboard').'#pelatihan-aktif');
+        $active = route('participant.dashboard');
         $this->get($active)->assertOk()->assertSee('Pembelajaran Mandiri')
             ->assertSee('trainings/thumbnails/kelas-peserta.jpg')->assertSee('Kelas Bersertifikat')
             ->assertSee('Buka Ruang Belajar')->assertSee('aria-valuenow="0"', false);
+        $dashboard = route('participant.dashboard');
+        $this->get($dashboard)->assertOk()->assertSee('Pelatihan Belum Selesai')->assertSee('Kelas Bersertifikat')
+            ->assertSee($room)->assertSee('aria-valuenow="0"', false);
 
         [$material, $next] = $section->children()->where('type', 'label')->get()->all();
         $this->post(route('participant.learning.manual', [$training, $material]))->assertRedirect();
         $this->get($active)->assertOk()->assertSee('aria-valuenow="33"', false);
+        $this->get($dashboard)->assertOk()->assertSee('aria-valuenow="33"', false);
         $this->post(route('participant.learning.manual', [$training, $next]))->assertRedirect();
         $this->get($active)->assertOk()->assertSee('aria-valuenow="66"', false);
         $this->get($room)->assertOk()->assertSee('66%')->assertSee('Unduh Sertifikat')->assertSee($download);
         $this->get($history)->assertOk()->assertSee('Belum Selesai')->assertSee($download);
         $this->get($download)->assertDownload($learner->nip_nik.'.pdf');
         $this->get($active)->assertOk()->assertDontSee('id="independent-training-title"', false);
+        $this->get($dashboard)->assertOk()->assertDontSee('Kelas Bersertifikat');
         $this->get(route('participant.sistapraja'))->assertOk()->assertDontSee('>Kelas Bersertifikat</h3>', false);
         $this->get($room)->assertOk()->assertSee('100%')->assertSee('Unduh Sertifikat');
         $this->get($history)->assertOk()->assertSee('Belajar Lagi')->assertSee('aria-valuenow="100"', false)->assertSee($download);
         $this->actingAs($admin)->get($settingRoute)->assertOk()
             ->assertViewHas('participants', fn ($participants) => $participants->contains('id', $participant->id));
+    }
+
+    public function test_internal_managers_can_copy_between_platforms_and_organizers(): void
+    {
+        $bidang = \App\Models\Bidang::names()[0];
+        $admin = User::factory()->create(['role' => 'admin_bidang', 'bidang' => $bidang]);
+        $superadmin = User::factory()->create(['role' => 'superadmin']);
+        $organizer = \App\Models\LearningOrganizer::create(['name' => 'Mitra Tujuan', 'type' => 'external', 'platform' => 'sistapraja']);
+        $source = Training::create([
+            'nama_pelatihan' => 'Kelas Lintas Platform', 'bidang' => $bidang, 'model' => 'standar',
+            'metode' => 'klasikal', 'lokasi' => 'Bandung', 'angkatan' => 'I',
+            'jumlah_peserta' => 20, 'jp' => 8, 'tgl_mulai' => '2026-12-10', 'tgl_selesai' => '2026-12-11',
+        ])->refresh();
+        $url = route('trainings.program-duplicate', $source);
+        $this->actingAs($admin)->get(route('trainings.index'))->assertOk()
+            ->assertSee('Penyelenggara tujuan')->assertSee('Mitra Tujuan')->assertSee('Pelatihan Khusus Integral');
+        $this->post($url, [
+            'destination' => 'sistapraja', 'destination_organizer' => (string) $organizer->id,
+            'duplicate_name' => 'Kelas Mitra',
+        ])->assertSessionHasNoErrors()->assertRedirect(route('trainings.index'));
+        $copy = Training::where('nama_pelatihan', 'Kelas Mitra')->sole();
+        $this->assertSame($organizer->id, $copy->learning_organizer_id);
+        $this->assertSame($organizer->name, $copy->bidang);
+        $this->assertSame('mooc', $copy->metode);
+        $this->assertFalse((bool) $copy->learning_published);
+        $this->actingAs($superadmin)->post(route('trainings.program-duplicate', $copy), [
+            'destination' => 'pelatihan', 'destination_organizer' => 'integral', 'destination_bidang' => $bidang,
+            'duplicate_name' => 'Kelas Integral Kembali',
+        ])->assertSessionHasNoErrors()->assertRedirect(route('sistapraja.index'));
+        $returned = Training::where('nama_pelatihan', 'Kelas Integral Kembali')->sole();
+        $this->assertNull($returned->learning_organizer_id);
+        $this->assertSame($bidang, $returned->bidang);
+        $this->assertSame('daring', $returned->metode);
+        $this->assertSame('asn', $returned->special_audience);
+        $this->assertFalse($returned->participants()->exists());
+    }
+
+    public function test_integral_training_can_be_duplicated_from_its_list(): void
+    {
+        $admin = User::factory()->create(['role' => 'superadmin']);
+        $source = Training::create([
+            'nama_pelatihan' => 'Kelas Integral Uji', 'bidang' => 'Bidang Uji', 'model' => 'blended',
+            'metode' => 'blended', 'lokasi' => 'Bandung', 'angkatan' => 'I',
+            'jumlah_peserta' => 20, 'jp' => 8, 'tgl_mulai' => '2026-12-10', 'tgl_selesai' => '2026-12-11',
+        ])->refresh();
+        $source->stages()->create([
+            'nama_tahapan' => 'Mandiri', 'metode' => 'daring', 'tgl_mulai' => '2026-12-10', 'tgl_selesai' => '2026-12-11',
+        ]);
+        $participant = $source->participants()->create(['name' => 'Peserta Uji', 'nip_nik' => '1111111111111111']);
+        $section = LearningActivity::forceCreate(['training_id' => $source->id, 'type' => 'section', 'title' => 'Materi']);
+        $activity = LearningActivity::forceCreate([
+            'training_id' => $source->id, 'parent_id' => $section->id, 'type' => 'link',
+            'title' => 'Bacaan', 'link_url' => 'https://example.test/materi',
+        ]);
+        $activity->progress()->create(['participant_id' => $participant->id, 'manual_checked' => true]);
+
+        $list = route('trainings.index');
+        $duplicate = route('trainings.program-duplicate', $source);
+        $this->actingAs($admin)->get($list)->assertOk()->assertSee($duplicate);
+        $this->post($duplicate, ['destination' => 'pelatihan', 'duplicate_name' => 'Salinan Integral'])
+            ->assertSessionHasNoErrors()->assertRedirect($list);
+
+        $copy = Training::where('nama_pelatihan', 'Salinan Integral')->sole();
+        $copiedSection = LearningActivity::where('training_id', $copy->id)->where('type', 'section')->sole();
+        $copiedActivity = $copiedSection->children()->sole();
+        $this->assertSame('Mandiri', $copy->stages()->sole()->nama_tahapan);
+        $this->assertSame($activity->link_url, $copiedActivity->link_url);
+        $this->assertFalse($copy->participants()->exists());
+        $this->assertFalse($copiedActivity->progress()->exists());
     }
 
     public function test_program_can_be_duplicated_across_platforms_with_an_independent_empty_classroom(): void
@@ -308,7 +441,7 @@ class TrainingProgramSpaceTest extends TestCase
             $otherSpace = $space === 'sistapraja' ? 'my-talenta-jabar' : 'sistapraja';
             $this->get(route($otherSpace.'.kelas.manage', $training))->assertNotFound();
             $this->get($room)->assertOk()->assertSee($name)->assertSee('Kembali ke Detail Program')->assertSee($detail)
-                ->assertSee('Tambah Bagian atau Aktivitas')->assertSee('Kelola Peserta')->assertDontSee('Ekspor Progres Peserta');
+                ->assertSee('Tambah Header')->assertSee('Kelola Peserta')->assertDontSee('Ekspor Progres Peserta');
             $this->get($detail)->assertOk()
                 ->assertSee('Pendaftaran Peserta')->assertSee('Edit Pelatihan')->assertSee($room)
                 ->assertSee('Ekspor Progres Peserta')->assertSee(route($space.'.kelas.progress.export', [$training, 'perangkat-daerah']))

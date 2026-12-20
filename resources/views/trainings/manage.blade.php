@@ -4,7 +4,6 @@
 
 @section('content')
 @php
-    $forumUnread = app(\App\Services\NotificationCenter::class)->unreadCountForTraining(auth()->user(), $training);
     $dashboard = app(\App\Services\TrainingManageDashboard::class)->build($training);
     $totalParticipants = max(1, $training->participants_count);
     $evaluationDone = max($dashboard['l1Respondents'], $dashboard['l2Respondents']);
@@ -24,7 +23,6 @@
                 ['title' => 'Kelola Ruang Belajar', 'description' => 'Susun materi, aktivitas, dan kuis untuk peserta.', 'icon' => 'bx-book-open', 'tone' => 'primary', 'url' => route('learning.manage', $training), 'status' => $training->learning_published ? 'Terbit' : 'Draf', 'status_tone' => $training->learning_published ? 'success' : 'secondary'],
                 ['title' => 'Daftar Pengajar / Narasumber', 'description' => 'Lihat biodata dan unduh kelengkapan pengajar.', 'icon' => 'bx-user-voice', 'tone' => 'primary', 'url' => route('trainings.speakers.index', $training), 'status' => 'Buka daftar', 'status_tone' => 'primary'],
                 ['title' => 'Kehadiran / Absensi', 'description' => 'Keterisian '.$dashboard['attendanceFilled'].'% · hadir '.$dashboard['attendanceRate'].'%', 'icon' => 'bx-user-check', 'tone' => 'success', 'url' => route('attendance.index', $training), 'status' => $dashboard['attendanceFilled'].'%', 'status_tone' => $dashboard['attendanceFilled'] >= 90 ? 'success' : 'info'],
-                ['title' => 'Forum Pelatihan', 'description' => 'Komunikasi peserta dan pengelola', 'icon' => 'bx-conversation', 'tone' => 'primary', 'url' => route('training.forum.index', $training), 'status' => $forumUnread ? $forumUnread.' baru' : 'Terbaca', 'status_tone' => $forumUnread ? 'danger' : 'success'],
                 ['title' => in_array($training->program_evaluasi, ['Teknis', 'PKP'], true) ? 'Catatan dan Penilaian' : 'Catatan Pelaksanaan', 'description' => 'Catatan pengamatan kelas selama kegiatan', 'icon' => 'bx-note', 'tone' => 'secondary', 'url' => route('trainings.execution-notes.index', $training), 'status' => $training->execution_notes_count.' catatan', 'status_tone' => $training->execution_notes_count ? 'info' : 'secondary'],
             ],
         ],
@@ -79,7 +77,7 @@
         </div>
         <div class="training-hero__side">
             <div class="hero-progress"><div class="hero-progress__head"><span>Progres keseluruhan</span><strong>{{ $dashboard['progress'] }}%</strong></div><div class="progress"><div class="progress-bar bg-warning" style="width:{{ $dashboard['progress'] }}%"></div></div><small>{{ $dashboard['statusLabel'] }} · {{ $dashboard['progress'] === 100 ? 'Semua proses lengkap' : 'Lanjutkan komponen yang belum lengkap' }}</small></div>
-            <div class="hero-actions"><a href="{{ route('training.forum.index', $training) }}" class="btn btn-light position-relative"><i class="bx bx-conversation me-1"></i>Forum @if($forumUnread)<span class="badge bg-danger ms-1">{{ $forumUnread > 99 ? '99+' : $forumUnread }}</span>@endif</a><a href="{{ route('trainings.schedules', $training) }}" class="btn btn-warning"><i class="bx bx-calendar me-1"></i>Jadwal</a><a href="{{ route('trainings.index') }}" class="btn btn-outline-light"><i class="bx bx-arrow-back me-1"></i>Kembali</a></div>
+            <div class="hero-actions"><a href="{{ route('trainings.schedules', $training) }}" class="btn btn-warning"><i class="bx bx-calendar me-1"></i>Jadwal</a><a href="{{ route('trainings.index') }}" class="btn btn-outline-light"><i class="bx bx-arrow-back me-1"></i>Kembali</a></div>
         </div>
     </section>
 

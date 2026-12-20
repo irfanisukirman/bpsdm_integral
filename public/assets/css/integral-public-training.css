@@ -1,6 +1,14 @@
-.public-training-cover { position: relative; }
+.public-training-cover { position: relative; overflow: hidden; isolation: isolate; }
+.participant-catalog-search { width: 100%; max-width: 440px; min-width: 0; }
+.participant-catalog-search .form-control { min-width: 0; }
+.catalog-card-status { position:absolute; z-index:2; top:12px; left:12px; display:inline-flex; gap:5px; align-items:center; padding:6px 10px; border-radius:7px; font-size:.73rem; font-weight:800; box-shadow:0 3px 10px #0002; pointer-events:none; }
+.catalog-card-status-success { background:#e0f6e7; color:#006b38; }
+.catalog-card-status-warning { background:#fff0d3; color:#88510c; }
+.catalog-card-status-secondary { background:#f1f4f2; color:#465e50; }
+.catalog-registration-note { color:var(--integral-muted,#616161); }
 .public-training-register {
   position: absolute;
+  z-index: 1;
   inset: 0;
   display: grid;
   place-items: center;
@@ -8,6 +16,44 @@
   opacity: 0;
   pointer-events: none;
   transition: opacity .18s ease;
+}
+
+:is(.welcome-catalog,.participant-catalog) .public-training-card {
+  border:1px solid var(--integral-border,#e0e9e2)!important;
+  border-radius:15px;
+  background:var(--integral-surface,#fff);
+  box-shadow:0 5px 22px rgba(0,66,35,.06)!important;
+  transition: transform .24s ease, box-shadow .24s ease, border-color .24s ease;
+}
+:is(.welcome-catalog,.participant-catalog) .public-training-register .btn { padding:.65rem 1rem; border-radius:8px; box-shadow:0 5px 18px #0003; }
+:is(.welcome-catalog,.participant-catalog) .catalog-card-tags .badge { font-size:.7rem; font-weight:700; border-radius:6px; white-space:normal; }
+:is(.welcome-catalog,.participant-catalog) .catalog-card-title { min-height:2.8em; color:var(--integral-text,#173e2d); font-size:1.08rem; line-height:1.4; }
+:is(.welcome-catalog,.participant-catalog) .catalog-card-meta { display:grid!important; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:.5rem .75rem!important; border-top:1px solid var(--integral-border,#ecf1ed); padding-top:.75rem; }
+:is(.welcome-catalog,.participant-catalog) .catalog-card-meta span:last-child { grid-column:1 / -1; }
+:is(.welcome-catalog,.participant-catalog) .catalog-card-meta i { font-size:1rem; }
+:is(.welcome-catalog,.participant-catalog) .catalog-card-organizer { background:var(--integral-raised,#f9fbf9); min-height:80px; border-color:var(--integral-border,#e6eee8)!important; }
+:is(.welcome-catalog,.participant-catalog) .catalog-card-organizer img:first-child { background:#eaf2ec; padding:4px; }
+:is(.welcome-catalog,.participant-catalog) .public-training-card:focus-within { border-color:#70cd94!important; box-shadow:0 10px 30px rgba(0,95,47,.13)!important; }
+@media (max-width:575.98px) {
+  :is(.welcome-catalog,.participant-catalog) .catalog-card-title { min-height:0; }
+}
+:is(.welcome-catalog,.participant-catalog) .public-training-image {
+  transition: transform .42s cubic-bezier(.2,.75,.25,1);
+}
+@media (hover: hover) and (pointer: fine) {
+  :is(.welcome-catalog,.participant-catalog) .public-training-card:hover {
+    transform: translateY(-7px) scale(1.015);
+    border-color:#a4d7b5!important;
+    box-shadow: 0 16px 36px rgba(0,95,47,.15) !important;
+  }
+  :is(.welcome-catalog,.participant-catalog) .public-training-card:hover .public-training-image {
+    transform: scale(1.065);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  :is(.welcome-catalog,.participant-catalog) :is(.public-training-card,.public-training-image) { transition: none; }
+  :is(.welcome-catalog,.participant-catalog) .public-training-card:hover,
+  :is(.welcome-catalog,.participant-catalog) .public-training-card:hover .public-training-image { transform: none; }
 }
 .public-training-cover:hover .public-training-register,
 .public-training-cover:focus-within .public-training-register {

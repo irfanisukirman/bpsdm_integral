@@ -6,11 +6,15 @@
 
 .learning-back { display: inline-flex; align-items: center; gap: .5rem; margin-bottom: .85rem; font-size: .875rem; font-weight: 600; }
 .learning-hero {
+    position: relative;
     display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1.5rem;
     padding: clamp(1.25rem, 4vw, 2.65rem); border-radius: 1.4rem; color: #fff;
     background: radial-gradient(ellipse at 92% 8%, #168260, transparent 62%), linear-gradient(118deg, #10382e, #0b5c46);
     box-shadow: 0 12px 24px rgb(12 60 43 / 16%);
 }
+.learning-hero:has(.learning-forum-button:not([hidden])) { padding-inline-end: max(5rem, calc(clamp(1.25rem, 4vw, 2.65rem) + 3.5rem)); }
+.learning-forum-button { position:absolute; top:clamp(1.25rem, 4vw, 2.65rem); right:clamp(1.25rem, 4vw, 2.65rem); width:3rem; height:3rem; padding:0; display:grid; place-items:center; border:1px solid #ffffff66; border-radius:.85rem; background:#ffffff26; color:#fff!important; text-decoration:none; font-size:1.6rem; transition:background .18s ease; }
+.learning-forum-button:hover,.learning-forum-button:focus-visible { background:#fff; color:#075440!important; }
 .learning-hero-identity { display: flex; align-items: center; gap: 1rem; flex: 1 1 23rem; min-width: 0; }
 .learning-organizer-logo { flex: none; object-fit: contain; padding: .4rem; border-radius: .85rem; background: #fff; }
 .learning-hero h1 { font-size: clamp(1.45rem, 3vw, 2.45rem); font-weight: 750; margin: 0; overflow-wrap: anywhere; }

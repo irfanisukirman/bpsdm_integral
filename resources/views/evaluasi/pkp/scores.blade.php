@@ -7,7 +7,7 @@
     $locked = !empty($training->pkp_level2['meeting']);
 @endphp
 <div class="container-xxl container-p-y">
-    <a href="{{ $returnUrl }}" class="small"><i class="bx bx-arrow-back me-1" aria-hidden="true"></i>{{ $asCoach ? 'Penilaian Coach PKP' : 'Catatan dan Penilaian' }}</a>
+    <a href="{{ $returnUrl }}" class="small"><i class="bx bx-arrow-back me-1" aria-hidden="true"></i>{{ $asCoach ? 'Penilaian Coaching' : 'Catatan dan Penilaian' }}</a>
     <h4 class="mt-2 mb-1">{{ $definition['label'] }}</h4>
     <p class="text-muted">{{ $participant->name }} &middot; {{ $training->nama_pelatihan }}</p>
     @if($errors->any())<div class="alert alert-danger" role="alert">{{ $errors->first() }}</div>@endif

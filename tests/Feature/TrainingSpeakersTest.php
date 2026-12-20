@@ -89,5 +89,24 @@ class TrainingSpeakersTest extends TestCase
         } finally {
             unlink($path);
         }
+
+        $upload = route('trainings.speakers.upload', [$training, $teacher]);
+        $uploadSession = route('trainings.speakers.session.upload', [$training, $teacher, $session]);
+        $this->actingAs($outsider)->post($upload)->assertForbidden();
+        $this->post($uploadSession)->assertForbidden();
+        $manager = User::factory()->create(['role' => 'admin_bidang', 'bidang' => $training->bidang]);
+        $this->actingAs($manager)->get($index)->assertOk()->assertSee('Unggah Kelengkapan');
+        $this->from($index)->post($upload, [
+            'file_cv' => UploadedFile::fake()->create('cv-baru.pdf', 10, 'application/pdf'),
+        ])->assertRedirect($index)->assertSessionHasNoErrors();
+        Storage::disk('public')->assertExists($teacher->fresh()->pengajar->cv_path);
+        $this->from($index)->post($uploadSession, [
+            'rbpmp_rp' => UploadedFile::fake()->create('rencana.pdf', 10, 'application/pdf'),
+        ])->assertRedirect($index)->assertSessionHasNoErrors();
+        Storage::disk('public')->assertExists($session->fresh()->pengajarDocuments->rbpmp_rp_path);
+        $this->actingAs($admin)->from($index)->post($upload, [
+            'file_surat_tugas' => UploadedFile::fake()->create('surat.pdf', 10, 'application/pdf'),
+        ])->assertRedirect($index)->assertSessionHasNoErrors();
+        Storage::disk('public')->assertExists($teacher->fresh()->pengajar->surat_tugas_path);
     }
 }

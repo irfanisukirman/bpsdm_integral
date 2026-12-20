@@ -49,11 +49,8 @@
                 @endforeach
                 
                 @php 
-                    $score = ($totalDays > 0) ? round(($presentCount / $totalDays) * 100) : 0;
-                    if($score == 100) $predicate = "SANGAT BAIK";
-                    elseif($score >= 85) $predicate = "BAIK";
-                    elseif($score >= 75) $predicate = "CUKUP";
-                    else $predicate = "KURANG";
+                    $score = \App\Support\AttendanceGrade::score($presentCount, $totalDays);
+                    $predicate = \App\Support\AttendanceGrade::predicate($score);
                 @endphp
 
                 {{-- Kolom angka: TIDAK BOLD --}}

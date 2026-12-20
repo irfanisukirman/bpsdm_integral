@@ -59,14 +59,14 @@
                         <a href="#quiz-navigator">Lihat nomor soal</a>
                     </div>
                     <div class="alert alert-warning" role="alert" data-quiz-message hidden></div>
-                    <button class="btn btn-success" type="submit" data-quiz-review-button>Kirim Jawaban Akhir</button>
+                    <button class="btn btn-success" type="submit" @disabled(($preview ?? false) && !($simulate ?? false)) data-quiz-review-button>Kirim Jawaban Akhir</button>
                     <dialog class="quiz-review-dialog rounded shadow" data-quiz-review aria-labelledby="quiz-review-title" aria-describedby="quiz-review-description">
                         <div class="card-body">
                             <h2 id="quiz-review-title" class="h5 mb-2" tabindex="-1">Kirim jawaban akhir?</h2>
                             <p id="quiz-review-description" class="mb-3">Setelah dikirim, jawaban tidak bisa diubah.</p>
                             <div class="d-flex flex-wrap gap-2">
                                 <button class="btn btn-outline-secondary" type="button" data-quiz-review-cancel autofocus>Kembali ke Soal</button>
-                                <button class="btn btn-success" type="submit" data-quiz-review-confirm>Ya, Kirim Jawaban</button>
+                                <button class="btn btn-success" type="submit" @disabled(($preview ?? false) && !($simulate ?? false)) data-quiz-review-confirm>Ya, Kirim Jawaban</button>
                             </div>
                         </div>
                     </dialog>

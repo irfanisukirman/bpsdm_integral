@@ -45,6 +45,8 @@ class TrainingController extends Controller
         $user = $request->user();
         $isProgram = isset(Training::PROGRAM_SPACES[$programSpace]);
         $this->authorizeProgramMenu($user, $isProgram);
+        $duplicateOrganizers = in_array($user->role, ['superadmin', 'admin_bidang'], true)
+            ? LearningOrganizer::orderBy('name')->get(['id', 'name']) : collect();
         $organizers = $isProgram && $user->role === 'superadmin'
             ? LearningOrganizer::orderBy('name')->get(['id', 'name']) : collect();
         $baseQuery = $this->visibleTrainings($user)->where('program_space', $programSpace)
@@ -105,7 +107,7 @@ class TrainingController extends Controller
         $organizerParticipantCount = $user->role === 'penyelenggara_pelatihan'
             ? $user->learningOrganizer?->participantDirectory()->count() : null;
 
-        return view('trainings.index', compact('trainings', 'dashboardStats', 'years', 'programSpace', 'organizers', 'organizerParticipantCount'));
+        return view('trainings.index', compact('trainings', 'dashboardStats', 'years', 'programSpace', 'organizers', 'duplicateOrganizers', 'organizerParticipantCount'));
     }
 
     public function exportAnnualSummary(Request $request)
@@ -192,6 +194,7 @@ class TrainingController extends Controller
             $rules += $this->programRegistrationRules();
         } else {
             $rules['program_evaluasi'] = 'required|in:LATSAR,PKP,PKA,PKN,Teknis';
+            $rules['special_audience'] = ['sometimes', 'required', Rule::in(array_keys(Training::SPECIAL_AUDIENCES))];
         }
         if (!$isProgramSpace && $request->model === 'standar') {
             $rules['metode'] = 'required';
@@ -249,15 +252,48 @@ class TrainingController extends Controller
     public function duplicateProgram(Request $request, Training $training, ProgramTrainingCopy $copier)
     {
         $this->authorizeTrainingEdit($training);
-        abort_unless(isset(Training::PROGRAM_SPACES[$training->program_space]), 404);
+        $user = $request->user();
+        $canChooseOrganizer = in_array($user->role, ['superadmin', 'admin_bidang'], true);
+        $destinations = $canChooseOrganizer
+            ? ['pelatihan' => 'Pelatihan Khusus Integral', ...Training::PROGRAM_SPACES]
+            : Training::PROGRAM_SPACES;
         $data = $request->validate([
-            'destination' => ['required', Rule::in(array_keys(Training::PROGRAM_SPACES))],
+            'destination' => ['required', Rule::in(array_keys($destinations))],
             'duplicate_name' => ['nullable', 'string', 'max:255'],
+            'destination_organizer' => ['nullable', 'string'],
+            'destination_bidang' => ['nullable', 'string', 'max:255'],
         ]);
-        $copier->create($training, $data['destination'], $data['duplicate_name'] ?? null, $request->user()->id);
+
+        $organizerId = $training->learning_organizer_id;
+        $bidang = $training->bidang;
+        if ($canChooseOrganizer) {
+            $choice = $data['destination_organizer'] ?? ($organizerId ? (string) $organizerId : 'integral');
+            if ($choice === 'integral') {
+                $organizerId = null;
+                $bidang = $user->role === 'admin_bidang' ? $user->bidang : ($data['destination_bidang'] ?? $training->bidang);
+                if (blank($bidang) || ($training->learning_organizer_id && !in_array($bidang, \App\Models\Bidang::names(), true))
+                    || (isset($data['destination_bidang']) && $user->role === 'superadmin' && !in_array($bidang, \App\Models\Bidang::names(), true))) {
+                    throw \Illuminate\Validation\ValidationException::withMessages(['duplicate' => 'Pilih bidang internal tujuan yang valid.']);
+                }
+            } else {
+                if ($data['destination'] === 'pelatihan' || !ctype_digit($choice)) {
+                    throw \Illuminate\Validation\ValidationException::withMessages(['duplicate' => 'Pelatihan Khusus dikelola oleh bidang internal Integral.']);
+                }
+                $organizer = LearningOrganizer::find($choice);
+                if (!$organizer) {
+                    throw \Illuminate\Validation\ValidationException::withMessages(['duplicate' => 'Penyelenggara tujuan tidak ditemukan.']);
+                }
+                $organizerId = $organizer->id;
+                $bidang = $organizer->name;
+            }
+        } else {
+            abort_if(isset($data['destination_organizer']) && (string) $organizerId !== $data['destination_organizer'], 403);
+        }
+
+        $copier->create($training, $data['destination'], $data['duplicate_name'] ?? null, $user->id, $organizerId, $bidang);
 
         return to_route(Training::programListRoute($training->program_space))
-            ->with('success', 'Salinan pelatihan dan ruang belajar berhasil dibuat di '.Training::PROGRAM_SPACES[$data['destination']].'.');
+            ->with('success', 'Salinan pelatihan dan ruang belajar berhasil dibuat di '.$destinations[$data['destination']].'.');
     }
 
     public function storeParticipant(Request $request, $id)
@@ -692,6 +728,8 @@ class TrainingController extends Controller
             }
         }
         DB::transaction(function () use ($request, $schedule, $endTime, $assetIds, $autoApprove) {
+            $training = Training::lockForUpdate()->findOrFail($schedule->training_id);
+            $previousDate = $schedule->date;
             $schedule->update([
                 'date' => $request->date,
                 'start_time' => $request->start_time,
@@ -735,6 +773,11 @@ class TrainingController extends Controller
                 $schedule->assetLoanRequest()->delete();
                 $schedule->bookings()->delete();
             }
+            if ($previousDate !== $schedule->date) {
+                $attendance = app(\App\Services\LearningAttendance::class);
+                $attendance->syncDaily($training, $previousDate);
+                $attendance->syncDaily($training, $schedule->date);
+            }
         });
 
         return redirect()->back()->with('success', $autoApprove ? 'Jadwal diperbarui dan penggunaan aset tetap disetujui otomatis.' : 'Jadwal berhasil diperbarui.');
@@ -743,12 +786,16 @@ class TrainingController extends Controller
     public function destroySchedule($id)
     {
         $schedule = Schedule::findOrFail($id);
-        $schedule->bookings()->delete();
-        if ($schedule->assetLoanRequest?->letter_path) {
-            Storage::disk('local')->delete($schedule->assetLoanRequest->letter_path);
-        }
-        $schedule->assetLoanRequest()->delete();
-        $schedule->delete();
+        DB::transaction(function () use ($schedule) {
+            $training = Training::lockForUpdate()->findOrFail($schedule->training_id);
+            $schedule->bookings()->delete();
+            if ($schedule->assetLoanRequest?->letter_path) {
+                Storage::disk('local')->delete($schedule->assetLoanRequest->letter_path);
+            }
+            $schedule->assetLoanRequest()->delete();
+            $schedule->delete();
+            app(\App\Services\LearningAttendance::class)->syncDaily($training, $schedule->date);
+        });
 
         return redirect()->back()->with('success', 'Sesi jadwal berhasil dihapus.');
     }
@@ -882,6 +929,7 @@ class TrainingController extends Controller
             $rules += $this->programRegistrationRules();
         } else {
             $rules['program_evaluasi'] = 'required|in:LATSAR,PKP,PKA,PKN,Teknis';
+            $rules['special_audience'] = ['sometimes', 'required', Rule::in(array_keys(Training::SPECIAL_AUDIENCES))];
         }
         if (!$isProgramSpace && $training->model === 'standar') {
             $rules['metode'] = 'required';

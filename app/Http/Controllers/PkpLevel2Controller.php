@@ -196,7 +196,11 @@ class PkpLevel2Controller extends Controller
                 ->whereHas('training', fn ($training) => $training->where('program_evaluasi', 'PKP')))
             ->with('participant.training')->paginate(25);
 
-        return view('evaluasi.pkp.coach', compact('assignments'));
+        $coachingActivities = \App\Models\LearningActivity::where('type', 'coaching')
+            ->whereHas('projectGroups', fn ($query) => $query->where('grader_user_id', $request->user()->id))
+            ->with('training')->orderByDesc('id')->paginate(15, ['*'], 'coaching_page');
+
+        return view('evaluasi.pkp.coach', compact('assignments', 'coachingActivities'));
     }
 
     private function sectionAccess(Request $request, Training $training, Participant $participant, string $section): array

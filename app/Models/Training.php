@@ -12,9 +12,11 @@ class Training extends Model
     public const FUNDING_SOURCE_OPTIONS = ['APBN', 'APBD', 'APBD Kab/Kota'];
     public const PROGRAM_SPACES = ['sistapraja' => 'Sistapraja', 'my-talenta-jabar' => 'MyTalentaJabar'];
     public const PROGRAM_SPACE_METHODS = ['mooc' => 'MOOC', 'webinar' => 'Webinar', 'micro teaching' => 'Micro Teaching'];
+    public const SPECIAL_AUDIENCES = ['asn' => 'ASN', 'public' => 'Masyarakat (Non-ASN)'];
     public const REGISTRATION_MODES = ['private' => 'Private', 'public' => 'Publik', 'approval' => 'Approval'];
 
     protected $hidden = ['registration_password_hash', 'registration_password_encrypted'];
+    protected $attributes = ['forum_enabled' => true];
 
     public function scopeVisibleInCatalog(Builder $query): Builder
     {
@@ -25,12 +27,74 @@ class Training extends Model
                 ->orWhereHas('learningOrganizer', fn ($organizer) => $organizer->where('portal_active', true)));
     }
 
+    public function scopeForumAccessibleTo(Builder $query, User $user): Builder
+    {
+        $query->where('forum_enabled', true);
+        return match ($user->role) {
+            'superadmin' => $query,
+            'admin_bidang' => filled($user->bidang) ? $query->whereNull('learning_organizer_id')->where('bidang', $user->bidang) : $query->whereRaw('1 = 0'),
+            'penyelenggara_pelatihan' => $user->learning_organizer_id
+                ? $query->whereIn('program_space', array_keys(self::PROGRAM_SPACES))->where('learning_organizer_id', $user->learning_organizer_id)
+                : $query->whereRaw('1 = 0'),
+            default => $query->when($user->role === 'participant', fn ($query) => $query->visibleInCatalog())->where(function ($access) use ($user) {
+                $access->whereHas('schedules', fn ($schedule) => $schedule->where('pengajar_id', $user->id))
+                    ->orWhereHas('participants', fn ($participant) => $participant
+                        ->where(fn ($identity) => $identity->where('user_id', $user->id)
+                            ->when(filled($user->nip_nik ?: $user->username), fn ($legacy) => $legacy->orWhere(fn ($unlinked) => $unlinked
+                                ->whereNull('user_id')->where('nip_nik', $user->nip_nik ?: $user->username))))
+                        ->where(fn ($status) => $status->where('registration_status', 'approved')->orWhereNull('registration_status')));
+            }),
+        };
+    }
+
+    public function scopeForParticipantAudience(Builder $query, ?string $category): Builder
+    {
+        return $query->where(fn (Builder $scope) => $scope
+            ->where('program_space', '!=', 'pelatihan')
+            ->orWhereNull('special_audience')
+            ->orWhere('special_audience', $category));
+    }
+
+    public function allowsSpecialAudience(User $user): bool
+    {
+        return $this->special_audience === null || $this->special_audience === $user->profile_category;
+    }
+
     public function scopeForPublicCatalog(Builder $query, string $today): Builder
     {
         return $query->withCount(['participants as approved_participants_count' => fn ($participants) => $participants->where('registration_status', 'approved')])
             ->orderByRaw('CASE WHEN tgl_mulai <= ? AND tgl_selesai >= ? THEN 0 WHEN tgl_mulai > ? THEN 1 ELSE 2 END', [$today, $today, $today])
             ->orderByRaw('CASE WHEN tgl_mulai > ? THEN tgl_mulai END ASC', [$today])
             ->orderByDesc('tgl_mulai')->orderByDesc('id');
+    }
+
+    public function scopeSearchPublicCatalog(Builder $query, string $search): Builder
+    {
+        return $query->when($search !== '', fn ($query) => $query->where(fn ($matches) => $matches
+            ->where('nama_pelatihan', 'like', '%'.$search.'%')
+            ->when(str_contains('integral', mb_strtolower($search)), fn ($matches) => $matches->orWhereNull('learning_organizer_id'))
+            ->orWhereHas('learningOrganizer', fn ($organizer) => $organizer->where('name', 'like', '%'.$search.'%'))));
+    }
+
+    public function registrationPeriodStatus(?string $today = null): string
+    {
+        $today ??= now('Asia/Jakarta')->toDateString();
+        if (!$this->tgl_mulai || !$this->tgl_selesai) return 'closed';
+
+        return match (true) {
+            $today < Carbon::parse($this->tgl_mulai)->toDateString() => 'upcoming',
+            $today > Carbon::parse($this->tgl_selesai)->toDateString() => 'closed',
+            default => 'open',
+        };
+    }
+
+    public function registrationPeriodMessage(): string
+    {
+        return match ($this->registrationPeriodStatus()) {
+            'upcoming' => 'Pendaftaran dibuka pada '.Carbon::parse($this->tgl_mulai)->translatedFormat('d F Y').'.',
+            'closed' => 'Pendaftaran pelatihan sudah ditutup.',
+            default => 'Pendaftaran dibuka.',
+        };
     }
 
     public static function programListRoute(?string $space): string
@@ -95,6 +159,7 @@ class Training extends Model
         'registration_password_encrypted',
         'sumber_anggaran',
         'is_pemdi',
+        'special_audience',
         'jumlah_peserta',
         'jp',
         'tgl_mulai',
@@ -106,6 +171,7 @@ class Training extends Model
 
     protected $casts = [
         'is_pemdi' => 'boolean',
+        'forum_enabled' => 'boolean',
         'registration_password_encrypted' => 'encrypted',
         'l34_report_signatories' => 'array', 'monitoring_report_signatories' => 'array',
         'evaluation_l1_opens_on' => 'date', 'evaluation_l34_opens_on' => 'date',

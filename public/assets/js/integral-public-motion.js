@@ -16,7 +16,7 @@
     if (window.integralWelcomeReady) await window.integralWelcomeReady;
     if (!reduced()) {
         root.classList.add('integral-motion-ready');
-        const elements = [...document.querySelectorAll('.welcome-intro h2, .welcome-intro p, .hero-copy, .hero-illustration-wrap, .feature-card, .integration-card, .public-asset-item, #stats .col-6, section > .container > .text-center, .login-panel')];
+        const elements = [...document.querySelectorAll('.welcome-intro h2, .welcome-intro p, .hero-copy, .hero-illustration-wrap, .feature-card, .integration-card, section > .container > .text-center, .login-panel')];
         if ('IntersectionObserver' in window) {
             observer = new IntersectionObserver(entries => {
                 let order = 0;

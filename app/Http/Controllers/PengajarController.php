@@ -32,6 +32,7 @@ class PengajarController extends Controller
 
                 return [
                     'teacher' => $teacher,
+                    'sessions' => $sessions,
                     'biodata' => $this->speakerBiodata($teacher),
                     'files' => $this->speakerFiles($teacher, $sessions),
                 ];
@@ -82,6 +83,23 @@ class PengajarController extends Controller
         $filename = Str::slug($file['label']).'.'.pathinfo($file['path'], PATHINFO_EXTENSION);
 
         return Storage::disk('public')->download($file['path'], $filename);
+    }
+
+    public function uploadTrainingSpeakerRequirements(Request $request, Training $training, User $teacher)
+    {
+        $this->authorizeTrainingManager($training);
+        abort_unless($training->schedules()->where('pengajar_id', $teacher->id)->exists(), 404);
+
+        return $this->saveRequirements($request, $training, $teacher);
+    }
+
+    public function uploadTrainingSpeakerSession(Request $request, Training $training, User $teacher, Schedule $schedule)
+    {
+        $this->authorizeTrainingManager($training);
+        abort_unless((int) $schedule->training_id === (int) $training->id
+            && (int) $schedule->pengajar_id === (int) $teacher->id, 404);
+
+        return $this->saveSessionDocuments($request, $schedule, $teacher);
     }
 
     private function assignedSpeakerFiles(Training $training, User $teacher): array
@@ -262,25 +280,22 @@ class PengajarController extends Controller
         $user = Auth::user();
         $this->ensureAccess($user);
         abort_unless($training->schedules()->where('pengajar_id', $user->id)->exists(), 403);
+        return $this->saveRequirements($request, $training, $user);
+    }
+
+    private function saveRequirements(Request $request, Training $training, User $user)
+    {
         $request->validate([
             'file_cv' => 'nullable|required_without_all:file_sertifikat,file_surat_tugas|file|mimes:pdf|max:5120',
             'file_sertifikat' => 'nullable|file|mimes:pdf|max:5120',
             'file_surat_tugas' => 'nullable|file|mimes:pdf|max:5120',
         ]);
-        $pengajar = Pengajar::firstOrCreate(['user_id' => $user->id]);
         $fields = [
             'file_cv' => ['cv_path', 'CV PENGAJAR'], 'file_sertifikat' => ['sertifikat_path', 'SERTIFIKAT TOT PENGAJAR'],
             'file_surat_tugas' => ['surat_tugas_path', 'SURAT TUGAS PENGAJAR'],
         ];
-        foreach ($fields as $input => [$column, $label]) {
-            if (!$request->hasFile($input)) continue;
-            $oldPath = $pengajar->{$column};
-            $path = $request->file($input)->store('pengajar/kelengkapan', 'public');
-            $pengajar->{$column} = $path;
-            $this->archiveUpload($user, $training, null, $request->file($input), $path, $label);
-            if ($oldPath && $oldPath !== $path) Storage::disk('public')->delete($oldPath);
-        }
-        $pengajar->save();
+        $this->saveDocuments($request, $training, $user, null, $fields);
+
         return back()->with('success', 'Kelengkapan dokumen pengajar berhasil diperbarui.');
     }
 
@@ -289,27 +304,68 @@ class PengajarController extends Controller
         $user = Auth::user();
         $this->ensureAccess($user);
         abort_unless((int) $schedule->pengajar_id === (int) $user->id, 403);
+        return $this->saveSessionDocuments($request, $schedule, $user);
+    }
+
+    private function saveSessionDocuments(Request $request, Schedule $schedule, User $user)
+    {
         $request->validate([
             'bahan_ajar' => 'nullable|required_without_all:rbpmp_rp,bukti_mengajar|file|mimes:pdf,ppt,pptx,doc,docx,xls,xlsx|max:20480',
             'rbpmp_rp' => 'nullable|file|mimes:pdf,doc,docx|max:10240',
             'bukti_mengajar' => 'nullable|file|mimes:jpg,jpeg,png,pdf|max:10240',
         ]);
-        $document = PengajarScheduleDocument::firstOrCreate(['schedule_id' => $schedule->id], ['user_id' => $user->id]);
         $fields = [
             'bahan_ajar' => ['bahan_ajar_path', 'BAHAN AJAR'], 'rbpmp_rp' => ['rbpmp_rp_path', 'RBPMP-RP'],
             'bukti_mengajar' => ['bukti_mengajar_path', 'BUKTI MENGAJAR'],
         ];
-        foreach ($fields as $input => [$column, $label]) {
-            if (!$request->hasFile($input)) continue;
-            $oldPath = $document->{$column};
-            $path = $request->file($input)->store('pengajar/sesi', 'public');
-            $document->{$column} = $path;
-            $this->archiveUpload($user, $schedule->training, $schedule, $request->file($input), $path, $label);
-            if ($oldPath && $oldPath !== $path) Storage::disk('public')->delete($oldPath);
-        }
-        $document->user_id = $user->id;
-        $document->save();
+        $this->saveDocuments($request, $schedule->training, $user, $schedule, $fields);
+
         return back()->with('success', 'Dokumen administrasi sesi berhasil diperbarui.');
+    }
+
+    private function saveDocuments(Request $request, Training $training, User $user, ?Schedule $schedule, array $fields): void
+    {
+        $disk = Storage::disk('public');
+        $newPaths = [];
+        $oldPaths = [];
+        try {
+            DB::transaction(function () use ($request, $training, $user, $schedule, $fields, &$newPaths, &$oldPaths) {
+                User::lockForUpdate()->findOrFail($user->id);
+                if ($schedule) {
+                    $current = Schedule::lockForUpdate()->findOrFail($schedule->id);
+                    abort_unless((int) $current->pengajar_id === (int) $user->id
+                        && (int) $current->training_id === (int) $training->id, 404);
+                    $record = PengajarScheduleDocument::firstOrNew(['schedule_id' => $schedule->id]);
+                    if ((int) $record->user_id !== (int) $user->id) {
+                        $record->fill(['bahan_ajar_path' => null, 'rbpmp_rp_path' => null, 'bukti_mengajar_path' => null]);
+                    }
+                    $record->user_id = $user->id;
+                } else {
+                    abort_unless($training->schedules()->where('pengajar_id', $user->id)->exists(), 404);
+                    $record = Pengajar::firstOrNew(['user_id' => $user->id]);
+                }
+                foreach ($fields as $input => [$column, $label]) {
+                    if (!$request->hasFile($input)) continue;
+                    $uploaded = $request->file($input);
+                    $path = $uploaded->store($schedule ? 'pengajar/sesi' : 'pengajar/kelengkapan', 'public');
+                    abort_unless($path, 500);
+                    $newPaths[] = $path;
+                    if ($record->{$column}) $oldPaths[] = $record->{$column};
+                    $record->{$column} = $path;
+                    $this->archiveUpload($user, $training, $schedule, $uploaded, $path, $label);
+                }
+                $record->save();
+            });
+        } catch (\Throwable $exception) {
+            $disk->delete($newPaths);
+            throw $exception;
+        }
+
+        foreach (array_unique($oldPaths) as $path) {
+            if (!File::where('file_path', $path)->exists()) {
+                $disk->delete($path);
+            }
+        }
     }
 
     private function ensureAccess($user): void

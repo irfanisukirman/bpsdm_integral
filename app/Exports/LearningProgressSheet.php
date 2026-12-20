@@ -122,6 +122,7 @@ class LearningProgressSheet extends DefaultValueBinder implements FromGenerator,
         return match ($activity->type) {
             'quiz' => isset($entry?->result['score']) ? $entry->quizGrade($activity->quiz['grade_method'] ?? 'highest') : 0,
             'assignment', 'mini_project' => (float) ($entry?->result['score'] ?? 0),
+            'attendance' => \App\Services\LearningAttendance::status($entry) === 'hadir' ? 100 : 0,
             default => $activity->isChecked($entry, $certificate) ? 100 : 0,
         };
     }
@@ -136,7 +137,7 @@ class LearningProgressSheet extends DefaultValueBinder implements FromGenerator,
 
         $time = $activity->completionMode() === 'manual'
             ? ($entry->manual_completed_at ?? $entry->updated_at)
-            : ($entry->automatic_completed_at ?? ($entry->automatic_checked ? $entry->created_at : $entry->updated_at));
+            : ($entry->automatic_completed_at ?? ($entry->automatic_checked ? $entry->created_at : ($entry->manual_completed_at ?? $entry->updated_at)));
 
         return $time ? Date::dateTimeToExcel($time->copy()->setTimezone('Asia/Jakarta')) : null;
     }

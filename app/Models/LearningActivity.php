@@ -12,22 +12,36 @@ class LearningActivity extends Model
     public const TYPES = [
         'file' => 'File Materi', 'video' => 'Video Embed', 'quiz' => 'Kuis',
         'certificate' => 'Sertifikat', 'assignment' => 'Penugasan', 'mini_project' => 'Mini Project', 'label' => 'Label', 'announcement' => 'Pengumuman', 'image' => 'Gambar',
-        'link' => 'Link',
+        'link' => 'Link', 'coaching' => 'Coaching', 'attendance' => 'Absensi',
     ];
-    public const TRACKED = ['file', 'video', 'quiz', 'assignment', 'mini_project'];
+    public const TRACKED = ['file', 'video', 'quiz', 'assignment', 'mini_project', 'coaching', 'attendance'];
     public const QUIZ_PHASES = ['pretest' => 'Pretest', 'posttest' => 'Posttest'];
     public const QUIZ_GRADES = ['highest' => 'Nilai Tertinggi', 'average' => 'Rata-rata', 'latest' => 'Percobaan Terakhir'];
 
     protected $guarded = ['id', 'training_id'];
     protected $casts = [
         'required' => 'boolean', 'quiz' => 'array', 'due_at' => 'datetime',
+        'coaching_dates' => 'array',
+        'coaching_requires_approval' => 'boolean',
         'active_from' => 'date', 'active_until' => 'date',
+        'attendance_date' => 'date',
     ];
 
     public function isActiveOn(string $date): bool
     {
         return (!$this->active_from || $this->active_from->toDateString() <= $date)
             && (!$this->active_until || $date <= $this->active_until->toDateString());
+    }
+
+    public function requiresCoachingApproval(): bool
+    {
+        return $this->coaching_requires_approval ?? true;
+    }
+
+    public function coachingComplete(array $reports): bool
+    {
+        return !empty($this->coaching_dates) && collect($this->coaching_dates)
+            ->keys()->every(fn ($index) => ($reports[$index + 1]['status'] ?? null) === 'approved');
     }
 
     public function isAvailableOn(string $date): bool
@@ -40,10 +54,7 @@ class LearningActivity extends Model
     public function completionMode(): string
     {
         if ($this->type === 'section') return 'none';
-        if ($this->type === 'certificate') return 'auto';
-        if (in_array($this->completion_mode, ['auto', 'manual'], true)) return $this->completion_mode;
-
-        return in_array($this->type, self::TRACKED, true) ? 'auto' : 'manual';
+        return $this->type === 'certificate' || in_array($this->type, self::TRACKED, true) ? 'auto' : 'manual';
     }
 
     public function countsTowardCompletion(): bool
@@ -62,7 +73,9 @@ class LearningActivity extends Model
 
         return match ($this->completionMode()) {
             'manual' => (bool) $entry?->manual_checked,
-            'auto' => $entry !== null && ($entry->automatic_checked || ($this->type === 'mini_project' && filled($entry->path))),
+            'auto' => $entry !== null && ($entry->automatic_checked || $entry->manual_checked
+                || (in_array($this->type, ['assignment', 'mini_project'], true) && filled($entry->path))
+                || ($this->type === 'quiz' && isset($entry->result['score']))),
             default => false,
         };
     }

@@ -17,12 +17,11 @@
     $finalQuizPending = $finalQuizRequired && !$finalQuizAttempt;
     $evaluationComplete = $l1Complete && $isFilledL34 && !$finalQuizPending;
     $certificateComplete = filled($participantCertificate?->final_file_path) && filled($participantCertificate?->sent_at);
-    $forumUnread = app(\App\Services\NotificationCenter::class)->unreadCountForTraining(auth()->user(), $training);
 @endphp
 <div class="container-xxl flex-grow-1 container-p-y">
     <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3 mb-4">
         <div>
-            <a href="{{ route('participant.trainings') }}" class="small text-muted text-decoration-none"><i class="bx bx-arrow-back me-1"></i>Kembali ke Pelatihan Saya</a>
+            <a href="{{ route('participant.dashboard') }}#pelatihan-aktif" class="small text-muted text-decoration-none"><i class="bx bx-arrow-back me-1"></i>Kembali ke Pelatihan Saya</a>
             <h4 class="fw-bold mt-2 mb-1">{{ $training->nama_pelatihan }}</h4>
             <div class="d-flex flex-wrap gap-2 text-muted small">
                 <span><i class="bx bx-calendar me-1"></i>{{ \Carbon\Carbon::parse($training->tgl_mulai)->translatedFormat('d M') }} - {{ \Carbon\Carbon::parse($training->tgl_selesai)->translatedFormat('d M Y') }}</span>
@@ -31,12 +30,6 @@
             </div>
         </div>
         <div class="text-md-end">
-            <a href="{{ route('training.forum.index', $training) }}" class="btn btn-primary me-2 position-relative">
-                <i class="bx bx-conversation me-1"></i> Forum Pelatihan
-                @if($forumUnread > 0)
-                    <span class="badge rounded-pill bg-danger ms-1">{{ $forumUnread > 99 ? '99+' : $forumUnread }}</span>
-                @endif
-            </a>
             <span class="badge {{ $completedDocuments === 3 ? 'bg-label-success' : 'bg-label-warning' }} px-3 py-2">
                 Kelengkapan {{ $completedDocuments }}/3
             </span>

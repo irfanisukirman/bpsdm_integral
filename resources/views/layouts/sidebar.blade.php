@@ -95,8 +95,8 @@
             <li class="menu-item {{ request()->routeIs('pengajar.assessments.*') ? 'active' : '' }}">
                 <a href="{{ route('pengajar.assessments.index') }}" class="menu-link"><i class="menu-icon bx bx-edit"></i><div>Penilaian</div></a>
             </li>
-            <li class="menu-item {{ request()->routeIs('pengajar.pkp.*') ? 'active' : '' }}">
-                <a href="{{ route('pengajar.pkp.index') }}" class="menu-link"><i class="menu-icon bx bx-clipboard"></i><div>Penilaian Coach PKP</div></a>
+            <li class="menu-item {{ request()->routeIs('pengajar.pkp.*', 'pengajar.coaching.*') ? 'active' : '' }}">
+                <a href="{{ route('pengajar.pkp.index') }}" class="menu-link"><i class="menu-icon bx bx-clipboard"></i><div>Penilaian Coaching</div></a>
             </li>
             <li class="menu-item {{ request()->routeIs('pengajar.biodata') ? 'active' : '' }}">
                 <a href="{{ route('pengajar.biodata') }}" class="menu-link"><i class="menu-icon bx bx-id-card"></i><div>Biodata Narasumber</div></a>
@@ -132,7 +132,7 @@
 
         @if(in_array(Auth::user()->role, ['superadmin', 'admin_bidang']))
             <li class="menu-item {{ !isset(\App\Models\Training::PROGRAM_SPACES[$programSpace ?? 'pelatihan']) && request()->is('trainings*') && !request()->is('*attendance*') && !request()->is('*monitoring*') && !request()->is('*evaluasi*') ? 'active' : '' }}">
-                <a href="{{ route('trainings.index') }}" class="menu-link"><i class="menu-icon bx bx-collection"></i><div>Daftar Pelatihan</div>@if($menuNoticeCount('trainings'))<span class="badge bg-danger rounded-pill ms-auto menu-notification-badge" title="Notifikasi baru">{{$menuNoticeCount('trainings')>99?'99+':$menuNoticeCount('trainings')}}</span>@endif</a>
+                <a href="{{ route('trainings.index') }}" class="menu-link"><i class="menu-icon bx bx-collection"></i><div>Daftar Pelatihan Khusus</div>@if($menuNoticeCount('trainings'))<span class="badge bg-danger rounded-pill ms-auto menu-notification-badge" title="Notifikasi baru">{{$menuNoticeCount('trainings')>99?'99+':$menuNoticeCount('trainings')}}</span>@endif</a>
             </li>
 
             <li class="menu-item {{ request()->routeIs('teacher-monitoring.*') ? 'active' : '' }}">
@@ -157,17 +157,8 @@
                     </a>
                 </li>
             @endif
-            <li class="menu-header small text-uppercase"><span class="menu-header-text">Pelatihan Khusus</span></li>
-            <li class="menu-item {{ request()->routeIs('participant.trainings') ? 'active' : '' }}">
-                <a href="{{ route('participant.trainings') }}" class="menu-link"><i class="menu-icon bx bx-list-ul"></i><div>Daftar Pelatihan</div>@if($menuNoticeCount('participant_trainings'))<span class="badge bg-danger rounded-pill ms-auto menu-notification-badge" title="Notifikasi baru">{{$menuNoticeCount('participant_trainings')>99?'99+':$menuNoticeCount('participant_trainings')}}</span>@endif</a>
-            </li>
         @endif
 
-        @if(!in_array(Auth::user()->role, ['superadmin', 'admin_bidang'], true))
-            <li class="menu-item {{ request()->routeIs('complaints.mine', 'complaints.index', 'hotline.my') ? 'active' : '' }}">
-                <a href="{{ route('complaints.mine') }}" class="menu-link"><i class="menu-icon bx bx-support"></i><div>Aduan Saya</div></a>
-            </li>
-        @endif
 
         @if(in_array(Auth::user()->role, ['superadmin', 'admin_bidang', 'admin_aset'], true))
             <li class="menu-item {{ request()->routeIs('daily-schedule.*') ? 'active' : '' }}">

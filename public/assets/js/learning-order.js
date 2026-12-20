@@ -21,7 +21,12 @@
     }
 
     function refresh() {
+        for (const section of board.querySelectorAll('[data-section]')) {
+            const count = section.querySelector('[data-builder-count]');
+            if (count) count.textContent = section.querySelectorAll('[data-activity]').length + ' aktivitas';
+        }
         const dirty = JSON.stringify(snapshot()) !== saved;
+        save.hidden = !dirty;
         save.disabled = !dirty || busy || conflict;
         for (const button of board.querySelectorAll('[data-order-step]')) {
             const item = button.closest('[data-activity], [data-section]');
@@ -112,12 +117,15 @@
                 body: JSON.stringify({version: board.dataset.version, sections: payload}),
             });
             conflict = response.status === 409;
-            if (!response.ok) throw new Error();
+            if (!response.ok) {
+                const body = await response.json().catch(() => ({}));
+                throw new Error(body.message || 'Susunan gagal disimpan. Coba lagi.');
+            }
             board.dataset.version = (await response.json()).version;
             saved = JSON.stringify(payload);
             showStatus('Susunan kelas sudah disimpan.');
-        } catch {
-            showStatus(conflict ? 'Susunan kelas sudah berubah. Muat ulang halaman untuk melihat susunan terbaru.' : 'Susunan gagal disimpan. Coba lagi.', true);
+        } catch (error) {
+            showStatus(conflict ? 'Susunan kelas sudah berubah. Muat ulang halaman untuk melihat susunan terbaru.' : error.message, true);
         } finally {
             busy = false;
             refresh();

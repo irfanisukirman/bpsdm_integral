@@ -14,6 +14,251 @@ class LearningRoomTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_learning_attendance_uses_daily_schedule_or_independent_window_and_simulates_without_records(): void
+    {
+        $admin = User::factory()->create(['role' => 'superadmin', 'bidang' => 'Bidang Absensi']);
+        $fieldAdmin = User::factory()->create(['role' => 'admin_bidang', 'bidang' => $admin->bidang]);
+        $learner = User::factory()->create(['role' => 'participant']);
+        $this->travelTo(\Carbon\Carbon::parse('2026-12-20 09:00', 'Asia/Jakarta'));
+
+        foreach (['pelatihan', 'sistapraja', 'my-talenta-jabar'] as $space) {
+            $training = Training::create([
+                'nama_pelatihan' => 'Absensi '.$space, 'bidang' => $admin->bidang, 'model' => 'standar',
+                'metode' => 'daring', 'lokasi' => 'BPSDM', 'angkatan' => 'I', 'jumlah_peserta' => 10,
+                'jp' => 6, 'tgl_mulai' => '2026-12-20', 'tgl_selesai' => '2026-12-20',
+                'created_by' => $admin->id, 'program_space' => $space,
+            ]);
+            $participant = $training->participants()->create(['name' => $learner->name, 'user_id' => $learner->id,
+                'nip_nik' => '3273000000000100', 'registration_status' => 'approved']);
+            $store = route($training->classroomRoute('store'), $training);
+            $this->actingAs($admin)->post($store, ['type' => 'section', 'title' => 'Pembukaan'])->assertSessionHasNoErrors();
+            $header = LearningActivity::where('training_id', $training->id)->sole();
+            $form = ['type' => 'attendance', 'title' => 'Presensi Pagi', 'parent_id' => $header->id,
+                'attendance_date' => '2026-12-20', 'attendance_open' => '10:00', 'attendance_close' => '11:00'];
+            if (!$training->isPublicProgram()) {
+                $this->post($store, $form)->assertSessionHasErrors('attendance_date');
+                $schedule = $training->schedules()->create(['date' => '2026-12-20', 'start_time' => '08:00', 'end_time' => '12:00',
+                    'activity' => 'Pembelajaran', 'pic' => 'Panitia']);
+            }
+            $this->get(route($training->classroomRoute('create'), ['training' => $training, 'parent_id' => $header->id]))->assertOk()->assertSee('Jadwal Absensi');
+            $this->post($store, $form)->assertSessionHasNoErrors();
+            $activity = $header->children()->sole();
+            $this->post($store, ['type' => 'label', 'title' => 'Materi Berikutnya', 'parent_id' => $header->id])->assertSessionHasNoErrors();
+            $this->put(route($training->classroomRoute('sequence'), $training), ['sequential' => true])->assertSessionHasNoErrors();
+            $preview = route($training->classroomRoute('preview'), $training);
+            $this->get($preview)->assertOk()->assertSee('Simulasikan Kehadiran');
+            $this->post(route($training->classroomRoute('preview.complete'), [$training, $activity]), ['status' => 'izin', 'keterangan' => 'Keperluan keluarga'])->assertRedirect();
+            $this->get($preview)->assertOk()->assertSee('Kehadiran tercatat');
+            $this->assertFalse($activity->progress()->exists());
+            $this->assertFalse($participant->attendances()->exists());
+            $this->actingAs($fieldAdmin)->get($preview)->assertOk()->assertSee('Simulasikan Kehadiran');
+            $this->post(route($training->classroomRoute('preview.complete'), [$training, $activity]), ['status' => 'sakit', 'keterangan' => 'Sedang pemeriksaan'])->assertRedirect();
+            $this->assertFalse($activity->progress()->exists());
+            $this->actingAs($admin);
+            $this->put(route($training->classroomRoute('publish'), $training), ['published' => 1])->assertSessionHasNoErrors();
+            $room = route('participant.learning.room', $training);
+            $submit = route('participant.learning.attendance.submit', [$training, $activity]);
+            $this->actingAs($learner)->get($room)->assertOk()->assertSee('Belum dibuka')->assertSee('Selesaikan');
+            $this->post($submit, ['status' => 'hadir'])->assertForbidden();
+            $this->travelTo(\Carbon\Carbon::parse('2026-12-20 10:15', 'Asia/Jakarta'));
+            $this->get($room)->assertOk()->assertSee('Isi Absensi')->assertSee('value="izin"', false)->assertSee('value="sakit"', false);
+            $this->post($submit, ['status' => 'izin'])->assertSessionHasErrors('keterangan');
+            $chosenStatus = match ($space) {'pelatihan' => 'hadir', 'sistapraja' => 'izin', default => 'sakit'};
+            $this->post($submit, ['status' => $chosenStatus, 'keterangan' => 'Keperluan peserta'])->assertSessionHasNoErrors()->assertRedirect();
+            $this->assertTrue($activity->isChecked($activity->progress()->sole()));
+            $this->assertSame($chosenStatus, $activity->progress()->sole()->result['attendance_status']);
+            $this->post($submit, ['status' => 'hadir'])->assertRedirect();
+            $this->assertSame($chosenStatus, $activity->progress()->sole()->result['attendance_status']);
+            $this->assertSame(1, $activity->progress()->count());
+            $this->assertSame($training->isPublicProgram() ? 0 : 1, $participant->attendances()->count());
+            if (!$training->isPublicProgram()) {
+                $this->assertSame('hadir', $schedule->attendances()->sole()->status);
+                $this->assertSame('10:00:00', $schedule->refresh()->attendance_open);
+                $other = User::factory()->create(['role' => 'participant']);
+                $otherParticipant = $training->participants()->create(['name' => $other->name, 'user_id' => $other->id,
+                    'nip_nik' => '3273000000000101', 'registration_status' => 'approved']);
+                $daily = route('public.attendance.store_daily', [$training->id, '2026-12-20']);
+                $this->actingAs($other)->post($daily, ['participant_id' => $otherParticipant->id, 'status' => 'izin', 'keterangan' => 'Keperluan keluarga',
+                    'local_checkin_time' => '2026-12-20 10:15:00', 'timezone_label' => 'WIB'])->assertRedirect();
+                $this->assertTrue($activity->isChecked($activity->progress()->where('participant_id', $otherParticipant->id)->sole()));
+                $this->assertSame('izin', $activity->progress()->where('participant_id', $otherParticipant->id)->sole()->result['attendance_status']);
+                $this->actingAs($learner);
+            }
+            $this->get($room)->assertOk()->assertSee('Kehadiran tercatat')->assertDontSee('Isi Absensi');
+            $predicate = $chosenStatus === 'hadir' ? 'SANGAT BAIK' : 'KURANG';
+            $this->actingAs($admin)->get(route($training->classroomRoute('attendance.report'), [$training, $activity]))->assertOk()->assertSee('10:15')->assertSee($predicate);
+            $export = $this->get(route($training->classroomRoute('attendance.export'), [$training, $activity]))->assertDownload();
+            $rows = \PhpOffice\PhpSpreadsheet\IOFactory::load($export->baseResponse->getFile()->getPathname())->getActiveSheet()->toArray();
+            $row = collect($rows)->first(fn ($row) => $row[1] === $participant->nip_nik);
+            $this->assertSame(ucfirst($chosenStatus), $row[3]);
+            $this->assertSame($predicate, end($row));
+            $late = User::factory()->create(['role' => 'participant']);
+            $lateParticipant = $training->participants()->create(['name' => $late->name, 'user_id' => $late->id,
+                'nip_nik' => '3273000000000102', 'registration_status' => 'approved']);
+            $this->travelTo(\Carbon\Carbon::parse('2026-12-20 11:01', 'Asia/Jakarta'));
+            $this->actingAs($late)->get($room)->assertOk()->assertSee('Sudah ditutup')->assertDontSee('Isi Absensi');
+            $this->post($submit, ['status' => 'hadir'])->assertForbidden();
+            $this->assertFalse($activity->progress()->where('participant_id', $lateParticipant->id)->exists());
+            $this->actingAs($admin);
+            $copy = app(\App\Services\ProgramTrainingCopy::class)->create($training, 'sistapraja', null, $admin->id, null, $admin->bidang);
+            $copiedActivity = LearningActivity::where('training_id', $copy->id)->where('type', 'attendance')->sole();
+            $this->assertSame('2026-12-20', $copiedActivity->attendance_date->toDateString());
+            $this->assertSame('10:00:00', $copiedActivity->attendance_open);
+            $this->assertFalse($copiedActivity->progress()->exists());
+            if (!$training->isPublicProgram()) {
+                $training->schedules()->create(['date' => '2026-12-21', 'start_time' => '08:00', 'end_time' => '12:00',
+                    'activity' => 'Pembelajaran Hari Kedua', 'pic' => 'Panitia']);
+            } else {
+                $this->post($store, array_replace($form, ['title' => 'Presensi Kedua', 'attendance_open' => '11:00', 'attendance_close' => '12:00']))->assertSessionHasNoErrors();
+                $second = $header->children()->where('title', 'Presensi Kedua')->sole();
+                $this->put(route($training->classroomRoute('sequence'), $training), ['sequential' => false])->assertSessionHasNoErrors();
+                $this->actingAs($learner)->post(route('participant.learning.attendance.submit', [$training, $second]), ['status' => 'hadir'])->assertSessionHasNoErrors();
+            }
+            $service = app(\App\Services\LearningAttendance::class);
+            $recap = $service->recapRows($training, collect([$participant]), $service->recapColumns($training))->get($participant->id);
+            $this->assertSame(50, $recap['score']);
+            $this->assertSame('KURANG', $recap['predicate']);
+            $reset = route($training->classroomRoute('attendance.reset'), [$training, $activity, $participant]);
+            $this->actingAs($learner)->delete($reset)->assertForbidden();
+            $this->assertTrue($activity->progress()->where('participant_id', $participant->id)->exists());
+            $foreign = $copy->participants()->create(['name' => 'Peserta Salinan', 'nip_nik' => '3273000000000103', 'registration_status' => 'approved']);
+            $this->actingAs($fieldAdmin)->delete(route($training->classroomRoute('attendance.reset'), [$training, $activity, $foreign]))->assertNotFound();
+            $reportUrl = route($training->classroomRoute('attendance.report'), [$training, $activity]);
+            $this->get($reportUrl)->assertOk()->assertSee($reset)->assertSee('Reset Absensi Peserta');
+            $this->from($reportUrl)->delete($reset)->assertRedirect($reportUrl)->assertSessionHas('success');
+            $this->assertFalse($activity->progress()->where('participant_id', $participant->id)->exists());
+            $this->assertFalse($participant->attendances()->exists());
+            if (!$training->isPublicProgram()) {
+                $this->assertTrue($activity->progress()->where('participant_id', $otherParticipant->id)->exists());
+                $this->assertTrue($otherParticipant->attendances()->exists());
+            } else {
+                $this->assertTrue($second->progress()->where('participant_id', $participant->id)->exists());
+            }
+            $this->actingAs($learner)->post($submit, ['status' => 'hadir'])->assertForbidden();
+            $this->travelTo(\Carbon\Carbon::parse('2026-12-20 10:30', 'Asia/Jakarta'));
+            $this->get($room)->assertOk()->assertSee('Isi Absensi');
+            $this->post($submit, ['status' => 'hadir'])->assertSessionHasNoErrors();
+            $this->assertSame('hadir', $activity->progress()->where('participant_id', $participant->id)->sole()->result['attendance_status']);
+            $this->travelTo(\Carbon\Carbon::parse('2026-12-20 09:00', 'Asia/Jakarta'));
+        }
+        $this->assertSame('BAIK', \App\Support\AttendanceGrade::predicate(85));
+        $this->assertSame('CUKUP', \App\Support\AttendanceGrade::predicate(75));
+        $this->assertSame('KURANG', \App\Support\AttendanceGrade::predicate(74));
+    }
+
+    public function test_coaching_requires_ordered_reports_and_assigned_coach_approval(): void
+    {
+        Storage::fake('local');
+        $admin = User::factory()->create(['role' => 'superadmin']);
+        $coach = User::factory()->create(['role' => 'pengajar', 'user_type' => 'narasumber', 'user_type_status' => 'approved']);
+        $otherCoach = User::factory()->create(['role' => 'pengajar', 'user_type' => 'narasumber', 'user_type_status' => 'approved']);
+        $coach->pengajar()->create([]);
+        $otherCoach->pengajar()->create([]);
+        $learner = User::factory()->create(['role' => 'participant']);
+        $training = Training::create([
+            'nama_pelatihan' => 'Coaching Uji', 'bidang' => 'Bidang Uji', 'model' => 'standar',
+            'metode' => 'klasikal', 'lokasi' => 'BPSDM', 'angkatan' => 'I', 'jumlah_peserta' => 10,
+            'jp' => 6, 'tgl_mulai' => '2026-12-01', 'tgl_selesai' => '2026-12-31', 'created_by' => $admin->id,
+        ]);
+        $participant = $training->participants()->create([
+            'name' => $learner->name, 'user_id' => $learner->id, 'nip_nik' => '3273000000000100', 'registration_status' => 'approved',
+        ]);
+        $this->travelTo(\Carbon\Carbon::parse('2026-12-19 12:00', 'Asia/Jakarta'));
+        $store = route('learning.store', $training);
+        $this->actingAs($admin)->post($store, ['type' => 'section', 'title' => 'Pembinaan'])->assertSessionHasNoErrors();
+        $header = LearningActivity::where('training_id', $training->id)->sole();
+        $this->get(route('learning.create', ['training' => $training, 'parent_id' => $header->id]))->assertOk()->assertSee('Coaching')->assertSee('Jumlah Pertemuan Coaching');
+        $this->post($store, [
+            'type' => 'coaching', 'title' => 'Coaching Peserta', 'parent_id' => $header->id,
+            'coaching_dates' => ['2026-12-18', '2026-12-19'],
+            'project_groups' => [['name' => 'Kelompok A', 'grader_user_id' => $coach->id, 'participant_ids' => [$participant->id]]],
+        ])->assertSessionHasNoErrors();
+        $activity = $header->children()->sole();
+        $preview = route('learning.preview', $training);
+        $simulate = route('learning.preview.complete', [$training, $activity]);
+        $summary = str_repeat('Rangkuman diskusi. ', 10);
+        $summary = trim($summary);
+        $previewPayload = fn ($meeting) => [
+            'coaching_meeting' => $meeting, 'date' => '2026-12-19',
+            'summary' => $summary, 'evidence' => UploadedFile::fake()->image('simulasi.jpg'),
+        ];
+        $this->get($preview)->assertOk()->assertSee($simulate)->assertSee('Pertemuan 1');
+        $this->post($simulate, $previewPayload(2))->assertForbidden();
+        $this->post($simulate, array_replace($previewPayload(1), ['summary' => str_repeat('a', 149)]))->assertSessionHasErrors('summary');
+        $this->post($simulate, $previewPayload(1))->assertRedirect();
+        $this->get($preview)->assertOk()->assertSee('Simulasikan Persetujuan');
+        $this->post($simulate, ['coaching_meeting' => 1, 'preview_decision' => 'approve'])->assertRedirect();
+        $this->post($simulate, $previewPayload(2))->assertRedirect();
+        $this->post($simulate, ['coaching_meeting' => 2, 'preview_decision' => 'approve'])->assertRedirect();
+        $this->get($preview)->assertOk()->assertSee('100%');
+        $this->assertFalse($activity->progress()->exists());
+        $this->assertSame([], Storage::disk('local')->allFiles('learning/coaching'));
+        $this->post(route('learning.preview.reset', $training))->assertRedirect($preview);
+        $this->put(route('learning.publish', $training), ['published' => 1])->assertSessionHasNoErrors();
+        $room = route('participant.learning.room', $training);
+        $submit = fn ($number) => route('participant.learning.coaching.submit', [$training, $activity, $number]);
+        $review = fn ($number) => route('pengajar.coaching.review', [$training, $activity, $participant, $number]);
+        $report = fn () => ['date' => '2026-12-19', 'summary' => $summary, 'evidence' => UploadedFile::fake()->image('bukti.jpg')];
+        $this->actingAs($learner)->get($room)->assertOk()->assertSee('Pertemuan 1')->assertSee('Pertemuan 2');
+        $this->post($submit(2), $report())->assertForbidden();
+        $this->post($submit(1), array_replace($report(), ['summary' => str_repeat('a', 149)]))->assertSessionHasErrors('summary');
+        $this->post($submit(1), $report())->assertRedirect();
+        $this->assertFalse($activity->isChecked($activity->progress()->sole()));
+        $this->post($submit(2), $report())->assertForbidden();
+        $this->actingAs($otherCoach)->post($review(1), ['decision' => 'approved'])->assertForbidden();
+        $this->actingAs($coach)->get(route('pengajar.pkp.index'))->assertOk()->assertSee('Coaching Peserta');
+        $this->get(route('pengajar.coaching.report', [$training, $activity]))->assertOk()->assertSee('Rangkuman diskusi');
+        $this->post($review(1), ['decision' => 'rejected', 'note' => 'Perbaiki rangkuman'])->assertRedirect();
+        $this->actingAs($learner)->post($submit(1), $report())->assertRedirect();
+        $this->actingAs($coach)->post($review(1), ['decision' => 'approved'])->assertRedirect();
+        $this->actingAs($learner)->post($submit(2), $report())->assertRedirect();
+        $this->assertFalse($activity->isChecked($activity->progress()->sole()));
+        $this->actingAs($coach)->post($review(2), ['decision' => 'approved'])->assertRedirect();
+        $this->assertTrue($activity->isChecked($activity->progress()->sole()));
+        $this->actingAs($learner)->get($room)->assertOk()->assertSee('100%');
+        $this->actingAs($admin)->get(route('learning.coaching.report', [$training, $activity]))->assertOk()->assertSee('2/2 selesai');
+        $export = route('learning.coaching.export', [$training, $activity]);
+        $this->actingAs($coach)->get($export)->assertForbidden();
+        $response = $this->actingAs($admin)->get($export)->assertDownload();
+        $sheet = \PhpOffice\PhpSpreadsheet\IOFactory::load($response->baseResponse->getFile()->getPathname())->getActiveSheet();
+        $this->assertSame(['No.', 'Nama Coach', 'Nama Peserta', 'Rangkuman Pertemuan 1', 'Rangkuman Pertemuan 2'], $sheet->toArray()[0]);
+        $this->assertSame([$coach->name, $participant->name, $summary, $summary], array_slice($sheet->toArray()[1], 1));
+
+        $this->post($store, [
+            'type' => 'coaching', 'title' => 'Coaching Otomatis', 'parent_id' => $header->id,
+            'coaching_dates' => ['2026-12-18', '2026-12-19'], 'coaching_requires_approval' => 0,
+            'project_groups' => [['name' => 'Kelompok A', 'grader_user_id' => $coach->id, 'participant_ids' => [$participant->id]]],
+        ])->assertSessionHasNoErrors();
+        $automatic = $header->children()->where('title', 'Coaching Otomatis')->sole();
+        $this->assertFalse($automatic->requiresCoachingApproval());
+        $autoPreview = route('learning.preview.complete', [$training, $automatic]);
+        $this->post($autoPreview, $previewPayload(2))->assertForbidden();
+        $this->post($autoPreview, $previewPayload(1))->assertRedirect();
+        $this->post($autoPreview, $previewPayload(2))->assertRedirect();
+        $this->assertFalse($automatic->progress()->exists());
+        $autoSubmit = fn ($number) => route('participant.learning.coaching.submit', [$training, $automatic, $number]);
+        $this->actingAs($learner)->post($autoSubmit(2), $report())->assertForbidden();
+        $this->post($autoSubmit(1), array_replace($report(), ['summary' => str_repeat('a', 150)]))->assertSessionHasNoErrors();
+        $this->assertFalse($automatic->isChecked($automatic->progress()->sole()));
+        $this->post($autoSubmit(2), $report())->assertSessionHasNoErrors();
+        $this->assertTrue($automatic->isChecked($automatic->progress()->sole()));
+        $this->actingAs($coach)->get(route('pengajar.coaching.report', [$training, $automatic]))->assertOk()->assertSee('Selesai otomatis')->assertDontSee('Konfirmasi Benar');
+
+        $settings = [
+            'type' => 'coaching', 'title' => 'Coaching Edit', 'parent_id' => $header->id,
+            'coaching_dates' => ['2026-12-18', '2026-12-19'], 'coaching_requires_approval' => 1,
+            'project_groups' => [['name' => 'Kelompok A', 'grader_user_id' => $coach->id, 'participant_ids' => [$participant->id]]],
+        ];
+        $this->actingAs($admin)->post($store, $settings)->assertSessionHasNoErrors();
+        $edited = $header->children()->where('title', 'Coaching Edit')->sole();
+        $this->actingAs($learner)->post(route('participant.learning.coaching.submit', [$training, $edited, 1]), $report())->assertRedirect();
+        $this->actingAs($admin)->put(route('learning.update', [$training, $edited]), array_replace($settings, ['coaching_requires_approval' => 0]))->assertSessionHasNoErrors();
+        $this->assertSame('approved', $edited->progress()->sole()->result['meetings'][1]['status']);
+        $this->actingAs($learner)->post(route('participant.learning.coaching.submit', [$training, $edited, 2]), $report())->assertSessionHasNoErrors();
+        $this->assertTrue($edited->isChecked($edited->progress()->sole()));
+
+    }
+
     public function test_section_availability_is_optional_and_applies_to_participant_access(): void
     {
         $admin = User::factory()->create(['role' => 'superadmin']);
@@ -112,8 +357,13 @@ class LearningRoomTest extends TestCase
         $store = route('learning.store', $training);
         $room = route('participant.learning.room', $training);
 
-        $this->actingAs($admin)->get($create)->assertOk()->assertSee('value="link"', false);
+        $this->actingAs($admin)->get($manage)->assertOk()->assertSee('Buat Header Pertama');
+        $this->get($create)->assertOk()->assertSee('Tambah Header')->assertDontSee('value="link"', false);
         $data = ['type' => 'link', 'title' => 'Referensi', 'body' => 'Baca bahan rujukan.'];
+        $this->from($create)->post($store, $data + ['link_url' => 'https://example.org/materi'])
+            ->assertSessionHasErrors('type');
+        $this->post($store, ['type' => 'section', 'title' => 'Tautan'])->assertSessionHasNoErrors();
+        $this->get($create)->assertOk()->assertSee('value="link"', false);
 
         $this->from($create)->post($store, $data)->assertSessionHasErrors('link_url');
         $this->from($create)->post($store, $data + ['link_url' => 'ftp://example.org/materi'])
@@ -190,6 +440,9 @@ class LearningRoomTest extends TestCase
         $material = LearningActivity::where('type', 'file')->firstOrFail();
         $quiz = LearningActivity::where('type', 'quiz')->firstOrFail();
         $assignment = LearningActivity::where('type', 'assignment')->firstOrFail();
+        // Older classes could configure these tracked activities as manual.
+        LearningActivity::whereIn('type', ['file', 'video', 'quiz', 'assignment'])
+            ->update(['completion_mode' => 'manual']);
         LearningActivity::where('type', 'video')->update(['required' => false]);
         $settings = route('learning.quiz.settings', [$training, $quiz]);
         $this->get($settings)->assertOk()->assertSee('Impor Soal Excel')->assertSee('Tambah Soal');
@@ -197,6 +450,44 @@ class LearningRoomTest extends TestCase
         $this->post(route('learning.quiz.questions.store', [$training, $quiz]), [
             'type' => 'boolean', 'prompt' => 'Pertanyaan kelas', 'correct' => 0, 'group' => 'Dasar',
         ])->assertRedirect($settings);
+        $preview = route('learning.preview', $training);
+        $previewQuiz = route('learning.preview.quiz', [$training, $quiz]);
+        $this->get($manage)->assertOk()->assertSee($preview);
+        $this->get($preview)->assertOk()->assertSee('Pratinjau Peserta')->assertSee($previewQuiz);
+        $this->get($previewQuiz)->assertOk()->assertSee('Pertanyaan kelas')->assertSee('Hasil simulasi berlaku sementara dalam sesi ini.');
+        $this->post($previewQuiz)->assertStatus(405);
+        $this->get(route('learning.preview.material', [$training, $material]))->assertDownload('modul.pdf');
+        $this->put(route('learning.sequence', $training), ['sequential' => 1])->assertSessionHasNoErrors();
+        $this->get($preview)->assertOk()->assertSee('Terkunci')->assertDontSee($previewQuiz);
+        $this->put(route('learning.sequence', $training), ['sequential' => 0])->assertSessionHasNoErrors();
+        $quiz->update(['prerequisite_activity_id' => $material->id]);
+        $this->get($preview)->assertOk()->assertSee('Terkunci')->assertDontSee($previewQuiz);
+        $simulateQuiz = route('learning.preview.complete', [$training, $quiz]);
+        $this->post($simulateQuiz)->assertForbidden();
+        $this->post(route('learning.preview.complete', [$training, $material]))->assertDownload('modul.pdf');
+        $quiz->refresh();
+        $this->post($simulateQuiz, [
+            'revision' => $quiz->revision, 'answers' => [$quiz->quiz['questions'][0]['id'] => 0],
+        ])->assertRedirect($previewQuiz);
+        $this->get($previewQuiz)->assertOk()->assertSee('100,00');
+        $this->assertFalse($material->progress()->exists());
+        $this->assertFalse($quiz->progress()->exists());
+        $this->post(route('learning.preview.complete', [$training, $assignment]), [
+            'submission' => UploadedFile::fake()->create('latihan.pdf', 10, 'application/pdf'),
+        ])->assertRedirect();
+        $previewVideo = LearningActivity::where('type', 'video')->sole();
+        $finishPreviewVideo = route('learning.preview.complete', [$training, $previewVideo]);
+        $this->postJson($finishPreviewVideo)->assertUnprocessable();
+        $this->postJson($finishPreviewVideo.'?mulai=1')->assertOk();
+        $this->postJson($finishPreviewVideo)->assertOk();
+        $this->assertFalse($assignment->progress()->exists());
+        $this->assertFalse($previewVideo->progress()->exists());
+
+        $this->post(route('learning.preview.reset', $training))->assertRedirect($preview);
+        $this->get($preview)->assertOk()->assertSee('0 dari 4 aktivitas selesai');
+        $this->actingAs($learner)->get($preview)->assertForbidden();
+        $this->post($simulateQuiz)->assertForbidden();
+        $this->actingAs($admin);
         $this->put(route('learning.publish', $training), ['published' => 1])->assertSessionHasNoErrors();
         $this->put(route('learning.sequence', $training), ['sequential' => 1])->assertSessionHasNoErrors();
         $quiz->refresh();
@@ -399,6 +690,8 @@ class LearningRoomTest extends TestCase
             ['id' => $section->id, 'activities' => [$material->id, $assignment->id, LearningActivity::where('type', 'video')->value('id')]],
         ]];
         $reorder = route('learning.reorder', $training);
+        $this->putJson($reorder, $payload)->assertUnprocessable()->assertJsonValidationErrors('prerequisite_activity_id');
+        $quiz->update(['prerequisite_activity_id' => null]);
         $this->putJson($reorder, $payload)->assertOk()->assertJsonStructure(['version']);
         $this->assertEquals($nextSection->id, $quiz->fresh()->parent_id);
         $this->assertEquals(0, $nextSection->fresh()->position);

@@ -38,7 +38,7 @@ class TrainingProgramRegistrationTest extends TestCase
         $sistapraja = route('participant.sistapraja');
         $myTalenta = route('participant.my-talenta-jabar');
         $this->actingAs($asn)->get(route('participant.dashboard'))->assertOk()
-            ->assertSeeInOrder(['Dashboard Saya', 'Pelatihan Umum', 'Sistapraja', 'Pelatihan Khusus'])
+            ->assertSeeInOrder(['Dashboard Saya', 'Pelatihan Umum', 'Sistapraja'])->assertDontSee(route('participant.trainings'))
             ->assertDontSee($myTalenta);
         $this->get($sistapraja)->assertOk()->assertSee('Kelas Publik ASN')
             ->assertDontSee('Kelas Publik Masyarakat')->assertSee('Kelas Undangan ASN')->assertDontSee('Kelas Arsip Nonaktif')
@@ -56,7 +56,7 @@ class TrainingProgramRegistrationTest extends TestCase
         $this->actingAs($public)->get($myTalenta)->assertOk()->assertSee('Kelas Publik Masyarakat')->assertDontSee($sistapraja);
         $this->get($sistapraja)->assertNotFound();
         $this->actingAs($unclassified)->get(route('participant.dashboard'))->assertOk()
-            ->assertSee('Pelatihan Khusus')->assertDontSee($sistapraja)->assertDontSee($myTalenta);
+            ->assertDontSee(route('participant.trainings'))->assertDontSee($sistapraja)->assertDontSee($myTalenta);
         $admin = User::factory()->create(['role' => 'superadmin']);
         $this->actingAs($admin)->put(route('sistapraja.kelas.publish', $privateAsn), ['published' => 0])
             ->assertRedirect(route('sistapraja.index'));
@@ -81,12 +81,17 @@ class TrainingProgramRegistrationTest extends TestCase
         $this->assertSame('approved', $training->participants()->sole()->registration_status);
 
         $room = route('participant.learning.room', $training);
-        $this->actingAs($learner)->get(route('participant.trainings'))->assertOk()->assertSee($room);
-        $this->get($room)->assertOk()->assertSee('Ruang Belajar Digital');
+        $this->actingAs($learner)->get(route('participant.trainings'))->assertRedirect(route('participant.dashboard').'#pelatihan-aktif');
+        $this->get(route('participant.dashboard'))->assertOk()->assertSee('Pelatihan Belum Selesai')
+            ->assertSee('Pelatihan Khusus Integral')->assertSee($room)->assertSee(route('participant.training.show', $training))
+            ->assertSee('Checklist Kewajiban')->assertSee('JADWAL ACARA')->assertSee('scheduleModal'.$training->id);
+        $this->get($room)->assertOk()->assertSee('Ruang Belajar Digital')->assertSee('Kembali ke Riwayat Pelatihan')->assertSee(route('participant.history'));
+        $this->get(route('participant.history'))->assertOk()->assertSee(route('participant.training.show', $training))->assertDontSee($room);
     }
 
     public function test_public_program_catalog_and_all_registration_modes_share_participant_records(): void
     {
+        $this->travelTo(\Carbon\Carbon::parse('2026-12-05 12:00', 'Asia/Jakarta'));
         if (DB::getDriverName() === 'sqlite') {
             DB::connection()->getPdo()->sqliteCreateFunction('CONCAT', fn (...$parts) => implode('', $parts));
         }
@@ -164,5 +169,40 @@ class TrainingProgramRegistrationTest extends TestCase
             'password' => 'Sandi pengganti uji',
         ] + $fields)->assertSessionHasNoErrors()->assertRedirect(route('trainings.program-details', $password));
         $this->getJson($reveal)->assertOk()->assertJsonPath('password', 'Sandi pengganti uji');
+    }
+
+    public function test_self_registration_is_only_available_during_inclusive_training_dates(): void
+    {
+        $base = ['bidang' => 'Bidang Uji', 'model' => 'standar', 'metode' => 'mooc', 'lokasi' => 'Daring',
+            'angkatan' => 'I', 'jumlah_peserta' => 20, 'jp' => 8, 'tgl_mulai' => '2026-12-20', 'tgl_selesai' => '2026-12-21',
+            'registration_mode' => 'public'];
+
+        foreach (['sistapraja' => 'asn', 'my-talenta-jabar' => 'public'] as $space => $category) {
+            $learner = User::factory()->create(['role' => 'participant', 'profile_category' => $category, 'nip_nik' => $category === 'asn' ? '3201000000000123' : '3201000000000124']);
+            $training = Training::create(['nama_pelatihan' => 'Kelas Jadwal '.$space, 'program_space' => $space] + $base);
+            $training->forceFill(['learning_published' => true])->save();
+            $get = route('participant.program-registration', $training->proper_uid);
+            $post = route('participant.program-registration.store', $training->proper_uid);
+            $catalog = route('participant.'.$space, ['q' => $training->nama_pelatihan]);
+            $this->travelTo(\Carbon\Carbon::parse('2026-12-19 23:59:59', 'Asia/Jakarta'));
+            $this->actingAs($learner)->get($catalog)->assertOk()->assertSee('Mendatang')->assertSee('catalog-card-status-warning')->assertDontSee($get);
+            $this->get($get)->assertOk()->assertSee('Pendaftaran dibuka pada')->assertDontSee('action="'.$post.'"', false);
+            $this->post($post)->assertForbidden();
+            $this->assertFalse($training->participants()->exists());
+            $this->travelTo(\Carbon\Carbon::parse('2026-12-20 00:00:00', 'Asia/Jakarta'));
+            $this->get($catalog)->assertOk()->assertSee($get)->assertSee('catalog-card-status-success');
+            $this->post($post)->assertRedirect(route('participant.learning.room', $training));
+            $this->travelTo(\Carbon\Carbon::parse('2026-12-21 23:59:59', 'Asia/Jakarta'));
+            $other = User::factory()->create(['role' => 'participant', 'profile_category' => $category, 'nip_nik' => $category === 'asn' ? '3201000000000125' : '3201000000000126']);
+            $this->actingAs($other)->get($catalog)->assertOk()->assertSee($get);
+            $this->post($post)->assertRedirect(route('participant.learning.room', $training));
+            $this->travelTo(\Carbon\Carbon::parse('2026-12-22 00:00:00', 'Asia/Jakarta'));
+            $late = User::factory()->create(['role' => 'participant', 'profile_category' => $category, 'nip_nik' => $category === 'asn' ? '3201000000000127' : '3201000000000128']);
+            $this->actingAs($late)->get($catalog)->assertOk()->assertSee('Selesai')->assertSee('catalog-card-status-secondary')->assertDontSee($get);
+            $this->get($get)->assertOk()->assertSee('Pendaftaran pelatihan sudah ditutup.')->assertDontSee('action="'.$post.'"', false);
+            $this->post($post)->assertForbidden();
+            $this->assertSame(2, $training->participants()->count());
+            $this->actingAs($learner)->get($get)->assertRedirect(route('participant.learning.room', $training));
+        }
     }
 }

@@ -353,6 +353,7 @@ Route::middleware(['auth'])->group(function () {
     Route::get('/notifications/asset-loans/{loan}/{status}', [NotificationController::class, 'openAssetLoan'])->where('status', 'approved|revision|rejected')->name('notifications.asset-loan.open');
     Route::get('/trainings/{training}/forum', [TrainingForumController::class, 'index'])->name('training.forum.index');
     Route::get('/trainings/{training}/forum/messages', [TrainingForumController::class, 'messages'])->name('training.forum.messages');
+    Route::get('/trainings/{training}/forum/unread', [TrainingForumController::class, 'unread'])->middleware('throttle:60,1')->name('training.forum.unread');
     Route::post('/trainings/{training}/forum/messages', [TrainingForumController::class, 'store'])->name('training.forum.store');
     Route::delete('/trainings/{training}/forum/messages/{message}', [TrainingForumController::class, 'destroy'])->name('training.forum.destroy');
     
@@ -447,6 +448,11 @@ Route::middleware(['auth'])->group(function () {
             Route::get('/{training}/{activity}/{submission}/berkas', 'previewSubmission')->whereNumber('submission')->name('preview');
             Route::put('/{training}/{activity}/{submission}/nilai', 'gradeAssignment')->whereNumber('submission')->name('grade');
         });
+    Route::controller(\App\Http\Controllers\LearningRoomController::class)->prefix('pengajar/coaching')->name('pengajar.coaching.')->group(function () {
+        Route::get('/{training}/{activity}', 'coachingReport')->name('report');
+        Route::post('/{training}/{activity}/{participant}/{meeting}', 'reviewCoaching')->whereNumber('meeting')->name('review');
+        Route::get('/{training}/{activity}/{participant}/{meeting}/bukti', 'coachingEvidence')->whereNumber('meeting')->name('evidence');
+    });
     Route::controller(\App\Http\Controllers\PkpLevel2Controller::class)->prefix('pengajar/penilaian-pkp')->name('pengajar.pkp.')->group(function () {
         Route::get('/', 'coachIndex')->name('index');
         Route::get('/{training}/{participant}/{section}', 'scores')->name('scores');
@@ -561,10 +567,16 @@ Route::middleware(['auth'])->group(function () {
         Route::controller(\App\Http\Controllers\LearningRoomController::class)
             ->prefix($urlPrefix)->name($routePrefix)->group(function () {
                 Route::get('/', 'manage')->name('manage');
+                Route::get('/pratinjau', 'preview')->name('preview');
+                Route::post('/pratinjau/reset', 'resetPreview')->name('preview.reset');
+                Route::post('/pratinjau/aktivitas/{activity}/selesai', 'completePreview')->name('preview.complete');
+                Route::get('/pratinjau/aktivitas/{activity}/berkas', 'previewMaterial')->name('preview.material');
+                Route::get('/pratinjau/kuis/{activity}', 'previewQuiz')->name('preview.quiz');
                 Route::get('/export-progres/{group}', 'exportProgress')
                     ->whereIn('group', ['perangkat-daerah', 'kabupaten-kota'])->name('progress.export');
                 Route::put('/publikasi', 'publish')->name('publish');
                 Route::put('/urutan', 'saveSequence')->name('sequence');
+                Route::put('/forum', 'saveForumSetting')->name('forum.update');
                 Route::put('/susunan', 'reorder')->name('reorder');
                 Route::get('/aktivitas/tambah', 'activityEditor')->name('create');
                 Route::get('/aktivitas/{activity}/edit', 'activityEditor')->name('edit');
@@ -572,6 +584,12 @@ Route::middleware(['auth'])->group(function () {
                 Route::put('/aktivitas/{activity}', 'saveActivity')->name('update');
                 Route::delete('/aktivitas/{activity}', 'deleteActivity')->name('delete');
                 Route::get('/aktivitas/{activity}/hasil', 'submissions')->name('submissions');
+                Route::get('/coaching/{activity}', 'coachingReport')->name('coaching.report');
+                Route::get('/absensi/{activity}', 'attendanceReport')->name('attendance.report');
+                Route::get('/absensi/{activity}/export', 'exportAttendance')->name('attendance.export');
+                Route::delete('/absensi/{activity}/peserta/{participant}', 'resetAttendance')->name('attendance.reset');
+                Route::get('/coaching/{activity}/export', 'exportCoaching')->name('coaching.export');
+                Route::get('/coaching/{activity}/{participant}/{meeting}/bukti', 'coachingEvidence')->whereNumber('meeting')->name('coaching.evidence');
                 Route::put('/aktivitas/{activity}/hasil/{submission}/reset', 'resetSubmission')->whereNumber('submission')->name('submissions.reset');
                 Route::get('/aktivitas/{activity}/hasil/mini-project/{participant}/laporan', 'previewProjectReport')->name('submissions.project.report');
                 Route::get('/aktivitas/{activity}/hasil/{submission}', 'downloadSubmission')->whereNumber('submission')->name('submissions.download');
@@ -586,6 +604,8 @@ Route::middleware(['auth'])->group(function () {
             });
     }
     Route::get('trainings/{training}/narasumber', [PengajarController::class, 'trainingSpeakers'])->name('trainings.speakers.index');
+    Route::post('trainings/{training}/narasumber/{teacher}/kelengkapan', [PengajarController::class, 'uploadTrainingSpeakerRequirements'])->name('trainings.speakers.upload');
+    Route::post('trainings/{training}/narasumber/{teacher}/sesi/{schedule}', [PengajarController::class, 'uploadTrainingSpeakerSession'])->name('trainings.speakers.session.upload');
     Route::get('trainings/{training}/narasumber/{teacher}/kelengkapan', [PengajarController::class, 'downloadTrainingSpeaker'])->name('trainings.speakers.download');
     Route::get('trainings/{training}/narasumber/{teacher}/berkas/{fileKey}', [PengajarController::class, 'downloadTrainingSpeakerFile'])
         ->where('fileKey', '[a-f0-9]{64}')->name('trainings.speakers.file');
@@ -761,6 +781,9 @@ Route::middleware(['auth'])->group(function () {
                 ->where('organizerSlug', '[a-z0-9-]+')->defaults('program_space', $space)
                 ->name('participant.'.$space.'.collaboration.trainings');
         }
+        Route::get('/pendaftaran-khusus/{training}', [ParticipantController::class, 'specialRegistration'])->name('participant.special-registration');
+        Route::post('/pendaftaran-khusus/{training}', [ParticipantController::class, 'enrollByCode'])
+            ->middleware('throttle:10,1')->name('participant.special-registration.store');
         Route::get('/pendaftaran-program/{token}', [ParticipantController::class, 'programRegistration'])->whereUuid('token')->name('participant.program-registration');
         Route::post('/pendaftaran-program/{token}', [ParticipantController::class, 'registerForProgram'])->whereUuid('token')
             ->middleware('throttle:10,1')->name('participant.program-registration.store');
@@ -776,6 +799,9 @@ Route::middleware(['auth'])->group(function () {
                 Route::post('/aktivitas/{activity}/ceklis', 'markManual')->name('manual');
                 Route::post('/aktivitas/{activity}/mulai-video', 'startVideo')->name('video.start');
                 Route::post('/aktivitas/{activity}/penugasan', 'assignment')->name('assignment');
+                Route::post('/coaching/{activity}/{meeting}', 'submitCoaching')->whereNumber('meeting')->name('coaching.submit');
+                Route::post('/absensi/{activity}', 'submitAttendance')->name('attendance.submit');
+                Route::get('/coaching/{activity}/{participant}/{meeting}/bukti', 'coachingEvidence')->whereNumber('meeting')->name('coaching.evidence');
                 Route::get('/kuis/{activity}', 'quiz')->name('quiz');
                 Route::post('/kuis/{activity}', 'submitQuiz')->name('quiz.submit');
             });

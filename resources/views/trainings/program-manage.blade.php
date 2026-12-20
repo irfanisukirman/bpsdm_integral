@@ -13,13 +13,16 @@
             <div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-4">
                 <div>
                     <p class="small text-muted mb-1">{{ \App\Models\Training::PROGRAM_SPACES[$programSpace] }}</p>
-                    <h4 class="fw-bold mb-0">{{ $training->nama_pelatihan }}</h4>
+                    <div class="d-flex flex-wrap align-items-center gap-2"><h4 class="fw-bold mb-0">{{ $training->nama_pelatihan }}</h4>@include('learning.program-status')</div>
                 </div>
                 <div class="d-flex flex-wrap gap-2">
-                    <a href="{{ route($training->classroomRoute('manage'), $training) }}" class="btn btn-success">Kelola Ruang Belajar</a>
+                    <a href="{{ route($training->classroomRoute('manage'), $training) }}" class="btn {{ $training->learning_published ? 'btn-success' : 'btn-warning' }}">Kelola Ruang Belajar</a>
                     <a href="{{ route('trainings.edit', $training) }}" class="btn btn-outline-primary"><i class="bx bx-edit me-1"></i>Edit Pelatihan</a>
                 </div>
             </div>
+            @unless($training->learning_published)
+                <p class="alert alert-warning">Peserta dapat mengakses ruang belajar setelah program diaktifkan.</p>
+            @endunless
             <dl class="row mb-0">
                 <dt class="col-sm-4">Bidang penyelenggara</dt><dd class="col-sm-8">{{ $training->bidang }}</dd>
                 <dt class="col-sm-4">Angkatan</dt><dd class="col-sm-8">{{ $training->angkatan }}</dd>
