@@ -50,6 +50,9 @@ class InternalAiAssistantController extends Controller
             return $this->accounts($user, $terms);
         }
 
+        if (preg_match('/\b(wiscoverse|pengetahuan|repository)\b/u', $q)) {
+            return $this->result('wiscoverse','Pengetahuan Wiscoverse',$this->knowledge($user,array_values(array_diff($terms,['wiscoverse','pengetahuan','repository']))),'');
+        }
         return match (true) {
             preg_match('/\b(aset|ruangan|amphitheater)\b/u', $q) === 1 => $this->assets($date, $terms),
             preg_match('/\b(dokumen|berkas|folder|arsip)\b/u', $q) === 1 => $this->documents($user, $terms),
@@ -274,10 +277,17 @@ class InternalAiAssistantController extends Controller
         return $this->result('monitoring', 'Catatan monitoring pelatihan', $items, '');
     }
 
+    private function knowledge(User $user, array $terms): array
+    {
+        return $this->matching(\App\Models\WiscoverseKnowledge::publishedFor($user), $terms, ['title','summary','keywords'])
+            ->latest('published_at')->limit(12)->get()
+            ->map(fn ($entry) => $this->item($entry->title, \Illuminate\Support\Str::limit($entry->summary,160),
+                'Wiscoverse',route('wiscoverse.show',$entry),'success'))->all();
+    }
     private function globalSearch(User $user, array $terms): array
     {
         $items = array_merge($this->accounts($user, $terms)['items'], $this->documents($user, $terms)['items'],
-            $this->agenda($user, $terms, null, '')['items'], $this->assetMatches($terms));
+            $this->agenda($user, $terms, null, '')['items'], $this->assetMatches($terms), $this->knowledge($user,$terms));
         if ($user->role !== 'admin_aset') {
             $items = array_merge($items, $this->trainings($user, $terms)['items'], $this->learning($user, $terms),
                 $this->participants($user, $terms)['items']);

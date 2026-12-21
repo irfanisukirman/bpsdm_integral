@@ -72,6 +72,18 @@ class NotificationCenter
         $items = $items->merge($this->folderShareItems($user));
         $items = $items->merge($this->complaintItems($user));
 
+        $wiscoverse = \App\Models\WiscoverseKnowledge::query()
+            ->where(fn ($q) => $q->where(fn ($own) => $own->where('user_id',$user->id)->whereIn('status',['published','revision','rejected']))
+                ->orWhere(fn ($pending) => $pending->where('status','pending')->reviewableBy($user)))
+            ->with('latestRevision')->latest()->limit(40)->get();
+        $read = NotificationRead::where('user_id',$user->id)->where('notification_key','like','wiscoverse-%')->pluck('notification_key')->flip();
+        foreach ($wiscoverse as $knowledge) {
+            $revision = $knowledge->latestRevision;
+            if (!$revision || $read->has('wiscoverse-'.$revision->id)) continue;
+            $items->push($this->item('wiscoverse-'.$revision->id, 'Wiscoverse · '.\App\Models\WiscoverseKnowledge::STATUSES[$knowledge->status],
+                $knowledge->title, $knowledge->status === 'pending' ? 'warning' : 'info', 'bx-book-open',
+                route('wiscoverse.show',$knowledge), 'Buka pengetahuan'));
+        }
         $weight = ['danger' => 1, 'warning' => 2, 'info' => 3, 'success' => 4];
 
         return $items->sortBy(fn ($item) => sprintf(
@@ -534,6 +546,7 @@ class NotificationCenter
     private function menuFor(string $id): ?string
     {
         return match (true) {
+            str_starts_with($id, 'wiscoverse-') => 'wiscoverse',
             str_starts_with($id, 'electronic-signature-') => 'electronic_signatures',
             str_starts_with($id, 'asset-rentals-') => 'asset_rentals',
             str_starts_with($id, 'asset-loans-pending-') => 'asset_loans',

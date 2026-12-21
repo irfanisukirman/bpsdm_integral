@@ -20,6 +20,7 @@ return [
     'default' => env('DB_CONNECTION', 'sqlite'),
 
     'learning_database' => env('DB_LEARNING_DATABASE'),
+    'wiscoverse_database' => env('DB_WISCOVERSE_DATABASE', env('DB_DATABASE', 'laravel').'_wiscoverse'),
 
     /*
     |--------------------------------------------------------------------------

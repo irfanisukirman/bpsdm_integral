@@ -20,13 +20,14 @@ final class UserRoles
         'evaluator' => 'Evaluator Pasca',
         'penandatangan' => 'Penandatangan',
         'penyelenggara_pelatihan' => 'Penyelenggara Pelatihan',
+        'admin_kms' => 'Admin KMS',
         'participant' => 'Peserta',
         'pengajar' => 'Narasumber/Pengajar',
         'mitra' => 'Mitra',
         'intern' => 'Peserta Magang/PKL',
     ];
 
-    public const ADMINISTRATIVE = ['superadmin', 'admin_bidang', 'admin_aset', 'pengelola_magang', 'resepsionis', 'pengelola_keuangan', 'manajemen_mutu', 'tim_monitoring', 'kasubag_pppk_pw', 'evaluator', 'penandatangan'];
+    public const ADMINISTRATIVE = ['superadmin', 'admin_bidang', 'admin_aset', 'pengelola_magang', 'resepsionis', 'pengelola_keuangan', 'manajemen_mutu', 'tim_monitoring', 'kasubag_pppk_pw', 'evaluator', 'penandatangan', 'admin_kms'];
 
     public const GLOBAL_MONITORING = ['superadmin', 'tim_monitoring'];
     public const MONITORING = [...self::GLOBAL_MONITORING, 'admin_bidang'];
@@ -49,6 +50,7 @@ final class UserRoles
     public static function home(string $role): string
     {
         return match ($role) {
+            'admin_kms' => 'wiscoverse.index',
             'participant' => 'participant.dashboard',
             'pengajar' => 'pengajar.index',
             'intern' => 'internships.dashboard',

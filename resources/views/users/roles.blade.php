@@ -4,7 +4,7 @@
 <div class="row g-3">
 @foreach(\App\Support\UserRoles::LABELS as $role=>$label)
 <div class="col-md-6"><div class="border rounded p-3 h-100"><div class="form-check"><input class="form-check-input user-role-option" type="checkbox" name="roles[]" value="{{ $role }}" id="assignedRole_{{ $role }}"><label class="form-check-label" for="assignedRole_{{ $role }}">{{ $label }} <small class="primary-role-note text-muted d-none">(peran utama)</small></label></div>
-@if(in_array($role,\App\Support\UserRoles::SCOPED,true))<div class="role-scope mt-2 d-none" data-role="{{ $role }}"><label class="form-label small" for="roleBidang_{{ $role }}">Bidang untuk {{ $label }}</label><select class="form-select form-select-sm" name="role_bidang[{{ $role }}]" id="roleBidang_{{ $role }}" disabled><option value="">Pilih bidang</option>@foreach($listBidang as $bidang)<option value="{{ $bidang }}">{{ $bidang }}</option>@endforeach</select></div>@endif
+@if($role === 'admin_kms')<small class="d-block text-muted mt-1">Persetujuan pengetahuan sesuai instansi pada profil pengguna.</small>@endif @if(in_array($role,\App\Support\UserRoles::SCOPED,true))<div class="role-scope mt-2 d-none" data-role="{{ $role }}"><label class="form-label small" for="roleBidang_{{ $role }}">Bidang untuk {{ $label }}</label><select class="form-select form-select-sm" name="role_bidang[{{ $role }}]" id="roleBidang_{{ $role }}" disabled><option value="">Pilih bidang</option>@foreach($listBidang as $bidang)<option value="{{ $bidang }}">{{ $bidang }}</option>@endforeach</select></div>@endif
 </div></div>
 @endforeach
 </div><div class="alert alert-warning small mt-3 mb-0">Superadmin memberikan akses penuh termasuk pengaturan user dan peran. Peran lainnya mengikuti kewenangan dan bidang yang dipilih.</div></div>

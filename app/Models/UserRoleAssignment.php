@@ -6,7 +6,7 @@ use Illuminate\Database\Eloquent\Model;
 
 class UserRoleAssignment extends Model
 {
-    protected $fillable = ['role', 'bidang'];
+    protected $fillable = ['role', 'bidang', 'kms_institution_key'];
 
     public function user()
     {

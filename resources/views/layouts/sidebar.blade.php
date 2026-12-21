@@ -160,6 +160,9 @@
         @endif
 
 
+        @if(Auth::user()->role === 'participant' || Auth::user()->role === 'penyelenggara_pelatihan')
+            @include('wiscoverse.menu')
+        @endif
         @if(in_array(Auth::user()->role, ['superadmin', 'admin_bidang', 'admin_aset'], true))
             <li class="menu-item {{ request()->routeIs('daily-schedule.*') ? 'active' : '' }}">
                 <a href="{{ route('daily-schedule.index') }}" class="menu-link"><i class="menu-icon bx bx-calendar-check"></i><div>Monitoring Jadwal Harian</div></a>
@@ -194,8 +197,12 @@
                     </a>
                 </li>
             @endforeach
+            @include('wiscoverse.menu')
         @endif
 
+        @unless(in_array(Auth::user()->role, ['superadmin','admin_bidang','participant','penyelenggara_pelatihan'], true))
+            @include('wiscoverse.menu')
+        @endunless
         @if(in_array(Auth::user()->role, \App\Support\UserRoles::MONITORING, true))
             <li class="menu-header small text-uppercase"><span class="menu-header-text">Monitoring & Tindak Lanjut</span></li>
             <li class="menu-item {{ request()->routeIs('monitoring.dashboard') ? 'active' : '' }}">

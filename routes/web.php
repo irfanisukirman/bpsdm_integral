@@ -185,6 +185,33 @@ Route::get('verifikasi-tte/{token}', [ElectronicSignatureController::class, 'ver
     ->middleware('throttle:30,1')->name('electronic-signatures.verify');
 
 Route::middleware(['auth'])->group(function () {
+    Route::prefix('wiscoverse')->name('wiscoverse.')->controller(\App\Http\Controllers\WiscoverseController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::get('buat', 'form')->name('create');
+        Route::get('pengguna', 'people')->middleware('throttle:60,1')->name('people');
+        Route::post('/', 'save')->name('store');
+        Route::post('kategori', 'category')->name('category.store');
+        Route::patch('kategori/{category}', 'category')->name('category.update');
+        Route::delete('kategori/{category}', 'category')->name('category.destroy');
+        Route::get('{knowledge}/edit', 'form')->whereNumber('knowledge')->name('edit');
+        Route::get('{knowledge}', 'show')->whereNumber('knowledge')->name('show');
+        Route::patch('{knowledge}', 'save')->whereNumber('knowledge')->name('update');
+        Route::delete('{knowledge}', 'destroy')->whereNumber('knowledge')->name('destroy');
+        Route::post('{knowledge}/kirim', 'submit')->whereNumber('knowledge')->name('submit');
+        Route::post('{knowledge}/review', 'review')->whereNumber('knowledge')->name('review');
+        Route::post('{knowledge}/simpan', 'favorite')->whereNumber('knowledge')->name('favorite');
+        Route::get('{knowledge}/file/{file}', 'download')->whereNumber(['knowledge','file'])->name('download');
+        Route::get('{knowledge}/preview/{file}', 'preview')->whereNumber(['knowledge','file'])->name('preview');
+    });
+    Route::prefix('wiscoverse/feed')->name('wiscoverse.feed.')->controller(\App\Http\Controllers\WiscoverseFeedController::class)->group(function () {
+        Route::post('/', 'store')->middleware('throttle:15,1')->name('store');
+        Route::get('{post}/foto', 'photo')->name('photo');
+        Route::get('{post}', 'show')->whereNumber('post')->name('show');
+        Route::post('{post}/reaksi/{reaction}', 'react')->middleware('throttle:60,1')->name('react');
+        Route::post('{post}/komentar', 'comment')->middleware('throttle:30,1')->name('comment');
+        Route::delete('komentar/{comment}', 'deleteComment')->name('comment.destroy');
+        Route::delete('{post}', 'destroy')->name('destroy');
+    });
     Route::prefix('pengaduan')->name('complaints.')->controller(ComplaintController::class)->group(function () {
         Route::get('/', 'index')->name('index');
         Route::get('buat', 'create')->name('create');

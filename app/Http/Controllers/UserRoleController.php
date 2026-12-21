@@ -22,6 +22,10 @@ class UserRoleController extends Controller
         if (! in_array($user->primaryRole(), $data['roles'], true)) {
             throw ValidationException::withMessages(['roles' => 'Peran utama tetap dipertahankan. Pilih peran tambahan untuk akun ini.']);
         }
+        if (in_array('admin_kms', $data['roles'], true) && !\App\Models\WiscoverseKnowledge::institutionKey($user)) {
+            throw ValidationException::withMessages(['roles' => 'Lengkapi perangkat daerah atau instansi pengguna sebelum memberikan peran Admin KMS.']);
+        }
+
         $scopes = [];
         foreach ($data['roles'] as $role) {
             if ($role === $user->primaryRole()) {
@@ -44,7 +48,10 @@ class UserRoleController extends Controller
             }
             $target->roleAssignments()->whereNotIn('role', array_keys($scopes))->delete();
             foreach ($scopes as $role => $bidang) {
-                $target->roleAssignments()->updateOrCreate(['role' => $role], ['bidang' => $bidang]);
+                $target->roleAssignments()->updateOrCreate(['role' => $role], [
+                    'bidang' => $bidang,
+                    'kms_institution_key' => $role === 'admin_kms' ? \App\Models\WiscoverseKnowledge::institutionKey($target) : null,
+                ]);
             }
         });
 
