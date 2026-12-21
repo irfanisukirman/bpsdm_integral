@@ -102,12 +102,10 @@
                     <div class="card-body">
                         <div class="d-flex align-items-start align-items-sm-center gap-4">
                             @php $profilePhotoUrl = $user->profile_photo ? asset('storage/' . $user->profile_photo) : $user->avatar; @endphp
-                            <img @if($profilePhotoUrl) src="{{ $profilePhotoUrl }}" @endif alt="Foto profil" class="rounded shadow" height="100" width="100" id="uploadedAvatar" style="object-fit: cover;" @unless($profilePhotoUrl) hidden @endunless>
-                            @unless($profilePhotoUrl)
-                                <div class="avatar avatar-xl" id="profileAvatarPlaceholder">
-                                    <span class="avatar-initial rounded bg-label-primary" style="font-size: 40px;">{{ substr($user->name, 0, 1) }}</span>
-                                </div>
-                            @endunless
+                            <img @if($profilePhotoUrl) src="{{ $profilePhotoUrl }}" @endif alt="Foto profil" class="rounded shadow flex-shrink-0" height="100" width="100" id="uploadedAvatar" style="object-fit: cover;" @unless($profilePhotoUrl) hidden @endunless>
+                            <div class="avatar flex-shrink-0" id="profileAvatarPlaceholder" @if($profilePhotoUrl) hidden @endif aria-hidden="true">
+                                <span class="avatar-initial rounded bg-label-primary">{{ mb_substr($user->name, 0, 1) }}</span>
+                            </div>
 
                             <div class="button-wrapper" data-profile-edit-only>
                                 <button type="button" id="chooseProfilePhoto" class="btn btn-primary mb-2">Pilih Foto Baru</button>
@@ -350,6 +348,7 @@
 
 @push('css')
 <style>
+    #profileAvatarPlaceholder { width: 100px; height: 100px; font-size: 40px; }
     #editProfileButton[hidden], [data-profile-mode="view"] :is([data-profile-edit-only], .form-text) { display: none !important; }
     [data-profile-mode="view"] fieldset :is(.form-control, .form-select):disabled {
         opacity: 1;
@@ -363,7 +362,7 @@
 @endpush
 
 @push('js')
-<script src="{{ asset('assets/js/integral-profile-photo.js') }}"></script>
+<script src="{{ asset('assets/js/integral-profile-photo.js') }}?v=2"></script>
 <script>
     (() => {
         const editor = document.querySelector('[data-profile-mode]');

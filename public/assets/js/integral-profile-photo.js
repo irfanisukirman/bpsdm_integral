@@ -17,6 +17,15 @@
     let image = null;
     let previewUrl = null;
 
+    function showAvatar(loaded) {
+        avatar.hidden = !loaded;
+        placeholder.hidden = loaded;
+    }
+
+    avatar.addEventListener('load', () => showAvatar(true));
+    avatar.addEventListener('error', () => showAvatar(false));
+    if (avatar.complete) showAvatar(avatar.naturalWidth > 0);
+
     function drawCrop() {
         if (!image) return;
         const size = canvas.width;
@@ -86,8 +95,6 @@
                 if (previewUrl) URL.revokeObjectURL(previewUrl);
                 previewUrl = URL.createObjectURL(blob);
                 avatar.src = previewUrl;
-                avatar.hidden = false;
-                if (placeholder) placeholder.hidden = true;
                 status.className = 'small mb-0 mt-1 text-success';
                 status.textContent = 'Pratinjau foto baru. Klik Simpan Perubahan untuk menyimpannya.';
                 modal.hide();
