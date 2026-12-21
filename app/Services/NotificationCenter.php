@@ -554,9 +554,10 @@ class NotificationCenter
         $unreadTrainings = TrainingMessage::query()
             ->whereIn('training_messages.training_id', Training::forumAccessibleTo($user)->select('id'))
             ->leftJoin('training_forum_reads as reads', fn ($join) => $join->on('reads.training_id', '=', 'training_messages.training_id')->where('reads.user_id', $user->id))
+            ->leftJoin('training_message_mentions as mentions', fn ($join) => $join->on('mentions.training_message_id', '=', 'training_messages.id')->where('mentions.user_id', $user->id))
             ->where('training_messages.user_id', '!=', $user->id)
             ->whereRaw('training_messages.id > COALESCE(reads.last_read_message_id, 0)')
-            ->selectRaw('training_messages.training_id, COUNT(*) as unread_count')
+            ->selectRaw('training_messages.training_id, COUNT(*) as unread_count, COUNT(mentions.id) as mention_count')
             ->groupBy('training_messages.training_id')->with('training:id,nama_pelatihan')->get();
 
         return $unreadTrainings->map(function ($row) {
@@ -565,8 +566,8 @@ class NotificationCenter
 
             return $this->item(
                 'forum-'.$training->id,
-                'Pesan baru di forum pelatihan',
-                $training->nama_pelatihan.' — '.$unread.' pesan belum dibaca.',
+                $row->mention_count ? 'Anda disebut di forum pelatihan' : 'Pesan baru di forum pelatihan',
+                $training->nama_pelatihan.' — '.$unread.' pesan belum dibaca.'.($row->mention_count ? ' '.$row->mention_count.' menyebut Anda.' : ''),
                 'info',
                 'bx-conversation',
                 route('training.forum.index', $training),

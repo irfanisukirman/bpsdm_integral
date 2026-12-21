@@ -5,6 +5,8 @@ document.querySelectorAll('[data-forum-conversation]').forEach(conversation => {
     const input = conversation.querySelector('[data-forum-input]');
     const send = conversation.querySelector('[data-forum-send]');
     const errorBox = conversation.querySelector('[data-forum-error]');
+    const mentionList = conversation.querySelector('[data-forum-mentions]');
+    const selectedMentions = new Map();
     const csrf = document.querySelector('meta[name="csrf-token"]').content;
     const headers = { Accept: 'application/json' };
     let active = false;
@@ -13,6 +15,8 @@ document.querySelectorAll('[data-forum-conversation]').forEach(conversation => {
     let sending = false;
     let timer;
     let pendingLoad;
+    let mentionTimer, mentionRequest;
+    let mentionResults = [], mentionIndex = 0;
 
     function showError(message) {
         errorBox.textContent = message;
@@ -24,6 +28,7 @@ document.querySelectorAll('[data-forum-conversation]').forEach(conversation => {
         clearInterval(timer);
         pendingLoad?.abort();
         pendingLoad = null;
+        hideMentions();
     }
 
     function closeForum() {
@@ -47,6 +52,115 @@ document.querySelectorAll('[data-forum-conversation]').forEach(conversation => {
         return element.innerHTML;
     }
 
+    function renderMentionText(message) {
+        const names = [...new Set((message.mentions ?? []).map(mention => mention.name))]
+            .filter(Boolean).sort((first, second) => second.length - first.length);
+        const body = String(message.message ?? '');
+        if (!names.length) return escapeHtml(body);
+        const escapedNames = names.map(name => name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+        const pattern = new RegExp(`@(?:${escapedNames.join('|')})`, 'g');
+        let result = '', offset = 0;
+        for (const match of body.matchAll(pattern)) {
+            result += escapeHtml(body.slice(offset, match.index));
+            result += `<span class="forum-mention">${escapeHtml(match[0])}</span>`;
+            offset = match.index + match[0].length;
+        }
+        return result + escapeHtml(body.slice(offset));
+    }
+
+    function hideMentions() {
+        clearTimeout(mentionTimer);
+        mentionRequest?.abort();
+        mentionRequest = null;
+        mentionResults = [];
+        mentionList.hidden = true;
+        input.setAttribute('aria-expanded', 'false');
+        input.removeAttribute('aria-activedescendant');
+    }
+
+    function mentionAtCursor() {
+        if (input.selectionStart !== input.selectionEnd) return null;
+        const before = input.value.slice(0, input.selectionStart);
+        const match = before.match(/(?:^|[\s(])@([^\r\n@]{0,100})$/u);
+        if (!match) return null;
+        if ([...selectedMentions.values()].some(name => match[1] === name || match[1].startsWith(name + ' '))) return null;
+        return { query: match[1], start: before.length - match[1].length - 1, end: before.length };
+    }
+
+    function highlightMention(index) {
+        mentionIndex = index;
+        mentionList.querySelectorAll('[data-mention-index]').forEach((option, position) => {
+            option.setAttribute('aria-selected', String(position === index));
+        });
+        const option = mentionList.querySelector(`[data-mention-index="${index}"]`);
+        if (option) {
+            input.setAttribute('aria-activedescendant', option.id);
+            option.scrollIntoView({ block: 'nearest' });
+        }
+    }
+
+    function chooseMention(member) {
+        const target = mentionAtCursor();
+        if (!target || !member) return;
+        const replacement = `@${member.name} `;
+        if (input.value.length - (target.end - target.start) + replacement.length > input.maxLength) {
+            hideMentions();
+            showError('Pesan maksimal 2000 karakter.');
+            return;
+        }
+        input.setRangeText(replacement, target.start, target.end, 'end');
+        selectedMentions.set(member.id, member.name);
+        hideMentions();
+        input.focus();
+    }
+
+    function searchMentions() {
+        hideMentions();
+        const target = mentionAtCursor();
+        if (!active || unavailable || !target) return;
+        mentionList.hidden = false;
+        input.setAttribute('aria-expanded', 'true');
+        mentionList.innerHTML = '<div class="p-2 small text-muted">Mencari anggota…</div>';
+        mentionTimer = setTimeout(async () => {
+            const request = new AbortController();
+            mentionRequest = request;
+            try {
+                const response = await fetch(`${conversation.dataset.membersUrl}?q=${encodeURIComponent(target.query.trim())}`, { headers, signal: request.signal, cache: 'no-store' });
+                if (request.signal.aborted || !active) return;
+                if (isUnavailable(response)) return;
+                if (!response.ok) throw new Error('Anggota tidak dapat dimuat.');
+                const members = await response.json();
+                if (request.signal.aborted || !active) return;
+                mentionResults = members;
+                mentionList.replaceChildren();
+                if (!members.length) {
+                    mentionList.innerHTML = '<div class="p-2 small text-muted">Tidak ada anggota yang sesuai.</div>';
+                    return;
+                }
+                members.forEach((member, index) => {
+                    const option = document.createElement('button');
+                    option.type = 'button';
+                    option.id = `forumMentionOption${index}`;
+                    option.className = 'forum-mention-option';
+                    option.dataset.mentionIndex = String(index);
+                    option.setAttribute('role', 'option');
+                    option.innerHTML = '<i class="bx bx-user-circle" aria-hidden="true"></i>';
+                    const name = document.createElement('span');
+                    name.textContent = member.name;
+                    option.append(name);
+                    option.addEventListener('mousedown', event => event.preventDefault());
+                    option.addEventListener('click', () => chooseMention(member));
+                    mentionList.append(option);
+                });
+                highlightMention(0);
+            } catch (error) {
+                if (error.name !== 'AbortError' && !request.signal.aborted && active) mentionList.textContent = 'Anggota tidak dapat dimuat.';
+            } finally {
+                if (mentionRequest === request) mentionRequest = null;
+            }
+        }, 300);
+    }
+
     function renderMessage(message) {
         const id = Number(message.id);
         if (!Number.isSafeInteger(id) || list.querySelector(`[data-message-id="${id}"]`)) return;
@@ -67,7 +181,7 @@ document.querySelectorAll('[data-forum-conversation]').forEach(conversation => {
         wrapper.innerHTML = `<div class="forum-message">
             <div class="small mb-1 ${message.mine ? 'text-end' : ''}"><strong>${escapeHtml(message.name)}</strong><span class="badge bg-label-secondary ms-1">${escapeHtml(message.role)}</span></div>
             <div class="p-3 rounded shadow-sm ${message.mine ? 'bg-primary text-white' : 'bg-white border'}">
-                <div class="forum-message-text">${escapeHtml(message.message)}</div>
+                <div class="forum-message-text">${renderMentionText(message)}</div>
                 <div class="forum-message-actions mt-2"><small class="${message.mine ? 'opacity-75' : 'text-muted'}">${escapeHtml(message.time)}</small>${deleteButton}</div>
             </div>
         </div>`;
@@ -122,13 +236,22 @@ document.querySelectorAll('[data-forum-conversation]').forEach(conversation => {
         event.preventDefault();
         const message = input.value.trim();
         if (!active || unavailable || sending || !message) return;
+        hideMentions();
+        const mentions = [...selectedMentions].filter(([, name]) => message.includes(`@${name}`)).map(([id]) => id);
         sending = send.disabled = true;
         try {
-            const response = await fetch(conversation.dataset.storeUrl, { method: 'POST', headers: { ...headers, 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrf }, body: JSON.stringify({ message }) });
+            const response = await fetch(conversation.dataset.storeUrl, { method: 'POST', headers: { ...headers, 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrf }, body: JSON.stringify({ message, mentions }) });
             if (isUnavailable(response)) return;
+            if (response.status === 422) {
+                const validation = await response.json();
+                throw new Error(validation.message || 'Periksa kembali pesan dan mention.');
+            }
             if (!response.ok) throw new Error('Pesan gagal dikirim.');
             const saved = await response.json();
-            if (input.value.trim() === message) input.value = '';
+            if (input.value.trim() === message) {
+                input.value = '';
+                selectedMentions.clear();
+            }
             if (active) {
                 renderMessage(saved);
                 list.scrollTop = list.scrollHeight;
@@ -144,7 +267,31 @@ document.querySelectorAll('[data-forum-conversation]').forEach(conversation => {
         }
     });
 
+    input.addEventListener('input', searchMentions);
+    input.addEventListener('click', searchMentions);
+    input.addEventListener('blur', event => {
+        if (!mentionList.contains(event.relatedTarget)) hideMentions();
+    });
     input.addEventListener('keydown', event => {
+        if (!mentionList.hidden && !event.isComposing) {
+            if (event.key === 'Escape') {
+                event.preventDefault();
+                event.stopPropagation();
+                hideMentions();
+                return;
+            }
+            if (mentionResults.length && ['ArrowDown', 'ArrowUp'].includes(event.key)) {
+                event.preventDefault();
+                const direction = event.key === 'ArrowDown' ? 1 : -1;
+                highlightMention((mentionIndex + direction + mentionResults.length) % mentionResults.length);
+                return;
+            }
+            if (event.key === 'Enter' && !event.shiftKey) {
+                event.preventDefault();
+                if (mentionResults.length) chooseMention(mentionResults[mentionIndex]);
+                return;
+            }
+        }
         if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
             event.preventDefault();
             form.requestSubmit();

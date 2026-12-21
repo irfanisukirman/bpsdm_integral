@@ -13,6 +13,47 @@ class LearningForumTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_mentions_are_limited_to_forum_members_and_notify_the_recipient(): void
+    {
+        $sender = User::factory()->create(['role' => 'participant', 'name' => 'Pengirim Forum', 'nip_nik' => '3273000000000201']);
+        $recipient = User::factory()->create(['role' => 'participant', 'name' => 'Peserta Tujuan', 'nip_nik' => '3273000000000202']);
+        $other = User::factory()->create(['role' => 'participant', 'name' => 'Peserta Lain', 'nip_nik' => '3273000000000203']);
+        $outsider = User::factory()->create(['role' => 'participant', 'name' => 'Peserta Luar', 'nip_nik' => '3273000000000204']);
+        $pending = User::factory()->create(['role' => 'participant', 'name' => 'Peserta Pending', 'nip_nik' => '3273000000000205']);
+        $admin = User::factory()->create(['role' => 'admin_bidang', 'name' => 'Pengelola Forum', 'bidang' => 'Bidang Forum']);
+        $training = Training::create([
+            'nama_pelatihan' => 'Uji Mention', 'program_space' => 'sistapraja', 'bidang' => $admin->bidang,
+            'model' => 'standar', 'metode' => 'mooc', 'lokasi' => 'Daring', 'angkatan' => 'I', 'jumlah_peserta' => 10,
+            'jp' => 4, 'tgl_mulai' => '2026-12-21', 'tgl_selesai' => '2026-12-22',
+        ]);
+        $training->forceFill(['learning_published' => true])->save();
+        foreach ([$sender, $recipient, $other, $pending] as $user) {
+            $training->participants()->create(['user_id' => $user->id, 'name' => $user->name, 'nip_nik' => $user->nip_nik,
+                'registration_status' => $user->is($pending) ? 'pending' : 'approved']);
+        }
+        $members = route('training.forum.members', $training);
+        $send = route('training.forum.store', $training);
+        $messages = route('training.forum.messages', $training);
+
+        $this->actingAs($sender)->getJson($members)->assertOk()->assertJsonFragment(['id' => $recipient->id, 'name' => $recipient->name])
+            ->assertJsonFragment(['id' => $admin->id, 'name' => $admin->name])->assertJsonMissing(['id' => $sender->id])
+            ->assertJsonMissing(['id' => $outsider->id])->assertJsonMissing(['id' => $pending->id]);
+        $this->getJson($members.'?q=Tujuan')->assertOk()->assertExactJson([['id' => $recipient->id, 'name' => $recipient->name]]);
+        $this->getJson($members.'?q=Pengirim')->assertOk()->assertExactJson([]);
+        $this->postJson($send, ['message' => '@'.$sender->name, 'mentions' => [$sender->id]])->assertUnprocessable()->assertJsonValidationErrors('mentions.0');
+        $this->postJson($send, ['message' => '@'.$outsider->name, 'mentions' => [$outsider->id]])->assertUnprocessable()->assertJsonValidationErrors('mentions');
+        $this->postJson($send, ['message' => 'Pesan tanpa mention', 'mentions' => [$recipient->id]])->assertUnprocessable();
+        $this->assertSame(0, $training->messages()->count());
+        $response = $this->postJson($send, ['message' => '@'.$recipient->name.' mohon cek materi.', 'mentions' => [$recipient->id]])
+            ->assertCreated()->assertJsonPath('mentions.0.user_id', $recipient->id)->assertJsonPath('mentions.0.name', $recipient->name);
+        $this->assertDatabaseHas('training_message_mentions', ['training_message_id' => $response->json('id'), 'user_id' => $recipient->id]);
+        $this->assertSame('Anda disebut di forum pelatihan', app(NotificationCenter::class)->forUser($recipient)->firstWhere('id', 'forum-'.$training->id)['title']);
+        $this->assertSame('Pesan baru di forum pelatihan', app(NotificationCenter::class)->forUser($other)->firstWhere('id', 'forum-'.$training->id)['title']);
+        $this->actingAs($outsider)->getJson($members)->assertForbidden();
+        $this->actingAs($recipient)->getJson($messages)->assertOk()->assertJsonPath('0.mentions.0.user_id', $recipient->id);
+        $this->assertFalse(app(NotificationCenter::class)->forUser($recipient)->contains('id', 'forum-'.$training->id));
+    }
+
     public function test_class_forum_settings_unread_messages_and_access_follow_each_platform(): void
     {
         $superadmin = User::factory()->create(['role' => 'superadmin']);

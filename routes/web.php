@@ -354,6 +354,7 @@ Route::middleware(['auth'])->group(function () {
     Route::get('/trainings/{training}/forum', [TrainingForumController::class, 'index'])->name('training.forum.index');
     Route::get('/trainings/{training}/forum/messages', [TrainingForumController::class, 'messages'])->name('training.forum.messages');
     Route::get('/trainings/{training}/forum/unread', [TrainingForumController::class, 'unread'])->middleware('throttle:60,1')->name('training.forum.unread');
+    Route::get('/trainings/{training}/forum/members', [TrainingForumController::class, 'members'])->middleware('throttle:60,1')->name('training.forum.members');
     Route::post('/trainings/{training}/forum/messages', [TrainingForumController::class, 'store'])->name('training.forum.store');
     Route::delete('/trainings/{training}/forum/messages/{message}', [TrainingForumController::class, 'destroy'])->name('training.forum.destroy');
     

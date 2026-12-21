@@ -19,6 +19,13 @@
 .forum-message .forum-message-text { white-space:pre-wrap; overflow-wrap:anywhere; }
 .forum-message .forum-message-actions { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.5rem; }
 .forum-message .forum-message-actions button { font-size:.75rem; }
+.forum-mention-input { position:relative; }
+.forum-mention-options { position:absolute; z-index:5; bottom:100%; left:0; right:0; margin-bottom:6px; max-height:min(240px,35vh); overflow-y:auto; background:var(--integral-surface,#fff); border:1px solid var(--integral-border,#dce6df); border-radius:10px; padding:5px; }
+.forum-mention-option { display:flex; align-items:center; gap:8px; width:100%; padding:8px 10px; border:0; border-radius:6px; background:transparent; color:var(--integral-text,#243c35); text-align:left; overflow-wrap:anywhere; }
+.forum-mention-option:is(:hover,[aria-selected="true"]) { background:var(--integral-brand-soft,#e6f6ec); color:var(--integral-brand-ink,#006b37); }
+.forum-mention-option i { flex-shrink:0; color:var(--integral-brand-ink,#006b37); }
+.forum-mention { font-weight:700; color:var(--integral-brand-ink,#006b37); background:var(--integral-brand-soft,#e6f6ec); border-radius:3px; padding:0 2px; }
+.forum-message .bg-primary .forum-mention { color:#fff; background:#ffffff29; }
 .forum-conversation [hidden] { display:none!important; }
 @media(max-width:575.98px) {
     .training-forum-modal .modal-dialog { max-width:100%; margin:0; }

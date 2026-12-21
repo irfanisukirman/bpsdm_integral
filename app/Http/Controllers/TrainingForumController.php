@@ -4,10 +4,13 @@ namespace App\Http\Controllers;
 use App\Models\Training;
 use App\Models\TrainingForumRead;
 use App\Models\TrainingMessage;
+use App\Models\User;
 use App\Services\NotificationCenter;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 class TrainingForumController extends Controller
 {
@@ -35,7 +38,7 @@ class TrainingForumController extends Controller
     {
         $this->authorizeAccess($training);
         $afterId = max(0, $request->integer('after_id'));
-        $query = TrainingMessage::with('user:id,name,role')->where('training_id', $training->id);
+        $query = TrainingMessage::with(['user:id,name,role', 'mentions:training_message_id,user_id,name'])->where('training_id', $training->id);
         $messages = $afterId
             ? $query->where('id', '>', $afterId)->orderBy('id')->limit(100)->get()
             : $query->latest('id')->limit(100)->get()->sortBy('id')->values();
@@ -43,18 +46,65 @@ class TrainingForumController extends Controller
         return response()->json($messages->map(fn ($message) => $this->payload($message, $training)));
     }
 
+    public function members(Request $request, Training $training)
+    {
+        $this->authorizeAccess($training);
+        $data = $request->validate(['q' => 'nullable|string|max:100']);
+        $search = trim($data['q'] ?? '');
+        $members = $this->forumMembers($training)->whereKeyNot(Auth::id())
+            ->when($search !== '', fn ($query) => $query->where('users.name', 'like', '%'.$search.'%'))
+            ->orderBy('users.name')->orderBy('users.id')->limit(15)->get(['users.id', 'users.name']);
+
+        return response()->json($members->map(fn ($member) => ['id' => $member->id, 'name' => $member->name]));
+    }
+
+    private function forumMembers(Training $training)
+    {
+        $participants = $training->participants()->where(fn ($query) => $query->where('registration_status', 'approved')->orWhereNull('registration_status'));
+        $legacyIds = (clone $participants)->whereNull('user_id')->whereNotNull('nip_nik')->where('nip_nik', '!=', '')->select('nip_nik');
+        return User::query()->where(function ($query) use ($training, $participants, $legacyIds) {
+            $query->whereIn('users.id', (clone $participants)->whereNotNull('user_id')->select('user_id'))
+                ->orWhereIn('users.nip_nik', clone $legacyIds)
+                ->orWhere(fn ($legacy) => $legacy->where(fn ($identity) => $identity->whereNull('users.nip_nik')->orWhere('users.nip_nik', ''))
+                    ->whereIn('users.username', clone $legacyIds))
+                ->orWhereIn('users.id', $training->schedules()->whereNotNull('pengajar_id')->select('pengajar_id'))
+                ->orWhere(fn ($admin) => $admin->withRoles(['superadmin'])->where(fn ($involved) => $involved
+                    ->where('users.id', $training->created_by)
+                    ->orWhereIn('users.id', $training->messages()->select('user_id'))
+                    ->orWhereIn('users.id', TrainingForumRead::where('training_id', $training->id)->select('user_id'))));
+            if ($training->learning_organizer_id && $training->isPublicProgram()) {
+                $query->orWhere(fn ($manager) => $manager->withRoles(['penyelenggara_pelatihan'])->where('learning_organizer_id', $training->learning_organizer_id));
+            } elseif (filled($training->bidang)) {
+                $query->orWhere(fn ($manager) => $manager->withRoleInBidang('admin_bidang', $training->bidang));
+            }
+        });
+    }
+
     public function store(Request $request, Training $training)
     {
         $this->authorizeAccess($training);
-        $data = $request->validate(['message' => 'required|string|max:2000']);
+        $data = $request->validate([
+            'message' => 'required|string|max:2000',
+            'mentions' => ['sometimes', 'array', 'max:20'],
+            'mentions.*' => ['required', 'integer', 'distinct', Rule::notIn([Auth::id()])],
+        ]);
         $message = DB::transaction(function () use ($training, $data) {
             $locked = Training::lockForUpdate()->findOrFail($training->id);
             $this->authorizeAccess($locked);
-            return TrainingMessage::create([
+            $ids = $data['mentions'] ?? [];
+            $mentions = $ids ? $this->forumMembers($locked)->whereKey($ids)->whereKeyNot(Auth::id())->get(['users.id', 'users.name']) : collect();
+            if ($mentions->count() !== count($ids) || $mentions->contains(fn ($member) => !str_contains($data['message'], '@'.$member->name))) {
+                throw ValidationException::withMessages(['mentions' => 'Pilih anggota forum yang akan disebut. Anda tidak dapat menyebut akun sendiri.']);
+            }
+            $message = TrainingMessage::create([
                 'training_id' => $training->id,
                 'user_id' => Auth::id(),
                 'message' => trim($data['message']),
-            ])->load('user:id,name,role');
+            ]);
+            if ($mentions->isNotEmpty()) {
+                $message->mentions()->createMany($mentions->map(fn ($member) => ['user_id' => $member->id, 'name' => $member->name])->all());
+            }
+            return $message->load(['user:id,name,role', 'mentions:training_message_id,user_id,name']);
         });
         $this->markRead($training, $message->id);
         return response()->json($this->payload($message, $training), 201);
@@ -99,6 +149,7 @@ class TrainingForumController extends Controller
             'name' => $message->user->name,
             'role' => str_replace('_', ' ', $message->user->role),
             'message' => $message->message,
+            'mentions' => $message->mentions->map(fn ($mention) => ['user_id' => $mention->user_id, 'name' => $mention->name])->values(),
             'time' => $message->created_at->timezone('Asia/Jakarta')->format('d M Y, H:i'),
             'mine' => (int) $message->user_id === (int) Auth::id(),
             'can_delete' => (int) $message->user_id === (int) Auth::id() || $this->canModerate($training),
