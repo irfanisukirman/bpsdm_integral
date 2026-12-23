@@ -158,6 +158,86 @@ class ProfileIdentityFieldsTest extends TestCase
         $this->assertSame(107.6, $user->longitude);
     }
 
+    public function test_profile_requires_nested_institution_units_when_available(): void
+    {
+        $user = User::factory()->create(['role' => 'participant']);
+        $payload = $this->payload();
+        $root = \App\Models\Institution::findOrFail($payload['institution_id']);
+        $branch = \App\Models\InstitutionUnit::create(['institution_id' => $root->id, 'name' => 'KCD I']);
+        $school = \App\Models\InstitutionUnit::create(['institution_id' => $root->id, 'parent_id' => $branch->id, 'name' => 'SMAN 1 Surade']);
+        $foreign = \App\Models\Institution::create(['name' => 'Instansi Lain Uji']);
+        $foreignUnit = \App\Models\InstitutionUnit::create(['institution_id' => $foreign->id, 'name' => 'Unit Lain']);
+        $this->actingAs($user)->get(route('participant.profile.complete'))->assertOk()->assertSee('SMAN 1 Surade');
+        $this->post(route('participant.profile.store'), $payload)->assertSessionHasErrors('institution_unit_id');
+        $this->post(route('participant.profile.store'), $payload + ['institution_unit_id' => $branch->id])->assertSessionHasErrors('institution_unit_id');
+        $this->post(route('participant.profile.store'), $payload + ['institution_unit_id' => $foreignUnit->id])
+            ->assertSessionHasErrors('institution_unit_id');
+        $this->post(route('participant.profile.store'), $payload + ['institution_unit_id' => $school->id])
+            ->assertSessionHasNoErrors();
+        $this->assertEquals($school->id, $user->fresh()->institution_unit_id);
+        $this->assertEquals($root->id, $user->fresh()->institution_id);
+        $this->assertSame($root->name, $user->fresh()->instansi);
+        $this->get(route('profile.edit'))->assertOk()->assertSee('SMAN 1 Surade');
+        $this->put(route('profile.update'), $payload + ['institution_unit_id' => $branch->id])->assertSessionHasErrors('institution_unit_id');
+        $this->put(route('profile.update'), $payload + ['institution_unit_id' => null])->assertSessionHasErrors('institution_unit_id');
+        $this->assertEquals($school->id, $user->fresh()->institution_unit_id);
+        $unitWithoutChild = \App\Models\InstitutionUnit::create(['institution_id' => $root->id, 'name' => 'KCD II']);
+        $this->put(route('profile.update'), $payload + ['institution_unit_id' => $unitWithoutChild->id])->assertSessionHasNoErrors();
+        $this->assertEquals($unitWithoutChild->id, $user->fresh()->institution_unit_id);
+        $other = \App\Models\Institution::create(['name' => 'Instansi Tanpa Unit']);
+        $this->put(route('profile.update'), array_replace($payload, ['institution_id' => $other->id, 'institution_unit_id' => null]))->assertSessionHasNoErrors();
+        $this->assertNull($user->fresh()->institution_unit_id);
+    }
+
+    public function test_master_imports_nested_units_and_prevents_circular_structure(): void
+    {
+        $admin = User::factory()->create(['role' => 'superadmin']);
+        $spreadsheet = new \PhpOffice\PhpSpreadsheet\Spreadsheet();
+        $spreadsheet->getActiveSheet()->fromArray([
+            ['Nama Perangkat Daerah', 'Unit Kerja', 'Subunit Kerja', 'Urutan', 'Status Aktif'],
+            ['Dinas Pendidikan Uji', 'KCD I', 'SMAN 1 Surade', 1, 'Ya'],
+            ['Dinas Pendidikan Uji', 'KCD I', 'MAN Surade', 2, 'Ya'],
+            ['Sekretariat Daerah Uji', 'Biro Organisasi', '', 1, 'Ya'],
+        ]);
+        ob_start();
+        (new \PhpOffice\PhpSpreadsheet\Writer\Xlsx($spreadsheet))->save('php://output');
+        $content = ob_get_clean();
+        $import = route('workforce-masters.institutions.import');
+        $this->actingAs($admin)->get(route('workforce-masters.institutions.template'))->assertDownload('template-import-perangkat-daerah.xlsx');
+        for ($attempt = 0; $attempt < 2; $attempt++) {
+            $this->post($import, ['file' => \Illuminate\Http\UploadedFile::fake()->createWithContent('instansi.xlsx', $content)])
+                ->assertSessionHasNoErrors()->assertSessionHas('success');
+        }
+        $root = \App\Models\Institution::where('name', 'Dinas Pendidikan Uji')->sole();
+        $branch = \App\Models\InstitutionUnit::where('institution_id', $root->id)->whereNull('parent_id')->sole();
+        $this->assertSame('KCD I', $branch->name);
+        $this->assertSame(2, $branch->children()->count());
+        $school = $branch->children()->where('name', 'SMAN 1 Surade')->sole();
+        $unitsUrl = route('workforce-masters.units.index', $root);
+        $this->get(route('workforce-masters.index', ['tab' => 'instansi']))
+            ->assertOk()->assertSee($unitsUrl)->assertDontSee('SMAN 1 Surade');
+        $this->get(route('workforce-masters.index', ['tab' => 'instansi', 'institution' => $root->id]))
+            ->assertRedirect($unitsUrl);
+        $this->get($unitsUrl)->assertOk()->assertSee('SMAN 1 Surade')
+            ->assertSee(route('workforce-masters.units.subunit.store', $branch))
+            ->assertDontSee('name="parent_id"', false)->assertDontSee('name="sort_order"', false);
+        $this->put(route('workforce-masters.units.update', $branch), ['name' => 'KCD I', 'parent_id' => $school->id, 'is_active' => 1])
+            ->assertSessionHasErrors('parent_id');
+        $this->post(route('workforce-masters.units.store', $root), ['name' => 'KCD II', 'parent_id' => $branch->id])
+            ->assertSessionHasErrors('parent_id');
+        $this->post(route('workforce-masters.units.store', $root), ['name' => 'KCD II', 'sort_order' => 99])
+            ->assertSessionHasNoErrors()->assertRedirect($unitsUrl);
+        $other = \App\Models\InstitutionUnit::where('institution_id', $root->id)->where('name', 'KCD II')->sole();
+        $this->assertEquals($branch->sort_order + 1, $other->sort_order);
+        $this->post(route('workforce-masters.units.subunit.store', $branch), ['name' => 'SMAN 2 Surade'])
+            ->assertSessionHasNoErrors()->assertRedirect(route('workforce-masters.units.index', ['institution' => $root, 'open' => $branch->id]));
+        $this->assertSame(3, $branch->children()->count());
+        $this->assertEquals(3, $branch->children()->where('name', 'SMAN 2 Surade')->sole()->sort_order);
+        $this->assertEquals(2, \App\Models\InstitutionUnit::where('institution_id', $root->id)->whereNull('parent_id')->count());
+        $this->delete(route('workforce-masters.units.destroy', $branch))->assertSessionHas('error');
+        $this->assertDatabaseHas('institution_units', ['id' => $branch->id]);
+    }
+
     public function test_profile_saves_manual_institutions_and_clears_unrelated_master_ids(): void
     {
         $user = User::factory()->create(['role' => 'participant']);
@@ -183,13 +263,64 @@ class ProfileIdentityFieldsTest extends TestCase
         $this->assertSame('KOTA BANDUNG', $user->kota);
 
         $this->put(route('profile.update'), array_replace($payload, [
-            'institution_scope' => 'other',
+            'institution_scope' => 'outside_province',
+            'institution_external_option_id' => \App\Models\InstitutionExternalOption::where('kind', 'outside_province')->where('name', 'Jawa Tengah')->sole()->id,
             'institution_name' => 'Universitas Contoh',
         ]))->assertSessionHasNoErrors()->assertSessionHas('profile_saved');
         $user->refresh();
-        $this->assertSame('other', $user->institution_scope);
+        $this->assertSame('outside_province', $user->institution_scope);
         $this->assertSame('Universitas Contoh', $user->instansi);
         $this->assertNull($user->institution_municipality_id);
+    }
+
+    public function test_profile_supports_ministry_and_outside_province_institution_scopes(): void
+    {
+        $user = User::factory()->create(['role' => 'participant', 'institution_scope' => 'other', 'instansi' => 'Instansi Lama']);
+        $ministry = \App\Models\InstitutionExternalOption::where('kind', 'ministry')->where('name', 'Kementerian Kesehatan')->sole();
+        $province = \App\Models\InstitutionExternalOption::where('kind', 'outside_province')->where('name', 'Jawa Tengah')->sole();
+        $payload = $this->payload();
+        $this->actingAs($user)->get(route('participant.profile.complete'))->assertOk()
+            ->assertSee('Lingkup Kementerian')->assertSee('Luar Jawa Barat')->assertSee('Instansi Lama')
+            ->assertDontSee('Instansi/Lembaga Lainnya');
+        $this->post(route('participant.profile.store'), array_replace($payload, ['institution_scope' => 'other']))
+            ->assertSessionHasErrors('institution_scope');
+        $this->post(route('participant.profile.store'), array_replace($payload, [
+            'institution_scope' => 'ministry', 'institution_external_option_id' => $province->id,
+        ]))->assertSessionHasErrors('institution_external_option_id');
+        $this->post(route('participant.profile.store'), array_replace($payload, [
+            'institution_scope' => 'ministry', 'institution_external_option_id' => $ministry->id,
+        ]))->assertSessionHasNoErrors();
+        $this->assertSame($ministry->name, $user->fresh()->instansi);
+        $this->assertNull($user->fresh()->institution_id);
+        $this->assertEquals($ministry->id, $user->fresh()->institution_external_option_id);
+        $this->get(route('profile.edit'))->assertOk()->assertSee('Nama Kementerian')->assertSee('Kementerian Kesehatan');
+        $this->put(route('profile.update'), array_replace($payload, [
+            'institution_scope' => 'outside_province', 'institution_external_option_id' => $province->id, 'institution_name' => '',
+        ]))->assertSessionHasErrors('institution_name');
+        $this->put(route('profile.update'), array_replace($payload, [
+            'institution_scope' => 'outside_province', 'institution_external_option_id' => $province->id, 'institution_name' => 'Dinas Pendidikan Jawa Tengah',
+        ]))->assertSessionHasNoErrors();
+        $this->assertEquals($province->id, $user->fresh()->institution_external_option_id);
+        $this->assertSame('Dinas Pendidikan Jawa Tengah', $user->fresh()->instansi);
+        $this->assertSame('JAWA BARAT', $user->fresh()->provinsi);
+        $this->put(route('profile.update'), $payload)->assertSessionHasNoErrors();
+        $this->assertNull($user->fresh()->institution_external_option_id);
+    }
+
+    public function test_superadmin_manages_ministry_and_outside_province_options(): void
+    {
+        $admin = User::factory()->create(['role' => 'superadmin']);
+        $url = route('workforce-masters.index', ['tab' => 'instansi', 'scope' => 'kementerian']);
+        $this->actingAs($admin)->get($url)->assertOk()->assertSee('Kementerian Kesehatan')->assertDontSee('Daftar Perangkat Daerah/Instansi');
+        $this->post(route('workforce-masters.external.store', 'ministry'), ['name' => 'Kementerian Uji'])->assertRedirect($url);
+        $option = \App\Models\InstitutionExternalOption::where('name', 'Kementerian Uji')->sole();
+        $user = User::factory()->create(['role' => 'participant', 'institution_scope' => 'ministry', 'institution_external_option_id' => $option->id, 'instansi' => $option->name]);
+        $this->put(route('workforce-masters.external.update', $option), ['name' => 'Kementerian Uji Baru', 'is_active' => 1])->assertRedirect($url);
+        $this->assertSame('Kementerian Uji Baru', $user->fresh()->instansi);
+        $this->delete(route('workforce-masters.external.destroy', $option))->assertSessionHas('error');
+        $this->get(route('workforce-masters.index', ['tab' => 'instansi', 'scope' => 'luar-jabar']))->assertOk()->assertSee('Jawa Tengah');
+        $this->post(route('workforce-masters.external.store', 'outside_province'), ['name' => 'Jawa Barat'])->assertSessionHasErrors('name');
+        $this->actingAs($user)->post(route('workforce-masters.external.store', 'ministry'), ['name'=>'Tidak diizinkan'])->assertForbidden();
     }
 
     public function test_superadmin_manages_municipalities_and_inactive_options_are_rejected(): void

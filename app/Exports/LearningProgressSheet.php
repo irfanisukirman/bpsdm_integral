@@ -3,6 +3,7 @@
 namespace App\Exports;
 
 use App\Models\LearningActivity;
+use App\Models\InstitutionUnit;
 use App\Models\LearningProgress;
 use App\Models\ParticipantCertificate;
 use App\Models\Training;
@@ -68,7 +69,7 @@ class LearningProgressSheet extends DefaultValueBinder implements FromGenerator,
     {
         $groupColumn = $this->byMunicipality ? self::MUNICIPALITY : self::WORKPLACE;
         $participants = self::participants($this->training)
-            ->select('participants.id', 'participants.name', 'participants.nip_nik')
+            ->select('participants.id', 'participants.name', 'participants.nip_nik', 'users.institution_id', 'users.institution_unit_id')
             ->selectRaw(self::WORKPLACE.' AS workplace')
             ->selectRaw(self::MUNICIPALITY.' AS workplace_municipality')
             ->orderBy($this->byMunicipality ? 'workplace_municipality' : 'workplace')
@@ -79,6 +80,7 @@ class LearningProgressSheet extends DefaultValueBinder implements FromGenerator,
 
         $includesCertificate = $this->activities->contains('type', 'certificate');
         foreach ($participants->lazy(500)->chunk(500) as $batch) {
+            $units = InstitutionUnit::whereIn('institution_id', $batch->whereNotNull('institution_unit_id')->pluck('institution_id')->filter()->unique())->get()->keyBy('id');
             $certificates = $includesCertificate ? ParticipantCertificate::whereIn('participant_id', $batch->pluck('id'))
                 ->get(['participant_id', 'downloaded_at'])->keyBy('participant_id') : collect();
             $progress = LearningProgress::whereIn('participant_id', $batch->pluck('id'))
@@ -90,11 +92,15 @@ class LearningProgressSheet extends DefaultValueBinder implements FromGenerator,
             foreach ($batch as $participant) {
                 $entries = $progress->get($participant->id)?->keyBy('learning_activity_id') ?? collect();
                 $certificate = $certificates->get($participant->id);
+                $unit = $units->get($participant->institution_unit_id);
+                $unitPath = $unit && (int) $unit->institution_id === (int) $participant->institution_id ? $unit->pathNames($units) : [];
                 $identity = [
                     $participant->name, $participant->nip_nik,
                     ...($this->byMunicipality
                         ? [$participant->workplace_municipality, $participant->workplace]
                         : [$participant->workplace, $participant->workplace_municipality]),
+                    $unitPath[0] ?? null,
+                    count($unitPath) > 1 ? implode(' / ', array_slice($unitPath, 1)) : null,
                 ];
 
                 if ($this->grades) {
@@ -154,6 +160,7 @@ class LearningProgressSheet extends DefaultValueBinder implements FromGenerator,
             ...($this->byMunicipality
                 ? ['Kabupaten/Kota Instansi', 'Perangkat Daerah / Instansi']
                 : ['Perangkat Daerah / Instansi', 'Kabupaten/Kota Instansi']),
+            'Unit Kerja / Cabang', 'Subunit Kerja',
             ...($this->grades ? [] : [
                 'Aktivitas Selesai', 'Total Aktivitas', 'Progres Penyelesaian',
             ]),
@@ -173,18 +180,18 @@ class LearningProgressSheet extends DefaultValueBinder implements FromGenerator,
     {
         if ($this->grades) return [];
 
-        $formats = ['G' => '0%'];
+        $formats = ['I' => '0%'];
         foreach ($this->activities->values()->keys() as $index) {
-            $formats[Coordinate::stringFromColumnIndex(8 + $index)] = 'dd/mm/yyyy hh:mm "WIB"';
+            $formats[Coordinate::stringFromColumnIndex(10 + $index)] = 'dd/mm/yyyy hh:mm "WIB"';
         }
         return $formats;
     }
 
     public function columnWidths(): array
     {
-        $widths = ['A' => 30, 'B' => 23, 'C' => 32, 'D' => 32];
-        if (!$this->grades) $widths += ['E' => 17, 'F' => 17, 'G' => 19];
-        $offset = $this->grades ? 5 : 8;
+        $widths = ['A' => 30, 'B' => 23, 'C' => 32, 'D' => 32, 'E' => 30, 'F' => 40];
+        if (!$this->grades) $widths += ['G' => 17, 'H' => 17, 'I' => 19];
+        $offset = $this->grades ? 7 : 10;
         foreach ($this->activities->values()->keys() as $index) {
             $widths[Coordinate::stringFromColumnIndex($offset + $index)] = 28;
         }
@@ -193,7 +200,7 @@ class LearningProgressSheet extends DefaultValueBinder implements FromGenerator,
 
     public function styles(Worksheet $sheet): array
     {
-        $sheet->freezePane('E2');
+        $sheet->freezePane('G2');
         $sheet->setAutoFilter($sheet->calculateWorksheetDimension());
         $sheet->getStyle('A1:'.$sheet->getHighestColumn().'1')->getAlignment()->setWrapText(true);
         $sheet->getRowDimension(1)->setRowHeight(36);

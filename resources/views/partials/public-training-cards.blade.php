@@ -17,6 +17,7 @@
             $canRegister = $isProgramSpace && in_array($training->registration_mode, ['public', 'approval'], true);
             $enrollment = ($showEnrollment ?? false) ? $training->participants->first() : null;
             $organizer = $training->learningOrganizer;
+            $overviewUrl = route('public.training.overview', ['training' => $training, 'from' => isset($registrationPortal) ? 'portal' : (($showEnrollment ?? false) ? (request()->routeIs('participant.*.collaboration.trainings') ? 'collaboration' : 'participant') : 'landing'), 'q' => request('q'), 'program' => request('program'), 'pelatihan' => request('pelatihan')]);
             $platformLabel = \App\Models\Training::PROGRAM_SPACES[$training->program_space] ?? 'Integral';
             $platformLogo = match ($training->program_space) {
                 'sistapraja' => 'assets/img/icons/sistapraja.png',
@@ -25,29 +26,13 @@
             };
         @endphp
         <div class="col-sm-6 col-lg-4">
-            <article class="card h-100 overflow-hidden border-0 shadow-sm public-training-card">
+            <a href="{{ $overviewUrl }}" class="card h-100 overflow-hidden border-0 shadow-sm public-training-card text-decoration-none" aria-label="Lihat detail {{ $training->nama_pelatihan }}">
                 <div class="public-training-cover">
                     <img src="{{ $thumbnail }}" alt="" loading="lazy" class="w-100 d-block public-training-image" style="aspect-ratio:16/9;object-fit:cover;background:#e9f4ed">
                     <span class="catalog-card-status catalog-card-status-{{ $tone }}"><i class="bx bx-{{ $tone === 'success' ? 'pulse' : ($tone === 'warning' ? 'calendar' : 'check-circle') }}" aria-hidden="true"></i>{{ $status }}</span>
-                    @if($enrollment?->registration_status === 'approved')
-                        <div class="public-training-register">
-                            <a href="{{ route($isProgramSpace ? 'participant.learning.room' : 'participant.training.show', $training) }}" class="btn btn-sm btn-success"
-                               aria-label="Buka Ruang Belajar {{ $training->nama_pelatihan }}">{{ $isProgramSpace ? 'Buka Ruang Belajar' : 'Detail Pelatihan' }}</a>
-                        </div>
-                    @elseif($period === 'open' && !$isProgramSpace && (!$enrollment || $enrollment->registration_status === 'rejected'))
-                        <div class="public-training-register">
-                            <a href="{{ route('participant.special-registration', $training) }}" class="btn btn-sm btn-success">
-                                <i class="bx bx-key me-1" aria-hidden="true"></i>Daftar dengan Token
-                            </a>
-                        </div>
-                    @elseif($period === 'open' && $canRegister && !$enrollment)
-                        <div class="public-training-register">
-                            <a href="{{ (isset($registrationPortal) && auth()->guest()
-                                ? route('login', ['portal' => $registrationPortal, 'program' => $training->proper_uid])
-                                : route('participant.program-registration', $training->proper_uid)) }}" class="btn btn-sm btn-success"
-                               aria-label="Daftar Pelatihan {{ $training->nama_pelatihan }}">Daftar Pelatihan</a>
-                        </div>
-                    @endif
+                    <div class="public-training-register">
+                        <span class="btn btn-sm btn-success"><i class="bx bx-book-open me-1" aria-hidden="true"></i>Lihat Detail</span>
+                    </div>
                 </div>
                 <div class="card-body p-4">
                     <div class="d-flex flex-wrap gap-1 mb-2 catalog-card-tags">
@@ -96,7 +81,7 @@
                             loading="lazy" class="flex-shrink-0" style="object-fit: contain">
                     @endif
                 </div>
-            </article>
+            </a>
         </div>
     @empty
         <div class="col-12 text-center text-muted py-4">{{ filled($search ?? '') ? 'Pelatihan tidak ditemukan.' : 'Belum ada pelatihan.' }}</div>

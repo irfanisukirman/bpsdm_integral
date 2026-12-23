@@ -2,6 +2,9 @@
     $staffComplaints = in_array(auth()->user()->role, \App\Models\ComplaintTicket::STAFF_ROLES, true);
     $waitingComplaints = $navbarNotifications->firstWhere('id', 'complaint-waiting')['waiting'] ?? 0;
     $otherNotifications = $navbarNotifications->reject(fn ($item) => $item['id'] === 'complaint-waiting');
+    $feedNotifications = $otherNotifications->filter(fn ($item) => str_starts_with($item['id'],'wiscoverse-feed-'))
+        ->sortByDesc(fn ($item) => (int) substr($item['id'],strlen('wiscoverse-feed-')))->values();
+    $baseNotifications = $otherNotifications->reject(fn ($item) => str_starts_with($item['id'],'wiscoverse-feed-'));
 @endphp
 <nav class="layout-navbar container-xxl navbar navbar-expand-xl navbar-detached align-items-center bg-navbar-theme" id="layout-navbar">
     <!-- Tombol Menu untuk Mobile -->
@@ -63,27 +66,22 @@
                                     </div>
                                 </a>
                             @endif
-                            @forelse($otherNotifications->take(6) as $notification)
-                                <a class="dropdown-item px-3 py-3 border-bottom text-wrap" href="{{ $notification['url'] }}">
-                                    <div class="d-flex gap-3">
-                                        <span class="avatar avatar-sm flex-shrink-0">
-                                            <span class="avatar-initial rounded-circle bg-label-{{ $notification['level'] }}">
-                                                <i class="bx {{ $notification['icon'] }}"></i>
-                                            </span>
-                                        </span>
-                                        <span>
-                                            <span class="d-block fw-semibold text-dark">{{ $notification['title'] }}</span>
-                                            <small class="text-muted d-block" style="line-height:1.35">{{ $notification['message'] }}</small>
-                                        </span>
-                                    </div>
-                                </a>
-                            @empty
-                                <div class="text-center px-4 py-5" data-notification-empty @if($waitingComplaints) hidden @endif>
-                                    <i class="bx bx-check-circle text-success fs-1"></i>
-                                    <p class="fw-semibold mb-0 mt-2">Semua sudah selesai</p>
-                                    <small class="text-muted">Tidak ada tugas baru.</small>
-                                </div>
-                            @endforelse
+                            <div data-feed-notification-list
+                                 data-endpoint="{{ route('notifications.wiscoverse-feed') }}"
+                                 data-base-count="{{ $baseNotifications->count() }}"
+                                 data-feed-count="{{ $feedNotifications->count() }}">
+                                @foreach($feedNotifications->take(6) as $notification)
+                                    @include('layouts.notification-entry',['notification'=>$notification])
+                                @endforeach
+                            </div>
+                            @foreach($baseNotifications->take(6) as $notification)
+                                @include('layouts.notification-entry',['notification'=>$notification])
+                            @endforeach
+                            <div class="text-center px-4 py-5" data-notification-empty @if($navbarNotifications->isNotEmpty()) hidden @endif>
+                                <i class="bx bx-check-circle text-success fs-1"></i>
+                                <h6 class="mt-2 mb-1">Semua sudah selesai</h6>
+                                <small class="text-muted">Belum ada notifikasi baru.</small>
+                            </div>
                         </div>
                     </li>
                     <li class="p-2">

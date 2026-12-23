@@ -239,21 +239,6 @@
             const savedDistrict = @json(old('kecamatan', auth()->user()->kecamatan));
             const savedVillage = @json(old('kelurahan', auth()->user()->kelurahan));
             const wilayahBaseUrl = 'https://www.emsifa.com/api-wilayah-indonesia/api';
-            // Inisialisasi Select2 ke semua dropdown wilayah
-            function initSelect2(element, placeholderText) {
-                element.select2({
-                    theme: 'bootstrap-5',
-                    placeholder: placeholderText,
-                    allowClear: true,
-                    width: '100%'
-                });
-            }
-
-            initSelect2($provSelect, '-- Pilih / Cari Provinsi --');
-            initSelect2($kabSelect, 'Pilih Provinsi Terlebih Dahulu');
-            initSelect2($kecSelect, 'Pilih Kabupaten Terlebih Dahulu');
-            initSelect2($kelSelect, 'Pilih Kecamatan Terlebih Dahulu');
-
             const residence = document.getElementById('profileResidence');
             let provinces = [];
 

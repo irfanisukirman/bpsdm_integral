@@ -21,10 +21,14 @@
     <link rel="stylesheet" href="{{ asset('assets/vendor/css/core.css') }}" />
     <link rel="stylesheet" href="{{ asset('assets/vendor/css/theme-default.css') }}" />
     
+    <link rel="stylesheet" href="{{ asset('assets/css/wiscoverse.css') }}?v=20261222-tabs2">
     <!-- Animate.css & AOS -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/animate.css/4.1.1/animate.min.css"/>
 
     <style>
+        @media (min-width: 1200px) and (max-width: 1399.98px) {
+            .navbar-custom .navbar-nav .nav-link { padding-inline: .5rem !important; font-size: .85rem; white-space: nowrap; }
+        }
         /* Smooth Scroll */
         html {
             scroll-behavior: smooth;
@@ -485,7 +489,7 @@
         }    </style>
     <link rel="stylesheet" href="{{ asset('assets/css/integral-welcome.css') }}?v=20261220-registration-period">
     <link rel="stylesheet" href="{{ asset('assets/css/integral-public-footer.css') }}">
-    <link rel="stylesheet" href="{{ asset('assets/css/integral-public-training.css') }}?v=20261220-registration-period">
+    <link rel="stylesheet" href="{{ asset('assets/css/integral-public-training.css') }}?v=20261223-overview">
     <link rel="stylesheet" href="{{ asset('assets/css/integral-public-motion.css') }}?v=20261118-page-logo">
     <link rel="stylesheet" href="{{ asset('assets/css/integral-page-loader.css') }}?v=20261118-logo-spin-large">
     @if($showComplaintWidget)
@@ -516,8 +520,9 @@
                     <li class="nav-item">
                         <a class="nav-link fw-semibold px-3" href="#daftar-pelatihan">Daftar Pelatihan</a>
                     </li>
-                    <li class="nav-item"><a class="nav-link fw-semibold px-3" href="#integrasi-aplikasi">Aplikasi Utama</a></li>
+                    <li class="nav-item"><a class="nav-link fw-semibold px-3" href="#pengetahuan">Pengetahuan</a></li>
                     <li class="nav-item"><a class="nav-link fw-semibold px-3" href="#kolaborasi">Kolaborasi</a></li>
+                    <li class="nav-item"><a class="nav-link fw-semibold px-3" href="#integrasi-aplikasi">Aplikasi Utama</a></li>
                     <li class="nav-item"><a class="nav-link fw-semibold px-3" href="#kalender-kegiatan">Kalender</a></li>
                     <li class="nav-item"><a class="nav-link fw-semibold px-3" href="{{ route('public.asset-rentals.index') }}">Reservasi Fasilitas</a></li>
                 </ul>
@@ -568,6 +573,29 @@
     </section>
 
     @include('partials.public-training-list')
+    @include('wiscoverse.public-catalog')
+
+    <section id="kolaborasi" class="py-5" style="scroll-margin-top: 5rem">
+        <div class="container py-3">
+            <h2 class="fw-bold mb-2">Kolaborasi</h2>
+            <p class="text-muted mb-4">Jelajahi portal pembelajaran mitra kami.</p>
+            <div class="row g-3">
+                @forelse($collaborators as $organizer)
+                    <div class="col-12 col-sm-6 col-lg-4">
+                        <a href="{{ route('organizer.portal', $organizer->portal_slug) }}" class="card border-0 shadow-sm h-100 text-decoration-none">
+                            <div class="card-body d-flex align-items-center gap-3">
+                                <img src="{{ $organizer->logo_url }}" alt="" width="56" height="56" loading="lazy" class="rounded border flex-shrink-0 p-1" style="object-fit: contain;">
+                                <span class="fw-bold text-dark text-break">{{ $organizer->name }}</span>
+                                <i class="bx bx-right-arrow-alt ms-auto fs-4 text-success" aria-hidden="true"></i>
+                            </div>
+                        </a>
+                    </div>
+                @empty
+                    <p class="text-muted mb-0">Belum ada portal kolaborasi yang ditampilkan.</p>
+                @endforelse
+            </div>
+        </div>
+    </section>
 
     {{-- INTEGRASI APLIKASI --}}
     <section id="integrasi-aplikasi" class="integration-section py-5">
@@ -601,28 +629,6 @@
                 @endforeach
             </div>
 
-        </div>
-    </section>
-
-    <section id="kolaborasi" class="py-5" style="scroll-margin-top: 5rem">
-        <div class="container py-3">
-            <h2 class="fw-bold mb-2">Kolaborasi</h2>
-            <p class="text-muted mb-4">Jelajahi portal pembelajaran mitra kami.</p>
-            <div class="row g-3">
-                @forelse($collaborators as $organizer)
-                    <div class="col-12 col-sm-6 col-lg-4">
-                        <a href="{{ route('organizer.portal', $organizer->portal_slug) }}" class="card border-0 shadow-sm h-100 text-decoration-none">
-                            <div class="card-body d-flex align-items-center gap-3">
-                                <img src="{{ $organizer->logo_url }}" alt="" width="56" height="56" loading="lazy" class="rounded border flex-shrink-0 p-1" style="object-fit: contain;">
-                                <span class="fw-bold text-dark text-break">{{ $organizer->name }}</span>
-                                <i class="bx bx-right-arrow-alt ms-auto fs-4 text-success" aria-hidden="true"></i>
-                            </div>
-                        </a>
-                    </div>
-                @empty
-                    <p class="text-muted mb-0">Belum ada portal kolaborasi yang ditampilkan.</p>
-                @endforelse
-            </div>
         </div>
     </section>
 

@@ -10,7 +10,7 @@
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button>
             </div>
             <div class="modal-body">
-                <p class="text-muted small">Pilih kelompok peserta untuk mengunduh waktu penyelesaian dan nilai setiap aktivitas di Excel.</p>
+                <p class="text-muted small">Pilih instansi atau kabupaten/kota untuk mengunduh waktu penyelesaian, nilai aktivitas, serta rincian unit kerja dan subunit peserta di Excel.</p>
                 <div class="d-grid gap-3">
                     @foreach([
                         'perangkat-daerah' => ['Perangkat Daerah / Instansi', $workplaces],

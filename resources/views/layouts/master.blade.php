@@ -135,6 +135,7 @@
     <!-- Main JS -->
     <script src="{{ asset('assets/js/main.js') }}?v=20261119-sidebar-motion"></script>
     <script src="{{ asset('assets/js/integral-complaints.js') }}?v=20" defer></script>
+    <script src="{{ asset('assets/js/wiscoverse-notifications.js') }}?v=1" defer></script>
 
     @stack('js')
     @stack('scripts')

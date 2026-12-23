@@ -8,7 +8,7 @@
 @section('title', $platform)
 
 @push('css')
-    <link rel="stylesheet" href="{{ asset('assets/css/integral-public-training.css') }}?v=20261220-registration-period">
+    <link rel="stylesheet" href="{{ asset('assets/css/integral-public-training.css') }}?v=20261223-overview">
 @endpush
 
 @section('content')

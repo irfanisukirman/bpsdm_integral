@@ -134,5 +134,6 @@
 
     <script src="{{ asset('assets/js/integral-profile-onboarding.js') }}"></script>
     @stack('form_js')
+    <script src="{{ asset('assets/js/integral-profile-select-search.js') }}?v=1"></script>
 </body>
 </html>

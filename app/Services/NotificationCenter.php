@@ -84,6 +84,7 @@ class NotificationCenter
                 $knowledge->title, $knowledge->status === 'pending' ? 'warning' : 'info', 'bx-book-open',
                 route('wiscoverse.show',$knowledge), 'Buka pengetahuan'));
         }
+        $items = $items->merge($this->wiscoverseFeedItems($user));
         $weight = ['danger' => 1, 'warning' => 2, 'info' => 3, 'success' => 4];
 
         return $items->sortBy(fn ($item) => sprintf(
@@ -94,6 +95,46 @@ class NotificationCenter
         ))->values();
     }
 
+    public function wiscoverseFeedSummary(User $user): array
+    {
+        $groups = \App\Models\WiscoverseFeedNotification::unreadFor($user)
+            ->selectRaw('post_id,type,MAX(id) AS latest_id,COUNT(*) AS unread_count')
+            ->groupBy('post_id','type');
+        $count = \Illuminate\Support\Facades\DB::query()->fromSub(clone $groups,'feed_notification_groups')->count();
+        $latest = $groups->orderByDesc('latest_id')->limit(6)->get();
+
+        return ['count'=>$count,'items'=>$this->feedNotificationItems($latest)];
+    }
+
+    public function wiscoverseFeedItems(User $user): Collection
+    {
+        $groups = \App\Models\WiscoverseFeedNotification::unreadFor($user)
+            ->selectRaw('post_id,type,MAX(id) AS latest_id,COUNT(*) AS unread_count')
+            ->groupBy('post_id','type')->orderByDesc('latest_id')->get();
+
+        return $this->feedNotificationItems($groups);
+    }
+
+    private function feedNotificationItems(Collection $groups): Collection
+    {
+        $events = \App\Models\WiscoverseFeedNotification::whereKey($groups->pluck('latest_id')->all())
+            ->with(['actor:id,name','post:id,title,body'])->get()->keyBy('id');
+
+        return $groups->map(function ($group) use ($events) {
+            $event = $events->get($group->latest_id);
+            if (!$event || !$event->post) return null;
+            $like = $event->type === 'like';
+            $name = $event->actor?->name ?? 'Pengguna Integral';
+            $title = $event->post->title ?: \Illuminate\Support\Str::limit($event->post->body,70);
+            $others = $group->unread_count > 1 ? ' dan '.($group->unread_count-1).' interaksi lainnya' : '';
+            $url = route('wiscoverse.index',['tab'=>'feed','post'=>$event->post_id]);
+            if (!$like) $url .= '#comments-'.$event->post_id;
+            return $this->item('wiscoverse-feed-'.$event->id,
+                $like ? 'Feed Anda disukai' : 'Komentar baru pada feed',
+                $name.$others.($like ? ' menyukai feed ' : ' mengomentari feed ').$title.'.',
+                'success',$like ? 'bx-heart' : 'bx-comment',$url,'Buka feed');
+        })->filter()->values();
+    }
     public function unreadComplaintReplies(User $user): Collection
     {
         $read = NotificationRead::where('user_id', $user->id)
@@ -546,6 +587,7 @@ class NotificationCenter
     private function menuFor(string $id): ?string
     {
         return match (true) {
+            str_starts_with($id, 'wiscoverse-feed-') => 'wiscoverse_feed',
             str_starts_with($id, 'wiscoverse-') => 'wiscoverse',
             str_starts_with($id, 'electronic-signature-') => 'electronic_signatures',
             str_starts_with($id, 'asset-rentals-') => 'asset_rentals',

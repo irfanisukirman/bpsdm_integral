@@ -82,6 +82,14 @@ Route::post('hotline/tracking/{token}', [HotlineController::class, 'replyTrackin
 Route::get('penyelenggara/{slug}', [\App\Http\Controllers\LearningOrganizerController::class, 'portal'])
     ->where('slug', '[a-z0-9-]+')->name('organizer.portal');
 Route::get('/', [App\Http\Controllers\LandingController::class, 'index'])->name('landing');
+Route::get('/pelatihan/{training}/ringkasan', [App\Http\Controllers\TrainingOverviewController::class, 'show'])->whereNumber('training')->name('public.training.overview');
+Route::prefix('pengetahuan')->name('public.wiscoverse.')->controller(\App\Http\Controllers\WiscoverseController::class)->group(function () {
+    Route::get('{knowledge}', 'publicShow')->whereNumber('knowledge')->name('show');
+    Route::get('{knowledge}/thumbnail', 'thumbnail')->whereNumber('knowledge')->name('thumbnail');
+    Route::get('{knowledge}/rangkuman/gambar/{imageKey}', 'summaryImage')->whereNumber('knowledge')->whereUuid('imageKey')->name('summary-image');
+    Route::get('{knowledge}/file/{file}', 'download')->whereNumber(['knowledge','file'])->name('download');
+    Route::get('{knowledge}/preview/{file}', 'preview')->whereNumber(['knowledge','file'])->name('preview');
+});
 Route::get('kuis-akhir/{quiz:public_token}', [EvaluationLevel2Controller::class, 'publicQuiz'])
     ->whereUuid('quiz')->name('public.final-quiz.show');
 Route::post('kuis-akhir/{quiz:public_token}/verifikasi', [EvaluationLevel2Controller::class, 'verifyPublicQuiz'])
@@ -200,12 +208,16 @@ Route::middleware(['auth'])->group(function () {
         Route::post('{knowledge}/kirim', 'submit')->whereNumber('knowledge')->name('submit');
         Route::post('{knowledge}/review', 'review')->whereNumber('knowledge')->name('review');
         Route::post('{knowledge}/simpan', 'favorite')->whereNumber('knowledge')->name('favorite');
+        Route::get('{knowledge}/thumbnail', 'thumbnail')->whereNumber('knowledge')->name('thumbnail');
+        Route::get('{knowledge}/rangkuman/gambar/{imageKey}', 'summaryImage')->whereNumber('knowledge')->whereUuid('imageKey')->name('summary-image');
         Route::get('{knowledge}/file/{file}', 'download')->whereNumber(['knowledge','file'])->name('download');
         Route::get('{knowledge}/preview/{file}', 'preview')->whereNumber(['knowledge','file'])->name('preview');
     });
     Route::prefix('wiscoverse/feed')->name('wiscoverse.feed.')->controller(\App\Http\Controllers\WiscoverseFeedController::class)->group(function () {
+        Route::get('buat', 'create')->name('create');
         Route::post('/', 'store')->middleware('throttle:15,1')->name('store');
         Route::get('{post}/foto', 'photo')->name('photo');
+        Route::get('{post}/gambar/{imageKey}', 'inlineImage')->whereNumber('post')->whereUuid('imageKey')->name('inline-image');
         Route::get('{post}', 'show')->whereNumber('post')->name('show');
         Route::post('{post}/reaksi/{reaction}', 'react')->middleware('throttle:60,1')->name('react');
         Route::post('{post}/komentar', 'comment')->middleware('throttle:30,1')->name('comment');
@@ -254,6 +266,14 @@ Route::middleware(['auth'])->group(function () {
     Route::post('pengaturan/instansi-import', [WorkforceMasterController::class, 'importInstitutions'])->name('workforce-masters.institutions.import');
     Route::put('pengaturan/instansi/{institution}', [WorkforceMasterController::class, 'updateInstitution'])->name('workforce-masters.institutions.update');
     Route::delete('pengaturan/instansi/{institution}', [WorkforceMasterController::class, 'destroyInstitution'])->name('workforce-masters.institutions.destroy');
+    Route::get('pengaturan/instansi/{institution}/unit', [WorkforceMasterController::class, 'indexUnits'])->name('workforce-masters.units.index');
+    Route::post('pengaturan/unit-instansi/{parent}/subunit', [WorkforceMasterController::class, 'storeSubunit'])->name('workforce-masters.units.subunit.store');
+    Route::post('pengaturan/instansi/{institution}/unit', [WorkforceMasterController::class, 'storeUnit'])->name('workforce-masters.units.store');
+    Route::put('pengaturan/unit-instansi/{unit}', [WorkforceMasterController::class, 'updateUnit'])->name('workforce-masters.units.update');
+    Route::delete('pengaturan/unit-instansi/{unit}', [WorkforceMasterController::class, 'destroyUnit'])->name('workforce-masters.units.destroy');
+    Route::post('pengaturan/instansi-eksternal/{kind}', [WorkforceMasterController::class, 'storeExternalOption'])->name('workforce-masters.external.store');
+    Route::put('pengaturan/instansi-eksternal/{option}', [WorkforceMasterController::class, 'updateExternalOption'])->name('workforce-masters.external.update');
+    Route::delete('pengaturan/instansi-eksternal/{option}', [WorkforceMasterController::class, 'destroyExternalOption'])->name('workforce-masters.external.destroy');
     Route::post('pengaturan/status-kepegawaian', [WorkforceMasterController::class, 'storeStatus'])->name('workforce-masters.statuses.store');
     Route::put('pengaturan/status-kepegawaian/{status}', [WorkforceMasterController::class, 'updateStatus'])->name('workforce-masters.statuses.update');
     Route::delete('pengaturan/status-kepegawaian/{status}', [WorkforceMasterController::class, 'destroyStatus'])->name('workforce-masters.statuses.destroy');
@@ -377,6 +397,7 @@ Route::middleware(['auth'])->group(function () {
     Route::put('agendas/{agenda}', [AgendaController::class, 'update'])->name('agendas.update');
     Route::delete('agendas/{agenda}', [AgendaController::class, 'destroy'])->name('agendas.destroy');
     Route::get('/notifications', [NotificationController::class, 'index'])->name('notifications.index');
+    Route::get('/notifications/wiscoverse-feed', [NotificationController::class, 'wiscoverseFeedUpdates'])->middleware('throttle:30,1')->name('notifications.wiscoverse-feed');
     Route::get('/notifications/asset-loans/{loan}/{status}', [NotificationController::class, 'openAssetLoan'])->where('status', 'approved|revision|rejected')->name('notifications.asset-loan.open');
     Route::get('/trainings/{training}/forum', [TrainingForumController::class, 'index'])->name('training.forum.index');
     Route::get('/trainings/{training}/forum/messages', [TrainingForumController::class, 'messages'])->name('training.forum.messages');
@@ -796,10 +817,7 @@ Route::middleware(['auth'])->group(function () {
     Route::get('alumni', [AlumniController::class, 'index'])->name('alumni.index');
         
 
-    // --- 3. RUTE KHUSUS PESERTA (Sudah Login & Role Participant) ---
-    Route::middleware(['can:isParticipant'])->prefix('participant')->group(function () {
-        Route::get('/dashboard', [ParticipantController::class, 'index'])->name('participant.dashboard');
-        Route::get('/trainings', [ParticipantController::class, 'availableTrainings'])->name('participant.trainings');
+    Route::prefix('participant')->group(function () {
         Route::get('/sistapraja', [ParticipantController::class, 'publicTrainings'])->defaults('program_space', 'sistapraja')->name('participant.sistapraja');
         Route::get('/my-talenta-jabar', [ParticipantController::class, 'publicTrainings'])->defaults('program_space', 'my-talenta-jabar')->name('participant.my-talenta-jabar');
         foreach (array_keys(\App\Models\Training::PROGRAM_SPACES) as $space) {
@@ -809,6 +827,12 @@ Route::middleware(['auth'])->group(function () {
                 ->where('organizerSlug', '[a-z0-9-]+')->defaults('program_space', $space)
                 ->name('participant.'.$space.'.collaboration.trainings');
         }
+    });
+
+    // --- 3. RUTE KHUSUS PESERTA (Sudah Login & Role Participant) ---
+    Route::middleware(['can:isParticipant'])->prefix('participant')->group(function () {
+        Route::get('/dashboard', [ParticipantController::class, 'index'])->name('participant.dashboard');
+        Route::get('/trainings', [ParticipantController::class, 'availableTrainings'])->name('participant.trainings');
         Route::get('/pendaftaran-khusus/{training}', [ParticipantController::class, 'specialRegistration'])->name('participant.special-registration');
         Route::post('/pendaftaran-khusus/{training}', [ParticipantController::class, 'enrollByCode'])
             ->middleware('throttle:10,1')->name('participant.special-registration.store');

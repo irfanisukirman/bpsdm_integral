@@ -31,13 +31,14 @@ class TrainingProgramSpaceTest extends TestCase
         $url = route('participant.special-registration', $training);
         $post = route('participant.special-registration.store', $training);
         $catalog = ['program' => 'pelatihan'];
-        $this->get('/?program=pelatihan')->assertOk()->assertSee('Kelas Khusus Token')->assertSee($url);
+        $this->get('/?program=pelatihan')->assertOk()->assertSee('Kelas Khusus Token')->assertSee(route('public.training.overview', $training))->assertDontSee($url);
+        $this->get(route('public.training.overview', $training))->assertOk()->assertSee($url)->assertDontSee($training->invitation_code);
         $this->get($url)->assertRedirect(route('login'));
         $this->actingAs($learner)->get(route('participant.sistapraja', $catalog))
-            ->assertOk()->assertSee('Blended Learning')->assertSee('Kelas Khusus Token')->assertSee($url);
+            ->assertOk()->assertSee('Blended Learning')->assertSee('Kelas Khusus Token')->assertSee(route('public.training.overview', $training))->assertDontSee($url);
         $learner->update(['profile_category' => 'public']);
         $this->actingAs($learner->fresh())->get(route('participant.my-talenta-jabar', $catalog))
-            ->assertOk()->assertSee('Kelas Khusus Token')->assertSee($url);
+            ->assertOk()->assertSee('Kelas Khusus Token')->assertSee(route('public.training.overview', $training))->assertDontSee($url);
         $this->get($url)->assertOk()->assertSee('Token Undangan')->assertDontSee($training->invitation_code);
         $files = fn () => [
             'biodata' => \Illuminate\Http\UploadedFile::fake()->create('biodata.pdf', 10, 'application/pdf'),
@@ -434,7 +435,7 @@ class TrainingProgramSpaceTest extends TestCase
             $this->assertSame('webinar', $training->fresh()->metode);
             $detail = route('trainings.program-details', $training);
             $this->get($list)->assertOk()->assertSee($name)->assertSee($detail)
-                ->assertSeeInOrder(['Kelola Alumni', 'Pembelajaran Mandiri dan Micro Teaching', 'Sistapraja', 'MyTalentaJabar']);
+                ->assertSeeInOrder(['Jadwal Pengajar</div>', 'Monitoring Jadwal Harian</div>', 'Kelola Alumni</div>', 'Pembelajaran Mandiri dan Micro Teaching', 'Kelola Sistapraja</div>', 'Kelola MyTalentaJabar</div>', 'Wiscoverse</div>'], false);
             $room = route($space.'.kelas.manage', $training);
             $this->get(route('trainings.manage', $training))->assertRedirect($detail);
             $this->get(route('learning.manage', $training))->assertNotFound();

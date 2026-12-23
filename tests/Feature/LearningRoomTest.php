@@ -579,7 +579,11 @@ class LearningRoomTest extends TestCase
         $this->actingAs($admin);
 
         $municipality = \App\Models\InstitutionMunicipality::firstOrFail();
-        $learner->update(['institution_municipality_id' => $municipality->id, 'instansi' => 'Dinas Uji']);
+        $institution = \App\Models\Institution::firstOrCreate(['name' => 'Dinas Uji']);
+        $branch = \App\Models\InstitutionUnit::create(['institution_id' => $institution->id, 'name' => 'KCD I']);
+        $school = \App\Models\InstitutionUnit::create(['institution_id' => $institution->id, 'parent_id' => $branch->id, 'name' => 'SMAN Uji']);
+        $learner->update(['institution_municipality_id' => $municipality->id, 'instansi' => 'Dinas Uji',
+            'institution_id' => $institution->id, 'institution_unit_id' => $school->id]);
         $group = route('learning.progress.export', [$training, 'kabupaten-kota']);
         $this->actingAs($learner)->get($group)->assertForbidden();
         $file = $this->actingAs($admin)->get($group)->assertDownload('progres-ruang-belajar-'.$training->id.'-kabupaten-kota.xlsx');
@@ -592,15 +596,21 @@ class LearningRoomTest extends TestCase
         $rows = collect($sheet->toArray())->keyBy(0);
         $this->assertSame($municipality->name, $rows['Peserta Uji'][2]);
         $this->assertSame('199712122024211007', $rows['Peserta Uji'][1]);
-        $this->assertSame('75%', $rows['Peserta Uji'][6]);
-        $this->assertStringEndsWith(' / Video Tambahan', $sheet->getCell('K1')->getValue());
-        $this->assertSame('0%', $rows['Peserta Belum Kirim'][6]);
-        $this->assertNull($rows['Peserta Belum Kirim'][7]);
-        $this->assertMatchesRegularExpression('~^\d{2}/\d{2}/\d{4} \d{2}:\d{2} WIB$~', $rows['Peserta Uji'][7]);
+        $this->assertSame('Unit Kerja / Cabang', $sheet->getCell('E1')->getValue());
+        $this->assertSame('Subunit Kerja', $sheet->getCell('F1')->getValue());
+        $this->assertSame('KCD I', $rows['Peserta Uji'][4]);
+        $this->assertSame('SMAN Uji', $rows['Peserta Uji'][5]);
+        $this->assertNull($rows['Peserta Belum Kirim'][4]);
+        $this->assertNull($rows['Peserta Belum Kirim'][5]);
+        $this->assertSame('75%', $rows['Peserta Uji'][8]);
+        $this->assertStringEndsWith(' / Video Tambahan', $sheet->getCell('M1')->getValue());
+        $this->assertSame('0%', $rows['Peserta Belum Kirim'][8]);
+        $this->assertNull($rows['Peserta Belum Kirim'][9]);
+        $this->assertMatchesRegularExpression('~^\d{2}/\d{2}/\d{4} \d{2}:\d{2} WIB$~', $rows['Peserta Uji'][9]);
         $gradeRows = collect($grades->toArray(null, true, false))->keyBy(0);
-        $this->assertEquals([100, 100, 91, 0], array_slice($gradeRows['Peserta Uji'], 4));
-        $this->assertEquals([0, 0, 0, 0], array_slice($gradeRows['Peserta Belum Kirim'], 4));
-        $this->assertSame('n', $grades->getCell('G3')->getDataType());
+        $this->assertEquals([100, 100, 91, 0], array_slice($gradeRows['Peserta Uji'], 6));
+        $this->assertEquals([0, 0, 0, 0], array_slice($gradeRows['Peserta Belum Kirim'], 6));
+        $this->assertSame('n', $grades->getCell('I3')->getDataType());
         $this->assertNotNull($submission->fresh()->automatic_completed_at);
         $byWorkplace = $this->get(route('learning.progress.export', [$training, 'perangkat-daerah']))
             ->assertDownload('progres-ruang-belajar-'.$training->id.'-perangkat-daerah.xlsx');
@@ -615,6 +625,8 @@ class LearningRoomTest extends TestCase
             $this->assertSame(2, $filteredSheet->getHighestDataRow());
             $this->assertSame('Peserta Uji', $filteredSheet->getCell('A2')->getValue());
             $this->assertSame($groupName, $filteredSheet->getCell('C2')->getValue());
+            $this->assertSame('KCD I', $filteredSheet->getCell('E2')->getValue());
+            $this->assertSame('SMAN Uji', $filteredSheet->getCell('F2')->getValue());
         }
 
 

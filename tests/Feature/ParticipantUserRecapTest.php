@@ -24,8 +24,10 @@ class ParticipantUserRecapTest extends TestCase
         $admin = User::factory()->create(['role' => 'superadmin']);
         $institution = Institution::firstOrCreate(['name' => 'Dinas Provinsi Uji']);
         $municipality = InstitutionMunicipality::where('name', 'Kabupaten Bandung')->firstOrFail();
+        $branch = \App\Models\InstitutionUnit::create(['institution_id' => $institution->id, 'name' => 'KCD Uji']);
+        $school = \App\Models\InstitutionUnit::create(['institution_id' => $institution->id, 'parent_id' => $branch->id, 'name' => 'Sekolah Uji']);
         $provinceUser = User::factory()->create([
-            'name' => 'Peserta Provinsi Uji', 'role' => 'participant', 'institution_id' => $institution->id,
+            'name' => 'Peserta Provinsi Uji', 'role' => 'participant', 'institution_id' => $institution->id, 'institution_unit_id' => $school->id,
             'nip' => '199001012020011001', 'nik' => '3201010101900001',
         ]);
         $localUser = User::factory()->create([
@@ -84,15 +86,18 @@ class ParticipantUserRecapTest extends TestCase
             ->assertSee($localUser->name)->assertSee('Dinas Daerah Uji')->assertSee($municipality->name)
             ->assertDontSee('KOTA DEPOK', false)->assertDontSee($provinceUser->name);
 
+        $this->get(route('users.index', $recap + ['group_id' => $institution->id, 'unit_id' => $branch->id]))
+            ->assertOk()->assertSee('KCD Uji / Sekolah Uji')->assertSee($provinceUser->name)->assertDontSee($emptyUser->name);
+
         $response = $this->post(route('users.recap.export', [
-            'group_id' => $institution->id, 'search' => $provinceUser->name,
+            'group_id' => $institution->id, 'unit_id' => $branch->id, 'search' => $provinceUser->name,
         ]))->assertDownload('rekap-peserta-instansi-batch-1.xlsx');
         $sheet = IOFactory::load($response->baseResponse->getFile()->getPathname())->getActiveSheet();
-        $this->assertSame(['Nama', 'NIP', 'NIK', 'Nama Instansi', 'Pelatihan yang Diikuti'], $sheet->toArray()[0]);
+        $this->assertSame(['Nama', 'NIP', 'NIK', 'Nama Instansi', 'Unit Kerja / Subunit', 'Pelatihan yang Diikuti'], $sheet->toArray()[0]);
         $this->assertSame([$provinceUser->name, $provinceUser->nip, $provinceUser->nik, $institution->name],
             array_slice($sheet->toArray()[1], 0, 4));
         $this->assertEqualsCanonicalizing(['Presensi Uji', 'Evaluasi Uji', 'Forum Uji'],
-            explode("\n", $sheet->getCell('E2')->getValue()));
+            explode("\n", $sheet->getCell('F2')->getValue()));
         $this->assertSame(2, $sheet->getHighestDataRow());
 
         $response = $this->post(route('users.recap.export', [

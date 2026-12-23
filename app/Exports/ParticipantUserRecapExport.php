@@ -28,6 +28,7 @@ class ParticipantUserRecapExport extends StringValueBinder implements FromGenera
                 $participant['nik'] ?: '—',
                 ...($this->byMunicipality ? [$participant['municipality'] ?: '—'] : []),
                 $participant['institution'] ?: '—',
+                ...($this->byMunicipality ? [] : [$participant['unit'] ?? '']),
                 $participant['trainings']->isEmpty()
                     ? 'Belum ada aktivitas tercatat'
                     : $participant['trainings']->pluck('nama_pelatihan')->implode("\n"),
@@ -40,7 +41,7 @@ class ParticipantUserRecapExport extends StringValueBinder implements FromGenera
         return [
             'Nama', 'NIP', 'NIK',
             ...($this->byMunicipality ? ['Kabupaten/Kota'] : []),
-            'Nama Instansi', 'Pelatihan yang Diikuti',
+            'Nama Instansi', ...($this->byMunicipality ? [] : ['Unit Kerja / Subunit']), 'Pelatihan yang Diikuti',
         ];
     }
 
@@ -48,12 +49,12 @@ class ParticipantUserRecapExport extends StringValueBinder implements FromGenera
     {
         return ['A' => 32, 'B' => 23, 'C' => 21] + ($this->byMunicipality
             ? ['D' => 27, 'E' => 38, 'F' => 60]
-            : ['D' => 38, 'E' => 60]);
+            : ['D' => 38, 'E' => 38, 'F' => 60]);
     }
 
     public function styles(Worksheet $sheet): array
     {
-        $lastColumn = $this->byMunicipality ? 'F' : 'E';
+        $lastColumn = 'F';
         $lastRow = $sheet->getHighestRow();
         $sheet->freezePane('A2');
         $sheet->setAutoFilter("A1:{$lastColumn}{$lastRow}");

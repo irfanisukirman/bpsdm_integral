@@ -17,6 +17,11 @@ class NotificationController extends Controller
 
         return view('notifications.index', compact('notifications'));
     }
+    public function wiscoverseFeedUpdates(NotificationCenter $notificationCenter)
+    {
+        return response()->json($notificationCenter->wiscoverseFeedSummary(Auth::user()))
+            ->header('Cache-Control','private, no-store');
+    }
     public function openAssetLoan(AssetLoanRequest $loan, string $status)
     {
         $user = Auth::user();

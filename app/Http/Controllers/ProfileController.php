@@ -27,7 +27,7 @@ class ProfileController extends Controller
         $isEvaluationTeamMember = \Illuminate\Support\Facades\DB::table('post_evaluation_team_user')
             ->where('user_id', $user->id)->exists();
 
-        $municipalities = $user->primaryRole() === 'participant' ? ProfileInstitution::municipalities($user) : collect();
+        $municipalities = ProfileInstitution::municipalities($user);
 
         return view('profile.edit', compact('user', 'employmentStatuses', 'institutions', 'municipalities', 'isEvaluationTeamMember'));
     }
@@ -60,6 +60,10 @@ class ProfileController extends Controller
         $isParticipant = $user->primaryRole() === 'participant';
         $isPublicParticipant = $isParticipant && $user->profile_category === 'public';
 
+        if (!$isParticipant && !$request->has('institution_unit_id') && $request->integer('institution_id') === (int) $user->institution_id) {
+            $request->merge(['institution_unit_id' => $user->institution_unit_id]);
+        }
+
         // 1. Aturan validasi dasar (Ditambahkan field wilayah & kepegawaian)
         $rules = [
             'name'               => 'required|string|max:255',
@@ -73,6 +77,7 @@ class ProfileController extends Controller
             'jabatan'            => 'required|string|max:255',
             'golongan'           => 'nullable|in:I/a,II/a,II/b,II/c,II/d,III/a,III/b,III/c,III/d,IV/a,IV/b,IV/c,V,VI,VII,VIII,IX,X,XI,XII,XIII,XIV',
             'institution_id'     => 'required|exists:institutions,id',
+            'institution_unit_id' => ProfileInstitution::unitRules($request, $user),
             'provinsi'           => 'required|string',
             'kota'               => 'required|string',
             'kecamatan'          => 'required|string',
@@ -82,12 +87,14 @@ class ProfileController extends Controller
             'longitude'          => 'nullable|required_with:latitude|numeric|between:-180,180',
         ];
 
+        if (!$isPublicParticipant) {
+            $rules = array_replace($rules, ProfileInstitution::rules($request, $user));
+        }
         if ($isParticipant) {
             unset($rules['nip_nik']);
             if ($isPublicParticipant) {
-                unset($rules['employment_status_id'], $rules['institution_id'], $rules['jabatan'], $rules['golongan']);
+                unset($rules['employment_status_id'], $rules['institution_id'], $rules['institution_unit_id'], $rules['jabatan'], $rules['golongan']);
             } else {
-                $rules = array_replace($rules, ProfileInstitution::rules($request, $user));
                 $rules['nip'] = ['required', 'digits:18', \Illuminate\Validation\Rule::unique('users', 'nip')->ignore($user->id), \Illuminate\Validation\Rule::unique('users', 'nip_nik')->ignore($user->id)];
             }
             $rules['nik'] = ['required', 'digits:16', \Illuminate\Validation\Rule::unique('users', 'nik')->ignore($user->id), \Illuminate\Validation\Rule::unique('users', 'nip_nik')->ignore($user->id)];
@@ -108,6 +115,7 @@ class ProfileController extends Controller
         }
 
         $validated = $request->validate($rules, [
+            'institution_unit_id.required' => 'Pilih unit kerja yang tersedia pada instansi Anda.',
             'profile_photo.image'    => 'Foto profil harus berupa gambar.',
             'profile_photo.mimes'    => 'Foto profil harus berformat JPG, PNG, atau WebP.',
             'profile_photo.max'      => 'Ukuran foto profil maksimal 5 MB.',
@@ -133,13 +141,7 @@ class ProfileController extends Controller
             $user->jabatan = $request->jabatan;
             $user->golongan = $request->golongan;
             $employmentStatus = \App\Models\EmploymentStatus::where('is_active', true)->findOrFail($request->employment_status_id);
-            if ($isParticipant) {
-                $user->fill(ProfileInstitution::attributes($validated));
-            } else {
-                $institution = \App\Models\Institution::where('is_active', true)->findOrFail($request->institution_id);
-                $user->institution_id = $institution->id;
-                $user->instansi = $institution->name;
-            }
+            $user->fill(ProfileInstitution::attributes($validated));
             $user->employment_status_id = $employmentStatus->id;
             $user->status_kepegawaian = $employmentStatus->name;
         }

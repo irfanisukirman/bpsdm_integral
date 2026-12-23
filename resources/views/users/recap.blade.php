@@ -47,6 +47,23 @@
                     <div class="form-control-plaintext">{{ $organizer->directoryScopeName() ?? 'Lingkup peserta belum ditetapkan' }}</div>
                 </div>
                 @endunless
+                @unless($byMunicipality)
+                    <div class="col-sm-6 col-xl-4">
+                        <label class="form-label fw-semibold" for="recapUnit">Unit Kerja / Subunit</label>
+                        <select name="unit_id" id="recapUnit" class="form-select">
+                            <option value="">Semua unit kerja</option>
+                            @foreach($groups as $group)
+                                @if($units->where('institution_id', $group->id)->isNotEmpty())
+                                    <optgroup label="{{ $group->name }}">
+                                        @foreach($units->where('institution_id', $group->id)->sortBy(fn($unit) => $unit->path($units)) as $unit)
+                                            <option value="{{ $unit->id }}" data-institution="{{ $group->id }}" @selected($unitId === $unit->id)>{{ $unit->path($units) }}</option>
+                                        @endforeach
+                                    </optgroup>
+                                @endif
+                            @endforeach
+                        </select>
+                    </div>
+                @endunless
                 <div class="col-sm-8 col-xl-3">
                     <label class="form-label fw-semibold" for="recapSearch">Cari Peserta</label>
                     <input type="search" class="form-control" name="search" id="recapSearch" value="{{ $search }}" placeholder="Nama, NIP, atau NIK" maxlength="100">
@@ -63,13 +80,14 @@
         <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 px-4 py-3">
             <span class="fw-semibold">{{ number_format($participants->total(), 0, ',', '.') }} peserta</span>
             <div class="d-flex flex-wrap align-items-center gap-3">
-                @if((!$isOrganizerRecap && $groupId) || $search !== '')
+                @if((!$isOrganizerRecap && $groupId) || $unitId || $search !== '')
                     <a href="{{ route($usersIndexRoute, ['tab' => 'rekap-peserta', 'group' => !$isOrganizerRecap && $byMunicipality ? 'kabupaten-kota' : null]) }}">Hapus filter</a>
                 @endif
                 <form method="POST" action="{{ route($recapExportRoute, [
                     'group' => !$isOrganizerRecap && $byMunicipality ? 'kabupaten-kota' : null,
                     'group_id' => $isOrganizerRecap ? null : ($groupId ?: null),
                     'search' => $search !== '' ? $search : null,
+                    'unit_id' => !$byMunicipality && $unitId ? $unitId : null,
                 ]) }}">
                     @csrf
                     <button type="submit" @disabled($isOrganizerRecap && !$participants->total()) class="btn btn-sm btn-outline-primary" aria-describedby="recapExportHelp"><i class="bx bx-download me-1" aria-hidden="true"></i>Unduh Batch Excel</button>
@@ -86,6 +104,7 @@
                         <th scope="col">NIK</th>
                         @if($byMunicipality)<th scope="col">Kabupaten/Kota</th>@endif
                         <th scope="col">Nama Instansi</th>
+                        @unless($byMunicipality)<th scope="col">Unit Kerja / Subunit</th>@endunless
                         <th scope="col">Pelatihan yang Diikuti</th>
                     </tr>
                 </thead>
@@ -97,6 +116,7 @@
                             <td class="text-nowrap">{{ $participant['nik'] ?: '—' }}</td>
                             @if($byMunicipality)<td>{{ $participant['municipality'] ?: '—' }}</td>@endif
                             <td>{{ $participant['institution'] ?: '—' }}</td>
+                            @unless($byMunicipality)<td>{{ $participant['unit'] ?: '–' }}</td>@endunless
                             <td class="participant-recap-trainings">
                                 @if($participant['trainings']->isNotEmpty())
                                     <ul class="mb-0 ps-3">
@@ -110,7 +130,7 @@
                             </td>
                         </tr>
                     @empty
-                        <tr><td colspan="{{ $byMunicipality ? 6 : 5 }}" class="text-center text-muted py-5">Tidak ada peserta yang sesuai dengan filter ini.</td></tr>
+                        <tr><td colspan="6" class="text-center text-muted py-5">Tidak ada peserta yang sesuai dengan filter ini.</td></tr>
                     @endforelse
                 </tbody>
             </table>
@@ -129,4 +149,22 @@
     .participant-recap-trainings { min-width: 230px; }
     .participant-recap-trainings li + li { margin-top: .35rem; }
 </style>
+@endpush
+
+@push('js')
+<script>
+    (() => {
+        const group = document.getElementById('recapGroup');
+        const unit = document.getElementById('recapUnit');
+        if (!group || !unit) return;
+        const sync = () => {
+            for (const option of unit.querySelectorAll('[data-institution]')) {
+                option.hidden = option.disabled = !!group.value && option.dataset.institution !== group.value;
+                if (option.disabled && option.selected) unit.value = '';
+            }
+        };
+        group.addEventListener('change', sync);
+        sync();
+    })();
+</script>
 @endpush

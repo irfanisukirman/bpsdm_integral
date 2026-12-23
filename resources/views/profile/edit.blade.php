@@ -231,14 +231,7 @@
                                 </select>
                                 <div class="form-text">Pilih golongan saat ini sesuai data kepegawaian.</div>
                             </div>
-                            @if($user->primaryRole() === 'participant')
-                                @include('profile.partials.institution-fields')
-                            @else
-                            <div class="mb-3 col-12">
-                                <label class="form-label fw-bold">Instansi / Unit Kerja</label>
-                                <select class="form-select" name="institution_id" required><option value="">-- Pilih Instansi --</option>@foreach($institutions as $institution)<option value="{{$institution->id}}" @selected((string)old('institution_id',$user->institution_id)===(string)$institution->id)>{{$institution->name}}</option>@endforeach</select>
-                            </div>
-                            @endif
+                            @include('profile.partials.institution-fields')
                         </div>
 
                         @endunless
@@ -347,6 +340,8 @@
 </div>
 
 @push('css')
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/select2-bootstrap-5-theme@1.3.0/dist/select2-bootstrap-5-theme.min.css">
 <style>
     #profileAvatarPlaceholder { width: 100px; height: 100px; font-size: 40px; }
     #editProfileButton[hidden], [data-profile-mode="view"] :is([data-profile-edit-only], .form-text) { display: none !important; }
@@ -362,6 +357,8 @@
 @endpush
 
 @push('js')
+<script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
+<script src="{{ asset('assets/js/integral-profile-select-search.js') }}?v=1"></script>
 <script src="{{ asset('assets/js/integral-profile-photo.js') }}?v=2"></script>
 <script>
     (() => {

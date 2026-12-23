@@ -65,7 +65,17 @@ class LandingController extends Controller
         $collaborators = LearningOrganizer::where('portal_active', true)->where('show_collaboration_card', true)
             ->orderBy('name')->get();
 
-        return view('welcome', compact('collaborators', 'publicTrainings', 'publicProgram', 'search', 'today', 'publicCalendarItems'));
+        $knowledgeSearch = $request->query('pengetahuan_q');
+        $knowledgeSearch = is_string($knowledgeSearch) ? mb_substr(trim($knowledgeSearch), 0, 200) : '';
+        $publicKnowledge = \App\Models\WiscoverseKnowledge::publiclyPublished()
+            ->when($knowledgeSearch !== '', fn ($query) => $query->where(fn ($match) => $match
+                ->where('title', 'like', '%'.$knowledgeSearch.'%')
+                ->orWhere('summary', 'like', '%'.$knowledgeSearch.'%')
+                ->orWhere('keywords', 'like', '%'.$knowledgeSearch.'%')))
+            ->with(['creator:id,name,instansi','category'])->withCount('favorites')
+            ->orderByDesc('published_at')->orderByDesc('id')->paginate(8, ['*'], 'pengetahuan')
+            ->withQueryString()->fragment('pengetahuan');
+        return view('welcome', compact('collaborators', 'publicTrainings', 'publicProgram', 'search', 'today', 'publicCalendarItems', 'publicKnowledge', 'knowledgeSearch'));
     }
 
 }

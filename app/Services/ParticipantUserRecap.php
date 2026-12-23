@@ -6,6 +6,7 @@ use App\Exports\ParticipantUserRecapExport;
 use App\Models\LearningOrganizer;
 use App\Models\Institution;
 use App\Models\InstitutionMunicipality;
+use App\Models\InstitutionUnit;
 use App\Models\Participant;
 use App\Models\TrainingMessage;
 use App\Models\User;
@@ -23,12 +24,13 @@ class ParticipantUserRecap
 
     public function data(Request $request, ?LearningOrganizer $organizer = null): array
     {
-        [$byMunicipality, $groupId, $search] = $this->filters($request, $organizer);
+        [$byMunicipality, $groupId, $search, $unitId] = $this->filters($request, $organizer);
         $groups = $this->groups($byMunicipality, $groupId, $organizer);
-        $participants = $this->query($byMunicipality, $groupId, $search, $organizer)->paginate(15)->withQueryString();
+        $units = $byMunicipality ? collect() : InstitutionUnit::whereIn('institution_id', $groups->pluck('id'))->orderBy('sort_order')->orderBy('name')->get()->keyBy('id');
+        $participants = $this->query($byMunicipality, $groupId, $search, $organizer, $unitId)->paginate(15)->withQueryString();
         $participants->setCollection($this->rows($participants->getCollection(), $byMunicipality, $groups->pluck('name', 'id')));
 
-        return compact('byMunicipality', 'groups', 'groupId', 'search', 'participants');
+        return compact('byMunicipality', 'groups', 'groupId', 'search', 'participants', 'units', 'unitId');
     }
 
     public function filters(Request $request, ?LearningOrganizer $organizer = null): array
@@ -39,12 +41,13 @@ class ParticipantUserRecap
             $organizer ? $organizer->directoryScope() === 'municipality' : $request->query('group') === 'kabupaten-kota',
             $organizer ? (int) ($organizer->institution_municipality_id ?? $organizer->institution_id) : $request->integer('group_id'),
             is_string($search) ? trim(mb_substr($search, 0, 100)) : '',
+            $request->integer('unit_id'),
         ];
     }
 
-    public function exportBatch(bool $byMunicipality, int $groupId, string $search, int $afterId, ?LearningOrganizer $organizer = null): array
+    public function exportBatch(bool $byMunicipality, int $groupId, string $search, int $afterId, ?LearningOrganizer $organizer = null, int $unitId = 0): array
     {
-        $users = $this->query($byMunicipality, $groupId, $search, $organizer)
+        $users = $this->query($byMunicipality, $groupId, $search, $organizer, $unitId)
             ->where('id', '>', $afterId)
             ->reorder('id')
             ->limit(self::EXPORT_BATCH_SIZE)
@@ -58,18 +61,19 @@ class ParticipantUserRecap
 
     public function download(Request $request, ?LearningOrganizer $organizer = null)
     {
-        [$byMunicipality, $groupId, $search] = $this->filters($request, $organizer);
+        [$byMunicipality, $groupId, $search, $unitId] = $this->filters($request, $organizer);
         $scope = $byMunicipality ? 'kabupaten-kota' : 'instansi';
         $filterKey = [$scope, $groupId, $search];
         if ($organizer) {
             $filterKey[] = $organizer->id;
         }
+        if (!$byMunicipality && $unitId) $filterKey['unit'] = $unitId;
         $key = 'participant-recap-export:'.$request->user()->id.':'.hash('sha256', serialize($filterKey));
 
         try {
-            return Cache::lock($key.':lock', 180)->block(5, function () use ($organizer, $byMunicipality, $groupId, $search, $scope, $key) {
+            return Cache::lock($key.':lock', 180)->block(5, function () use ($organizer, $byMunicipality, $groupId, $search, $scope, $key, $unitId) {
                 $progress = Cache::get($key, ['last_id' => 0, 'batch' => 0]);
-                [$participants, $lastId] = $this->exportBatch($byMunicipality, $groupId, $search, $progress['last_id'], $organizer);
+                [$participants, $lastId] = $this->exportBatch($byMunicipality, $groupId, $search, $progress['last_id'], $organizer, $unitId);
                 if ($participants->isEmpty()) {
                     return back()->with('recap_export_status', 'Tidak ada peserta tersisa untuk diekspor dengan filter ini.');
                 }
@@ -95,7 +99,7 @@ class ParticipantUserRecap
         return ($byMunicipality ? InstitutionMunicipality::query() : Institution::query())->when($organizer, fn ($query) => $query->whereKey($groupId))->orderBy('name')->get(['id', 'name', 'is_active']);
     }
 
-    private function query(bool $byMunicipality, int $groupId, string $search, ?LearningOrganizer $organizer): Builder
+    private function query(bool $byMunicipality, int $groupId, string $search, ?LearningOrganizer $organizer, int $unitId = 0): Builder
     {
         $groupColumn = $byMunicipality ? 'institution_municipality_id' : 'institution_id';
 
@@ -106,7 +110,13 @@ class ParticipantUserRecap
                 fn ($query) => $query->where(fn ($scope) => $scope->where('institution_scope', 'province')->orWhereNull('institution_scope')))
             ->when($groupId !== 0, fn ($query) => $query->where($groupColumn, $groupId));
 
-        return $query->select('id', 'name', 'nip', 'nik', 'nip_nik', 'institution_id', 'institution_municipality_id', 'instansi')
+        if (!$byMunicipality && $unitId) {
+            $unit = InstitutionUnit::find($unitId);
+            $ids = $unit ? $unit->subtreeIds(InstitutionUnit::where('institution_id', $unit->institution_id)->get()) : [];
+            $query->whereIn('institution_unit_id', $ids);
+        }
+
+        return $query->select('id', 'name', 'nip', 'nik', 'nip_nik', 'institution_id', 'institution_unit_id', 'institution_municipality_id', 'instansi')
             ->when($search !== '', fn ($query) => $query->where(fn ($fields) => $fields
                 ->where('name', 'like', "%{$search}%")
                 ->orWhere('nip', 'like', "%{$search}%")
@@ -119,12 +129,14 @@ class ParticipantUserRecap
     private function rows(UserCollection $users, bool $byMunicipality, Collection $groupNames): Collection
     {
         $trainings = $this->activeTrainings($users);
+        $units = $byMunicipality ? collect() : InstitutionUnit::whereIn('institution_id', $users->pluck('institution_id')->filter()->unique())->get()->keyBy('id');
 
         return $users->map(fn (User $user) => [
             'name' => $user->name,
             'nip' => $user->nip ?: $this->legacyIdentifier($user, 18),
             'nik' => $user->nik ?: $this->legacyIdentifier($user, 16),
             'institution' => $byMunicipality ? $user->instansi : ($groupNames[$user->institution_id] ?? $user->instansi),
+            'unit' => $units->get($user->institution_unit_id)?->path($units),
             'municipality' => $byMunicipality ? ($groupNames[$user->institution_municipality_id] ?? null) : null,
             'trainings' => $trainings[$user->id] ?? collect(),
         ]);

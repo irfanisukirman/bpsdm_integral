@@ -112,7 +112,7 @@
                 <li class="menu-item {{ request()->routeIs($space.'.index', $space.'.kelas.*') || ($programSpace ?? null) === $space ? 'active' : '' }}">
                     <a href="{{ route($space.'.index') }}" class="menu-link">
                         <img class="menu-icon flex-shrink-0" src="{{ asset('assets/img/icons/'.$space.'.png') }}" alt="" width="22" height="22" style="object-fit: contain;">
-                        <div>{{ $label }}</div>
+                        <div>Kelola {{ $label }}</div>
                     </a>
                 </li>
             @endforeach
@@ -141,28 +141,13 @@
             <li class="menu-item {{ request()->routeIs('teacher-schedules.*') ? 'active' : '' }}">
                 <a href="{{ route('teacher-schedules.index') }}" class="menu-link"><i class="menu-icon bx bx-calendar-week"></i><div>Jadwal Pengajar</div></a>
             </li>
-        @elseif(Auth::user()->role === 'participant')
-            @if($participantTrainingSpace = Auth::user()->publicTrainingSpace())
-                <li class="menu-header small text-uppercase"><span class="menu-header-text">Pelatihan Umum</span></li>
-                <li class="menu-item {{ request()->routeIs('participant.'.$participantTrainingSpace) ? 'active' : '' }}">
-                    <a href="{{ route('participant.'.$participantTrainingSpace) }}" class="menu-link">
-                        <img class="menu-icon flex-shrink-0" src="{{ asset('assets/img/icons/'.$participantTrainingSpace.'.png') }}" alt="" width="22" height="22" style="object-fit: contain;">
-                        <div>{{ $participantTrainingSpace === 'sistapraja' ? 'Sistapraja' : 'MyTalenta Jabar' }}</div>
-                    </a>
-                </li>
-                <li class="menu-item {{ request()->routeIs('participant.'.$participantTrainingSpace.'.collaboration*') ? 'active' : '' }}">
-                    <a href="{{ route('participant.'.$participantTrainingSpace.'.collaboration') }}" class="menu-link">
-                        <i class="menu-icon bx bx-buildings" aria-hidden="true"></i>
-                        <div>{{ $participantTrainingSpace === 'sistapraja' ? 'Sistapraja Kolaborasi' : 'MyTalenta Kolaborasi' }}</div>
-                    </a>
-                </li>
-            @endif
         @endif
 
+        @php($trainingAdminMenu = in_array(Auth::user()->role, ['superadmin', 'admin_bidang'], true))
+        @unless($trainingAdminMenu)
+            @include('layouts.personal-learning-menu')
+        @endunless
 
-        @if(Auth::user()->role === 'participant' || Auth::user()->role === 'penyelenggara_pelatihan')
-            @include('wiscoverse.menu')
-        @endif
         @if(in_array(Auth::user()->role, ['superadmin', 'admin_bidang', 'admin_aset'], true))
             <li class="menu-item {{ request()->routeIs('daily-schedule.*') ? 'active' : '' }}">
                 <a href="{{ route('daily-schedule.index') }}" class="menu-link"><i class="menu-icon bx bx-calendar-check"></i><div>Monitoring Jadwal Harian</div></a>
@@ -193,16 +178,17 @@
                     <a href="{{ route($space.'.index') }}" class="menu-link">
                         <img class="menu-icon flex-shrink-0" src="{{ asset('assets/img/icons/'.$space.'.png') }}"
                              alt="" width="22" height="22" style="object-fit: contain;">
-                        <div>{{ $label }}</div>
+                        <div>Kelola {{ $label }}</div>
                     </a>
                 </li>
             @endforeach
             @include('wiscoverse.menu')
+
+        @endif
+        @if($trainingAdminMenu)
+            @include('layouts.personal-learning-menu')
         @endif
 
-        @unless(in_array(Auth::user()->role, ['superadmin','admin_bidang','participant','penyelenggara_pelatihan'], true))
-            @include('wiscoverse.menu')
-        @endunless
         @if(in_array(Auth::user()->role, \App\Support\UserRoles::MONITORING, true))
             <li class="menu-header small text-uppercase"><span class="menu-header-text">Monitoring & Tindak Lanjut</span></li>
             <li class="menu-item {{ request()->routeIs('monitoring.dashboard') ? 'active' : '' }}">

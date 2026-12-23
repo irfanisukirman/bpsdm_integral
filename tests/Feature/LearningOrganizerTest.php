@@ -73,7 +73,7 @@ class LearningOrganizerTest extends TestCase
             ->getActiveSheet()->toArray();
         $this->assertCount(2, $recapRows);
         $this->assertSame($provinceUser->name, $recapRows[1][0]);
-        $this->assertSame('Kelas Rekap', $recapRows[1][4]);
+        $this->assertSame('Kelas Rekap', $recapRows[1][5]);
         $this->from($recapUrl)->post($recapExportUrl)->assertRedirect($recapUrl)->assertSessionHas('recap_export_status');
 
         $this->get(route('organizer.dashboard'))->assertOk()->assertViewHas('stats', [
@@ -235,6 +235,10 @@ class LearningOrganizerTest extends TestCase
         $this->get(route('trainings.participants', $class))->assertForbidden();
         $this->post(route('trainings.program-duplicate', $class), ['destination' => 'my-talenta-jabar'])->assertForbidden();
 
+        $scopeOffice = \App\Models\Institution::create(['name'=>'Lingkup Administrasi Mitra']);
+        $first->update(['institution_id'=>$scopeOffice->id]);
+        $this->assertFalse($first->participantDirectory()->whereKey($asn->id)->exists());
+
         $this->actingAs($public)->get(route('participant.program-registration', $class->proper_uid))
             ->assertRedirect(route('organizer.portal', ['slug' => $first->portal_slug, 'platform' => 'sistapraja']));
         $this->actingAs($asn)->get(route('participant.sistapraja'))->assertOk()
@@ -247,15 +251,19 @@ class LearningOrganizerTest extends TestCase
             ->assertSee('Kelas Satu (Salinan)')->assertSee('Pelatihan Kolaborasi');
         $this->get(route('participant.my-talenta-jabar', ['q' => $first->name]))->assertOk()->assertSee('Kelas Satu (Salinan)');
         $this->get(route('participant.my-talenta-jabar', ['q' => 'TidakAdaPelatihan']))->assertOk()->assertSee('Pelatihan tidak ditemukan.');
-        $this->get(route('participant.my-talenta-jabar.collaboration'))
-            ->assertOk()->assertSee($first->logo_path)->assertDontSee($second->name);
+        $collaboration = $this->get(route('participant.my-talenta-jabar.collaboration'))
+            ->assertOk()->assertSee($first->logo_path)->assertDontSee($second->name)->assertDontSee('Lingkup Peserta');
+        $stats = $collaboration->viewData('statistics')->get($first->id);
+        $this->assertSame(1,(int) $stats->catalog_count);
         $this->get(route('participant.my-talenta-jabar.collaboration.trainings', $first->portal_slug))
             ->assertOk()->assertSee('Kelas Satu (Salinan)')->assertDontSee('>Kelas Satu</h3>', false);
         $this->get(route('participant.my-talenta-jabar.collaboration.trainings', ['organizerSlug' => $first->portal_slug, 'q' => 'TidakAdaPelatihan']))
             ->assertOk()->assertSee('Pelatihan tidak ditemukan.');
         $this->get(route('participant.sistapraja.collaboration'))->assertNotFound();
-        $this->actingAs($asn)->get(route('participant.sistapraja.collaboration'))
+        $collaboration = $this->actingAs($asn)->get(route('participant.sistapraja.collaboration'))
             ->assertOk()->assertSee($first->name)->assertDontSee($second->name);
+        $this->assertSame(1,(int) $collaboration->viewData('statistics')->get($first->id)->catalog_count);
+        $this->get(route('participant.sistapraja.collaboration',['q'=>'TidakAdaMitra']))->assertOk()->assertSee('Penyelenggara tidak ditemukan');
         $this->get(route('participant.sistapraja.collaboration.trainings', $first->portal_slug))
             ->assertOk()->assertSee('Kelas Satu')->assertDontSee('Kelas Satu (Salinan)');
         $this->actingAs($asn)->post(route('participant.program-registration.store', $class->proper_uid))

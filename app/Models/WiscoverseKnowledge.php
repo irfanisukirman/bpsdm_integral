@@ -12,7 +12,7 @@ class WiscoverseKnowledge extends Model
 
     protected $table = 'wiscoverse_knowledge';
     protected $guarded = ['id'];
-    protected $casts = ['contents' => 'array', 'knowledge_date' => 'date', 'published_at' => 'datetime'];
+    protected $casts = ['contents' => 'array', 'knowledge_date' => 'date', 'published_at' => 'datetime', 'summary_images' => 'array'];
     public const VISIBILITIES = ['individual' => 'Individu tertentu', 'institution' => 'Internal Perangkat Daerah (ASN)', 'asn' => 'Seluruh ASN', 'public' => 'ASN dan Masyarakat'];
     public const STATUSES = ['draft' => 'Draft', 'pending' => 'Menunggu persetujuan', 'revision' => 'Perlu perbaikan', 'rejected' => 'Ditolak', 'published' => 'Terbit'];
 
@@ -44,6 +44,15 @@ class WiscoverseKnowledge extends Model
         return $query->where('reviewer_id', $user->id)->where('institution_key', self::reviewerInstitutionKey($user));
     }
 
+    public function scopePubliclyPublished(Builder $query): Builder
+    {
+        return $query->where('status', 'published')->where('visibility', 'public');
+    }
+
+    public function isPubliclyPublished(): bool
+    {
+        return $this->status === 'published' && $this->visibility === 'public';
+    }
     public function scopePublishedFor(Builder $query, User $user): Builder
     {
         return $query->where('status', 'published')->where(function ($access) use ($user) {
@@ -76,17 +85,45 @@ class WiscoverseKnowledge extends Model
         return $user->role === 'superadmin' || $this->user_id === $user->id;
     }
 
-    public function catalogPresentation(): array
+    public static function keywordTags(?string $keywords): array
+    {
+        $parts = preg_split('/[,;\r\n]+|\s+(?=#)/u', (string) $keywords, -1, PREG_SPLIT_NO_EMPTY);
+        $tags = [];
+        foreach ($parts as $part) {
+            $word = trim(preg_replace('/[^\pL\pN_]+/u', '_', trim($part)), '_');
+            if ($word !== '') {
+                $tags[mb_strtolower($word)] ??= '#'.$word;
+            }
+        }
+
+        return array_values($tags);
+    }
+    public function summaryImageSources(bool $publicPortal = false): array
+    {
+        return collect($this->summary_images ?? [])->mapWithKeys(fn ($path,$key) => [
+            $key => route($publicPortal ? 'public.wiscoverse.summary-image' : 'wiscoverse.summary-image', [$this,$key], false),
+        ])->all();
+    }
+
+    public function summaryMarkup(bool $publicPortal = false): string
+    {
+        return \App\Support\WiscoverseFeedContent::html(
+            $this->summary_html ?? (string) $this->summary,
+            $this->summary_html !== null,
+            $this->summaryImageSources($publicPortal)
+        );
+    }
+    public function thumbnailUrl(bool $publicPortal = false): string
+    {
+        return $this->thumbnail_path
+            ? route($publicPortal ? 'public.wiscoverse.thumbnail' : 'wiscoverse.thumbnail', $this)
+            : asset('assets/img/illustrations/wiscoverse-knowledge-default.jpg');
+    }
+    public function catalogPresentation(bool $publicPortal = false): array
     {
         $contents = $this->contents ?? [];
         $files = $contents['files'] ?? [];
-        $thumbnail = null;
-        foreach ($files as $index => $file) {
-            if (in_array(strtolower(pathinfo($file['path'], PATHINFO_EXTENSION)), ['jpg', 'jpeg', 'png', 'webp'], true)) {
-                $thumbnail = route('wiscoverse.preview', [$this, $index]);
-                break;
-            }
-        }
+        $thumbnail = $this->thumbnailUrl($publicPortal);
 
         $extensions = collect($files)->map(fn ($file) => strtolower(pathinfo($file['path'], PATHINFO_EXTENSION)));
         [$type, $icon, $tone] = match (true) {
@@ -106,13 +143,23 @@ class WiscoverseKnowledge extends Model
     }
     public function youtubeEmbedUrl(): ?string
     {
-        $url = $this->contents['video'] ?? '';
+        return self::youtubeEmbedUrlFor($this->contents['video'] ?? null);
+    }
+
+    public static function youtubeEmbedUrlFor(?string $url): ?string
+    {
+        if (!$url || !in_array(strtolower((string) parse_url($url,PHP_URL_SCHEME)),['http','https'],true)) return null;
+
         $host = strtolower((string) parse_url($url, PHP_URL_HOST));
         $path = trim((string) parse_url($url, PHP_URL_PATH), '/');
         $id = null;
-        if (in_array($host,['youtube.com','www.youtube.com','m.youtube.com','www.youtube-nocookie.com'])) {
-            parse_str((string) parse_url($url,PHP_URL_QUERY),$query);
-            $id = $query['v'] ?? (preg_match('#^(?:embed|shorts)/([a-zA-Z0-9_-]+)$#',$path,$matches) ? $matches[1] : null);
+        if (in_array($host,['youtube.com','www.youtube.com','m.youtube.com','www.youtube-nocookie.com','youtube-nocookie.com'],true)) {
+            if ($path === 'watch') {
+                parse_str((string) parse_url($url,PHP_URL_QUERY),$query);
+                $id = $query['v'] ?? null;
+            } elseif (preg_match('#^(?:embed|shorts|live)/([a-zA-Z0-9_-]+)$#',$path,$matches)) {
+                $id = $matches[1];
+            }
         } elseif ($host === 'youtu.be') {
             $id = $path;
         }

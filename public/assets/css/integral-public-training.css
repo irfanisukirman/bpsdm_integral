@@ -55,8 +55,8 @@
   :is(.welcome-catalog,.participant-catalog) .public-training-card:hover,
   :is(.welcome-catalog,.participant-catalog) .public-training-card:hover .public-training-image { transform: none; }
 }
-.public-training-cover:hover .public-training-register,
-.public-training-cover:focus-within .public-training-register {
+.public-training-card:hover .public-training-register,
+.public-training-card:focus-visible .public-training-register {
   opacity: 1;
   pointer-events: auto;
 }
@@ -68,3 +68,6 @@
     pointer-events: auto;
   }
 }
+
+.public-training-card { color: inherit; }
+.public-training-card:focus-visible { outline: 3px solid #00894c; outline-offset: 3px; }

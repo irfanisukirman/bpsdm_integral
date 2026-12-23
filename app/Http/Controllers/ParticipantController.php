@@ -124,9 +124,22 @@ class ParticipantController extends Controller
         $space = $request->user()->publicTrainingSpace();
         abort_unless($space === $request->route('program_space'), 404);
 
-        $organizers = $this->visibleCollaborators()->orderBy('name')->orderBy('id')->paginate(15);
+        $search = $request->query('q');
+        $search = is_string($search) ? mb_substr(trim($search), 0, 120) : '';
+        $organizers = $this->visibleCollaborators()
+            ->when($search !== '', fn ($query) => $query->where(fn ($match) => $match
+                ->where('name','like','%'.$search.'%')->orWhere('description','like','%'.$search.'%')))
+            ->orderBy('name')->orderBy('id')->paginate(15)->withQueryString();
 
-        return view('participant.collaborators', compact('organizers', 'space'));
+        $statistics = Training::visibleInCatalog()
+            ->forParticipantAudience($request->user()->profile_category)
+            ->where('program_space',$space)
+            ->whereIn('learning_organizer_id',$organizers->pluck('id'))
+            ->whereKeyNot($this->completedPublicTrainingIds($request->user(),$space)->all())
+            ->selectRaw('learning_organizer_id, COUNT(*) as catalog_count')
+            ->groupBy('learning_organizer_id')->get()->keyBy('learning_organizer_id');
+
+        return view('participant.collaborators', compact('organizers','space','search','statistics'));
     }
 
     private function visibleCollaborators()
@@ -143,11 +156,12 @@ class ParticipantController extends Controller
         $today = now('Asia/Jakarta')->toDateString();
         $method = $request->query('program');
         $method = is_string($method) && in_array($method, ['pelatihan', ...array_keys(Training::PROGRAM_SPACE_METHODS)], true) ? $method : null;
+        if ($organizer && $method === 'pelatihan') {
+            $method = null;
+        }
         $search = $request->query('q');
         $search = is_string($search) ? mb_substr(trim($search), 0, 120) : '';
-        $enrolled = $this->publicProgramEnrollments($request->user(), $space)->get();
-        $completedIds = app(LearningCompletion::class)->completedParticipantIds($enrolled->where('registration_status', 'approved'));
-        $completedTrainings = $enrolled->whereIn('id', $completedIds)->pluck('training_id');
+        $completedTrainings = $this->completedPublicTrainingIds($request->user(),$space);
         $publicTrainings = Training::visibleInCatalog()
             ->forParticipantAudience($request->user()->profile_category)
             ->when($method === 'pelatihan', fn ($query) => $query->where('program_space', 'pelatihan'),
@@ -168,6 +182,13 @@ class ParticipantController extends Controller
         return view('participant.public-trainings', compact('publicTrainings', 'space', 'today', 'method', 'organizer', 'search'));
     }
 
+    private function completedPublicTrainingIds(User $user, string $space)
+    {
+        $enrolled = $this->publicProgramEnrollments($user,$space)->get();
+        $completedIds = app(LearningCompletion::class)->completedParticipantIds($enrolled->where('registration_status','approved'));
+
+        return $enrolled->whereIn('id',$completedIds)->pluck('training_id');
+    }
     private function publicProgramEnrollments(User $user, ?string $space = null)
     {
         return Participant::whereHas('training', fn ($query) => $query->visibleInCatalog()
@@ -387,6 +408,7 @@ class ParticipantController extends Controller
             'address' => 'required|string|max:1000',
             'password' => [\Illuminate\Validation\Rule::requiredIf(fn () => (bool) $user->must_change_password), 'nullable', 'string', 'min:8', 'confirmed'],
         ], [
+            'institution_unit_id.required' => 'Pilih unit kerja yang tersedia pada instansi Anda.',
             'profile_residence.in' => 'Provinsi tempat tinggal harus sesuai dengan domisili yang dipilih pada langkah Identitas.',
         ]);
 
@@ -413,7 +435,7 @@ class ParticipantController extends Controller
             'jabatan' => $validated['jabatan'] ?? null,
             'golongan' => $validated['golongan'] ?? null,
             ...($isPublic
-                ? array_fill_keys(['institution_scope', 'institution_id', 'institution_municipality_id', 'instansi'], null)
+                ? array_fill_keys(['institution_scope', 'institution_id', 'institution_unit_id', 'institution_municipality_id', 'institution_external_option_id', 'instansi'], null)
                 : ProfileInstitution::attributes($validated)),
             'employment_status_id' => $employmentStatus?->id,
             'status_kepegawaian' => $employmentStatus?->name,
