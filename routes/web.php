@@ -220,7 +220,9 @@ Route::middleware(['auth'])->group(function () {
         Route::get('{post}/gambar/{imageKey}', 'inlineImage')->whereNumber('post')->whereUuid('imageKey')->name('inline-image');
         Route::get('{post}', 'show')->whereNumber('post')->name('show');
         Route::post('{post}/reaksi/{reaction}', 'react')->middleware('throttle:60,1')->name('react');
+        Route::get('{post}/komentar', 'comments')->whereNumber('post')->middleware('throttle:60,1')->name('comments');
         Route::post('{post}/komentar', 'comment')->middleware('throttle:30,1')->name('comment');
+        Route::post('komentar/{comment}/suka', 'likeComment')->whereNumber('comment')->middleware('throttle:60,1')->name('comment.like');
         Route::delete('komentar/{comment}', 'deleteComment')->name('comment.destroy');
         Route::delete('{post}', 'destroy')->name('destroy');
     });
@@ -319,6 +321,7 @@ Route::middleware(['auth'])->group(function () {
     Route::delete('certification-participants/{participant}', [CertificationController::class, 'destroyParticipant'])->name('certifications.participants.destroy');
     Route::post('certifications/{event}/minutes', [CertificationController::class, 'uploadMinutes'])->name('certifications.minutes');
     Route::put('certification-participants/{participant}/result', [CertificationController::class, 'updateResult'])->name('certifications.participants.result');
+    Route::get('certifications/{event}/dokumen/{file}', [CertificationController::class, 'downloadDocument'])->name('certifications.documents.download');
     Route::get('kerja-sama', [CooperationRecordController::class, 'index'])->name('cooperations.index');
     Route::get('kerja-sama-export', [CooperationRecordController::class, 'export'])->name('cooperations.export');
     Route::post('kerja-sama', [CooperationRecordController::class, 'store'])->name('cooperations.store');

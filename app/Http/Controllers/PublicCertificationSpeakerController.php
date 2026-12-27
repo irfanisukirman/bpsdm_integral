@@ -127,8 +127,11 @@ class PublicCertificationSpeakerController extends Controller
         }
 
         return redirect()->route('certifications.speakers.public', $event->public_token)
-            ->with('success', 'Biodata narasumber berhasil dibuat dan tersimpan pada dokumen kegiatan sertifikasi.')
-            ->with('speaker_file_id', $file->id);
+            ->with('certification_saved', [
+                'message' => 'Biodata narasumber berhasil dibuat dan tersimpan pada dokumen kegiatan sertifikasi.',
+                'file_id' => $file->id,
+                'download_label' => 'Unduh Biodata DOCX',
+            ]);
     }
 
     private function event(string $token): CertificationEvent

@@ -199,13 +199,22 @@
                                     </div>
                                 </td>
 
-                                <!-- Kolom Instansi & Wilayah -->
+                                @php $institutionDetails = \App\Support\TrainingParticipantInstitution::details($p, $participantUnits); @endphp
                                 <td class="align-top text-wrap">
                                     <div class="fw-bold text-dark mb-1" style="font-size: 0.8rem; white-space: normal;">
-                                        {{ $p->user->instansi ?? $p->instansi }}
+                                        {{ $institutionDetails['name'] ?: '–' }}
                                     </div>
+                                    @if($institutionDetails['scope'])
+                                        <small class="text-muted d-block">{{ $institutionDetails['scope'] }}</small>
+                                    @endif
+                                    @if($institutionDetails['unit'])
+                                        <small class="d-block">{{ $institutionDetails['unit'] }}@if($institutionDetails['subunit']) / {{ $institutionDetails['subunit'] }}@endif</small>
+                                    @endif
+                                    @if($institutionDetails['municipality'] || $institutionDetails['province'])
+                                        <small class="d-block">{{ $institutionDetails['municipality'] ?? $institutionDetails['province'] }}</small>
+                                    @endif
                                     <small class="text-muted" style="font-size: 0.7rem;">
-                                        <i class="bx bx-map-pin me-1" style="font-size: 9px;"></i>
+                                        <i class="bx bx-map-pin me-1" style="font-size: 9px;"></i>Domisili 
                                         {{ $p->user->kota ?? $p->kabupaten_kota }}, {{ $p->user->provinsi ?? $p->provinsi }}
                                     </small>
                                 </td>
@@ -346,7 +355,7 @@
 <div class="modal fade" id="modalImportParticipants" tabindex="-1" aria-hidden="true">
  <div class="modal-dialog modal-dialog-centered modal-lg"><form action="{{route('participants.import',$training->id)}}" method="POST" enctype="multipart/form-data" class="modal-content border-0">@csrf
   <div class="modal-header border-bottom"><div><h5 class="modal-title fw-bold"><i class="bx bx-spreadsheet text-success me-2"></i>Import Peserta Pelatihan</h5><small class="text-muted">Tambahkan peserta sekaligus berdasarkan NIP/NIK.</small></div><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
-  <div class="modal-body p-4"><div class="alert alert-info border-0"><strong>Kolom wajib:</strong> NIP/NIK, nama lengkap, dan instansi.<ul class="mb-0 mt-2 ps-3"><li>Akun yang sudah ada langsung dihubungkan ke pelatihan.</li><li>Akun baru dibuat dengan username NIP/NIK.</li><li>Hasil import memuat password awal akun baru.</li><li>Akun baru wajib mengganti password dan melengkapi profil.</li></ul></div><div class="d-flex flex-column flex-sm-row justify-content-between align-items-sm-center gap-3 p-3 rounded bg-light mb-4"><div><strong>Belum memiliki format Excel?</strong><small class="d-block text-muted">Gunakan template resmi agar kolom terbaca.</small></div><a href="{{route('participants.template')}}" class="btn btn-outline-primary text-nowrap"><i class="bx bx-download me-1"></i>Unduh Template</a></div><label class="form-label fw-bold">File Excel peserta</label><input type="file" name="file" class="form-control" accept=".xlsx,.xls" required><div class="form-text">Maksimal 10 MB. Simpan file hasil import karena password awal hanya ditampilkan pada file tersebut.</div></div>
+  <div class="modal-body p-4"><div class="alert alert-info border-0"><strong>Kolom wajib:</strong> NIP/NIK, nama lengkap, dan instansi.<ul class="mb-0 mt-2 ps-3"><li>Gunakan kolom lingkup, provinsi atau kabupaten/kota instansi, dan unit kerja sesuai petunjuk template.</li><li>Akun yang sudah ada langsung dihubungkan ke pelatihan menggunakan profilnya.</li><li>Akun baru dibuat dengan username NIP/NIK.</li><li>Hasil import memuat password awal akun baru.</li><li>Akun baru wajib mengganti password dan melengkapi profil.</li></ul></div><div class="d-flex flex-column flex-sm-row justify-content-between align-items-sm-center gap-3 p-3 rounded bg-light mb-4"><div><strong>Belum memiliki format Excel?</strong><small class="d-block text-muted">Gunakan template resmi agar kolom terbaca.</small></div><a href="{{route('participants.template')}}" class="btn btn-outline-primary text-nowrap"><i class="bx bx-download me-1"></i>Unduh Template</a></div><label class="form-label fw-bold">File Excel peserta</label><input type="file" name="file" class="form-control" accept=".xlsx,.xls" required><div class="form-text">Maksimal 10 MB. Simpan file hasil import karena password awal hanya ditampilkan pada file tersebut.</div></div>
   <div class="modal-footer border-top"><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Batal</button><button class="btn btn-success"><i class="bx bx-upload me-1"></i>Import & Unduh Hasil</button></div>
  </form></div>
 </div>

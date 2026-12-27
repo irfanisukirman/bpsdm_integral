@@ -3,80 +3,76 @@
 namespace App\Exports;
 
 use App\Models\Participant;
-use Maatwebsite\Excel\Concerns\FromArray;
-use Maatwebsite\Excel\Concerns\WithHeadings;
+use App\Services\LearningCompletion;
+use Illuminate\Database\Eloquent\Collection;
+use Maatwebsite\Excel\Concerns\WithColumnFormatting;
+use App\Support\TrainingParticipantInstitution;
+use Generator;
+use Maatwebsite\Excel\Concerns\FromGenerator;
 use Maatwebsite\Excel\Concerns\ShouldAutoSize;
+use Maatwebsite\Excel\Concerns\WithCustomValueBinder;
+use Maatwebsite\Excel\Concerns\WithHeadings;
 use Maatwebsite\Excel\Concerns\WithStyles;
+use Maatwebsite\Excel\Concerns\WithStrictNullComparison;
+use PhpOffice\PhpSpreadsheet\Cell\StringValueBinder;
+use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
 use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 
-class ParticipantExport implements FromArray, WithHeadings, ShouldAutoSize, WithStyles
+class ParticipantExport extends StringValueBinder implements FromGenerator, WithHeadings, ShouldAutoSize, WithStyles, WithCustomValueBinder, WithColumnFormatting, WithStrictNullComparison
 {
-    protected $trainingId;
-
-    public function __construct($trainingId) {
-        $this->trainingId = $trainingId;
+    public function __construct(private int $trainingId)
+    {
+        $this->setNumericConversion(false);
     }
 
-    /**
-     * Header tabel Excel
-     */
-    public function headings(): array {
-        return [
-            'NIP / NIK', 
-            'NAMA LENGKAP', 
-            'NOMOR WA', 
-            'GENDER', 
-            'STATUS KEPEGAWAIAN', 
-            'JABATAN', 
-            'INSTANSI', 
-            'PROVINSI', 
-            'KABUPATEN / KOTA', 
-            'KECAMATAN', 
-            'KELURAHAN'
-        ];
-    }
-
-    /**
-     * Transformasi data dari database ke array Excel
-     */
-    public function array(): array {
-        return Participant::query()
-            ->leftJoin('users', 'participants.user_id', '=', 'users.id')
-            ->where('participants.training_id', $this->trainingId)
-            ->select([
-                'participants.*',
-                'users.whatsapp as user_whatsapp',
-                'users.kota as user_kota',
-            ])
-            ->get()
-            ->map(function($p) {
-                return [
-                    "'" . $p->nip_nik, // Gunakan tanda kutip agar NIP tidak menjadi format saintifik (E+)
-                    strtoupper($p->name),
-                    $p->phone ?: ($p->user_whatsapp ?: '-'),
-                    $p->gender ?? '-',
-                    strtoupper($p->status_kepegawaian ?? 'BELUM DIISI'),
-                    $p->jabatan ?? '-',
-                    $p->instansi ?? '-',
-                    $p->provinsi ?? '-',
-                    $p->kabupaten_kota ?: ($p->user_kota ?: '-'), // Fallback ke profil user
-                    $p->kecamatan ?? '-', // Kolom Kecamatan
-                    $p->kelurahan ?? '-'  // Kolom Kelurahan
-                ];
-            })->toArray();
-    }
-
-    /**
-     * Styling Header Excel agar lebih rapi
-     */
-    public function styles(Worksheet $sheet)
+    public function headings(): array
     {
         return [
-            // Baris 1 (Header) dibuat Bold
-            1 => [
-                'font' => ['bold' => true],
-                'alignment' => ['horizontal' => \PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_CENTER]
-            ],
+            'NIP/NIK', 'Nama Lengkap', 'Nomor WA', 'Gender', 'Status Kepegawaian', 'Jabatan',
+            ...TrainingParticipantInstitution::HEADINGS,
+            'Provinsi Domisili', 'Kabupaten/Kota Domisili', 'Kecamatan Domisili', 'Kelurahan Domisili', 'Progres Ruang Belajar',
         ];
+    }
+
+    public function generator(): Generator
+    {
+        $participants = Participant::with(TrainingParticipantInstitution::RELATIONS)
+            ->where('training_id', $this->trainingId)->lazyById(500);
+
+        $learningCompletion = app(LearningCompletion::class);
+        foreach ($participants->chunk(500) as $chunk) {
+            $batch = new Collection($chunk->all());
+            $units = TrainingParticipantInstitution::units($batch);
+            $completions = $learningCompletion->byParticipant($batch);
+            foreach ($batch as $participant) {
+                $user = $participant->user;
+                yield [
+                    $participant->nip_nik, $participant->name,
+                    $user?->whatsapp ?: $participant->phone,
+                    $user?->gender ?: $participant->gender,
+                    $user?->status_kepegawaian ?: $participant->status_kepegawaian,
+                    $user?->jabatan ?: $participant->jabatan,
+                    ...array_values(TrainingParticipantInstitution::details($participant, $units)),
+                    $user?->provinsi ?: $participant->provinsi,
+                    $user?->kota ?: $participant->kabupaten_kota,
+                    $user?->kecamatan ?: $participant->kecamatan,
+                    $user?->kelurahan ?: $participant->kelurahan,
+                    $completions->get($participant->id)['percent'] / 100,
+                ];
+            }
+        }
+    }
+
+    public function columnFormats(): array
+    {
+        return [Coordinate::stringFromColumnIndex(count($this->headings())) => '0%'];
+    }
+
+    public function styles(Worksheet $sheet): array
+    {
+        $sheet->freezePane('C2');
+        $sheet->setAutoFilter($sheet->calculateWorksheetDimension());
+
+        return [1 => ['font' => ['bold' => true]]];
     }
 }

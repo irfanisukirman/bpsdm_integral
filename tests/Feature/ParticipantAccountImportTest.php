@@ -58,6 +58,65 @@ class ParticipantAccountImportTest extends TestCase
         $this->assertTrue(Hash::check($import->results[1][6], $newUser->password));
     }
 
+    public function test_training_participant_list_and_excel_use_structured_institutions(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin_bidang', 'bidang' => 'Bidang Uji']);
+        $training = $this->training($admin);
+        $root = \App\Models\Institution::create(['name' => 'Dinas Pendidikan Uji']);
+        $branch = \App\Models\InstitutionUnit::create(['institution_id' => $root->id, 'name' => 'KCD I']);
+        \App\Models\InstitutionUnit::create(['institution_id' => $root->id, 'parent_id' => $branch->id, 'name' => 'SMAN Uji']);
+        $import = new ParticipantImport($training->id);
+        $import->collection(collect([
+            ['nip_nik' => '199501012020011001', 'nama_lengkap' => 'Peserta Cabang', 'instansi' => $root->name, 'lingkup_instansi' => 'Pemerintah Provinsi Jawa Barat', 'unit_kerja' => 'KCD I', 'subunit_kerja' => 'SMAN Uji'],
+            ['nip_nik' => '199501012020011002', 'nama_lengkap' => 'Peserta Kementerian', 'instansi' => 'Kementerian Kesehatan', 'lingkup_instansi' => 'Lingkup Kementerian'],
+            ['nip_nik' => '199501012020011003', 'nama_lengkap' => 'Peserta Luar Jabar', 'instansi' => 'Dinas Uji', 'lingkup_instansi' => 'Luar Jawa Barat', 'provinsi_instansi' => 'Jawa Tengah'],
+            ['nip_nik' => '199501012020011004', 'nama_lengkap' => 'Peserta Salah', 'instansi' => $root->name, 'lingkup_instansi' => 'Pemerintah Provinsi Jawa Barat', 'unit_kerja' => 'KCD I'],
+        ]));
+
+        $this->assertSame(3, $import->participantsAdded);
+        $this->assertSame(1, $import->failed);
+        $this->assertDatabaseHas('users', ['nip_nik' => '199501012020011002', 'institution_scope' => 'ministry', 'instansi' => 'Kementerian Kesehatan']);
+        $this->actingAs($admin)->get('/trainings/'.$training->id.'/participants')->assertOk()
+            ->assertSee('KCD I')->assertSee('SMAN Uji')->assertSee('Kementerian Kesehatan')->assertSee('Jawa Tengah');
+        $section = (new \App\Models\LearningActivity())->forceFill(['training_id' => $training->id, 'type' => 'section', 'title' => 'Materi']);
+        $section->save();
+        $material = (new \App\Models\LearningActivity())->forceFill([
+            'training_id' => $training->id, 'parent_id' => $section->id, 'type' => 'label', 'title' => 'Materi 1',
+        ]);
+        $material->save();
+        (new \App\Models\LearningActivity())->forceFill([
+            'training_id' => $training->id, 'parent_id' => $section->id, 'type' => 'label', 'title' => 'Materi 2',
+        ])->save();
+        $participant = $training->participants()->where('nip_nik', '199501012020011001')->sole();
+        $material->progress()->create(['participant_id' => $participant->id, 'manual_checked' => true]);
+
+        $download = $this->get(route('participants.export_data', $training))->assertDownload();
+        $path = tempnam(sys_get_temp_dir(), 'participant-export-');
+        try {
+            $exported = $download->streamedContent();
+            file_put_contents($path, $exported);
+            $table = \PhpOffice\PhpSpreadsheet\IOFactory::load($path)->getActiveSheet();
+        } finally {
+            unlink($path);
+        }
+        $this->assertSame('NIP/NIK', $table->getCell('A1')->getValue());
+        $this->assertSame('199501012020011001', $table->getCell('A2')->getValue());
+        $this->assertSame('KCD I', $table->getCell('K2')->getValue());
+        $this->assertSame('SMAN Uji', $table->getCell('L2')->getValue());
+        $this->assertSame('Jawa Tengah', $table->getCell('J4')->getValue());
+
+        $this->assertSame('Progres Ruang Belajar', $table->getCell('Q1')->getValue());
+        $this->assertSame('50%', $table->getCell('Q2')->getFormattedValue());
+        $this->assertSame('0%', $table->getCell('Q3')->getFormattedValue());
+
+        $target = $this->training($admin);
+        $roundTrip = new ParticipantImport($target->id);
+        \Maatwebsite\Excel\Facades\Excel::import($roundTrip, \Illuminate\Http\UploadedFile::fake()->createWithContent('peserta.xlsx', $exported));
+        $this->assertSame(3, $roundTrip->participantsAdded);
+        $this->assertSame(0, $roundTrip->failed);
+        $this->assertSame(0, $roundTrip->accountsCreated);
+    }
+
     public function test_imported_participant_logs_in_with_nip_and_is_forced_to_complete_profile(): void
     {
         $user = User::factory()->create([

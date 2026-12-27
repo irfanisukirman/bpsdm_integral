@@ -436,6 +436,8 @@ class TrainingProgramSpaceTest extends TestCase
             $detail = route('trainings.program-details', $training);
             $this->get($list)->assertOk()->assertSee($name)->assertSee($detail)
                 ->assertSeeInOrder(['Jadwal Pengajar</div>', 'Monitoring Jadwal Harian</div>', 'Kelola Alumni</div>', 'Pembelajaran Mandiri dan Micro Teaching', 'Kelola Sistapraja</div>', 'Kelola MyTalentaJabar</div>', 'Wiscoverse</div>'], false);
+            $this->get(route('trainings.participants', $training))
+                ->assertOk()->assertViewHas('programSpace', $space);
             $room = route($space.'.kelas.manage', $training);
             $this->get(route('trainings.manage', $training))->assertRedirect($detail);
             $this->get(route('learning.manage', $training))->assertNotFound();

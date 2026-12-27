@@ -23,7 +23,7 @@ class ParticipantImportSheet implements FromArray, WithTitle, WithEvents, Should
     public function array(): array
     {
         return [
-            ['nip_nik', 'nama_lengkap', 'instansi'],
+            ['nip_nik', 'nama_lengkap', 'instansi', 'lingkup_instansi', 'kabupaten_kota_instansi', 'provinsi_instansi', 'unit_kerja', 'subunit_kerja'],
             ["'199503032024011001", 'Contoh Nama Peserta', 'BPSDM Provinsi Jawa Barat'],
         ];
     }
@@ -32,10 +32,10 @@ class ParticipantImportSheet implements FromArray, WithTitle, WithEvents, Should
         return [AfterSheet::class => function (AfterSheet $event) {
             $sheet = $event->sheet->getDelegate();
             $sheet->freezePane('A2');
-            $sheet->getStyle('A1:C1')->getFont()->setBold(true)->getColor()->setARGB('FFFFFFFF');
-            $sheet->getStyle('A1:C1')->getFill()->setFillType('solid')->getStartColor()->setARGB('FF5065D5');
+            $sheet->getStyle('A1:H1')->getFont()->setBold(true)->getColor()->setARGB('FFFFFFFF');
+            $sheet->getStyle('A1:H1')->getFill()->setFillType('solid')->getStartColor()->setARGB('FF5065D5');
             $sheet->getStyle('A2:A1000')->getNumberFormat()->setFormatCode('@');
-            $sheet->setAutoFilter('A1:C1');
+            $sheet->setAutoFilter('A1:H1');
         }];
     }
 }
@@ -53,6 +53,12 @@ class ParticipantImportGuideSheet implements FromArray, WithTitle, ShouldAutoSiz
             ['4', 'Akun lama akan langsung ditambahkan sebagai peserta tanpa mengubah profilnya.'],
             ['5', 'Akun baru memperoleh password acak pada file hasil import dan wajib melengkapi profil saat login pertama.'],
             ['6', 'Peserta hasil import langsung berstatus disetujui pada pelatihan.'],
+            ['7', 'Lingkup Instansi memakai nama persis seperti pada profil. Gunakan sheet Import Peserta saja untuk data.'],
+            ['Pemerintah Provinsi Jawa Barat', 'Isi Instansi sesuai master, kemudian Unit Kerja dan Subunit Kerja jika tersedia. Untuk beberapa tingkat subunit, pisahkan dengan spasi, garis miring, dan spasi.'],
+            ['Pemerintah Kabupaten/Kota Jawa Barat', 'Isi Kabupaten/Kota Instansi sesuai master dan ketik nama Instansi.'],
+            ['Lingkup Kementerian', 'Isi Instansi dengan nama Kementerian sesuai master.'],
+            ['Luar Jawa Barat', 'Isi Provinsi Instansi sesuai master dan ketik nama Instansi.'],
+            ['Format lama', 'Kolom Lingkup Instansi boleh kosong jika hanya memakai tiga kolom lama. Data akan dilengkapi oleh peserta di profilnya.'],
         ];
     }
 }

@@ -14,7 +14,11 @@ class PublicCertificationBiodataController extends Controller {
   if(!empty($d['signature_data']))$participant->signature_path=$this->saveSignature($d['signature_data'],$participant);
   $participant->fill(collect($d)->except('signature_data')->all());$participant->nip_nik=trim(ltrim($d['nip_nik'],"'"));$participant->save();
   $old=$participant->biodataFile;$file=$this->generatePdf($event,$participant);if($old&&$old->id!==$file->id){Storage::disk('public')->delete($old->file_path);$old->delete();}$participant->update(['biodata_file_id'=>$file->id,'biodata_submitted_at'=>now()]);
-  return redirect()->route('certifications.public.form',[$event->public_token,$participant->biodata_token])->with('success','Biodata berhasil disimpan dan dokumen PDF telah dibuat.');
+  return redirect()->route('certifications.public', $event->public_token)->with('certification_saved', [
+      'message' => 'Biodata berhasil disimpan dan dokumen PDF telah dibuat.',
+      'file_id' => $file->id,
+      'download_label' => 'Unduh PDF Biodata',
+  ]);
  }
  private function event(string $token):CertificationEvent{return CertificationEvent::with('type')->where('public_token',$token)->firstOrFail();}
  private function saveSignature(string $data,CertificationParticipant $participant):string{abort_unless(preg_match('/^data:image\/png;base64,(.+)$/',$data,$m),422,'Format tanda tangan tidak valid.');$binary=base64_decode(str_replace(' ','+',$m[1]),true);abort_if($binary===false||strlen($binary)>1500000,422,'Data tanda tangan tidak valid.');$path='certifications/signatures/'.$participant->id.'-'.Str::random(8).'.png';if($participant->signature_path)Storage::disk('public')->delete($participant->signature_path);Storage::disk('public')->put($path,$binary);return $path;}

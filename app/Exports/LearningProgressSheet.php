@@ -200,7 +200,6 @@ class LearningProgressSheet extends DefaultValueBinder implements FromGenerator,
 
     public function styles(Worksheet $sheet): array
     {
-        $sheet->freezePane('G2');
         $sheet->setAutoFilter($sheet->calculateWorksheetDimension());
         $sheet->getStyle('A1:'.$sheet->getHighestColumn().'1')->getAlignment()->setWrapText(true);
         $sheet->getRowDimension(1)->setRowHeight(36);

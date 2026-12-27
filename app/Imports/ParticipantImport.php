@@ -4,6 +4,9 @@ namespace App\Imports;
 
 use App\Models\Participant;
 use App\Models\User;
+use App\Support\TrainingParticipantInstitution;
+use Illuminate\Validation\ValidationException;
+use Maatwebsite\Excel\Concerns\WithMultipleSheets;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -11,7 +14,7 @@ use Illuminate\Support\Str;
 use Maatwebsite\Excel\Concerns\ToCollection;
 use Maatwebsite\Excel\Concerns\WithHeadingRow;
 
-class ParticipantImport implements ToCollection, WithHeadingRow
+class ParticipantImport implements ToCollection, WithHeadingRow, WithMultipleSheets
 {
     public array $results = [];
     public int $accountsCreated = 0;
@@ -21,11 +24,16 @@ class ParticipantImport implements ToCollection, WithHeadingRow
 
     public function __construct(private int $trainingId) {}
 
+    public function sheets(): array
+    {
+        return [0 => $this];
+    }
+
     public function collection(Collection $rows): void
     {
         foreach ($rows as $index => $row) {
             $number = $index + 2;
-            $nip = $this->normalizeIdentity($row['nip_nik'] ?? null);
+            $nip = $this->normalizeIdentity($row['nip_nik'] ?? $row['nipnik'] ?? null);
             $name = trim((string) ($row['nama_lengkap'] ?? $row['nama'] ?? ''));
             $institution = trim((string) ($row['instansi'] ?? ''));
 
@@ -42,14 +50,25 @@ class ParticipantImport implements ToCollection, WithHeadingRow
             }
 
             try {
-                DB::transaction(function () use ($number, $nip, $name, $institution) {
+                DB::transaction(function () use ($number, $nip, $name, $institution, $row) {
                     if (Participant::where('training_id', $this->trainingId)->where('nip_nik', $nip)->exists()) {
                         $this->record($number, $nip, $name, $institution, 'Dilewati', '', 'Sudah terdaftar pada pelatihan ini.');
                         $this->skipped++;
                         return;
                     }
 
-                    $user = User::where('nip_nik', $nip)->orWhere('username', $nip)->first();
+                    $matches = User::where('nip_nik', $nip)->orWhere('username', $nip)
+                        ->orWhere('nip', $nip)->orWhere('nik', $nip)->limit(2)->get();
+                    if ($matches->count() > 1) {
+                        throw ValidationException::withMessages(['nip_nik' => 'NIP/NIK cocok dengan lebih dari satu akun.']);
+                    }
+                    $user = $matches->first();
+                    if ($user && Participant::where('training_id', $this->trainingId)->where('user_id', $user->id)->exists()) {
+                        $this->record($number, $nip, $name, $institution, 'Dilewati', '', 'Akun sudah terdaftar pada pelatihan ini.');
+                        $this->skipped++;
+                        return;
+                    }
+                    $institutionData = TrainingParticipantInstitution::fromImport($row, $institution, $user);
                     $plainPassword = '';
                     $accountStatus = 'Akun lama';
 
@@ -59,7 +78,7 @@ class ParticipantImport implements ToCollection, WithHeadingRow
                             'name' => $name,
                             'username' => $nip,
                             'nip_nik' => $nip,
-                            'instansi' => $institution,
+                            ...$institutionData,
                             'role' => 'participant',
                             'user_type' => 'peserta',
                             'user_type_status' => 'approved',
@@ -69,8 +88,12 @@ class ParticipantImport implements ToCollection, WithHeadingRow
                         ]);
                         $this->accountsCreated++;
                         $accountStatus = 'Akun baru dibuat';
-                    } elseif (blank($user->nip_nik)) {
-                        $user->update(['nip_nik' => $nip]);
+                    } else {
+                        $updates = blank($user->nip_nik) ? ['nip_nik' => $nip] : [];
+                        if (blank($user->instansi) && blank($user->institution_scope) && !$user->institution_id) {
+                            $updates += $institutionData;
+                        }
+                        if ($updates) $user->update($updates);
                     }
 
                     Participant::create([
@@ -93,6 +116,9 @@ class ParticipantImport implements ToCollection, WithHeadingRow
                     $this->participantsAdded++;
                     $this->record($number, $nip, $name, $institution, 'Berhasil', $plainPassword, $accountStatus.'; peserta langsung disetujui.');
                 });
+            } catch (ValidationException $exception) {
+                $this->failed++;
+                $this->record($number, $nip, $name, $institution, 'Gagal', '', $exception->validator->errors()->first());
             } catch (\Throwable $exception) {
                 report($exception);
                 $this->failed++;

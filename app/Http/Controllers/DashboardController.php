@@ -37,6 +37,10 @@ class DashboardController extends Controller
             $user->refresh();
         }
 
+        if (in_array($user->role, ['sertifikasi', 'kerjasama'], true)) {
+            return to_route(\App\Support\UserRoles::home($user->role));
+        }
+
         if ($user->role === 'evaluator') {
             return redirect()->route('post-evaluation.index');
         }

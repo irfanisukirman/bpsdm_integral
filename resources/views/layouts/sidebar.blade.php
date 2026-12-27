@@ -1,6 +1,8 @@
 @php
     $menuNoticeCount = fn (string $key) => (int) ($menuNotificationCounts[$key] ?? 0);
     $sidebarOrganizer = auth()->user()->role === 'penyelenggara_pelatihan' ? auth()->user()->learningOrganizer : null;
+    $canManageCertification = \App\Support\UserRoles::canManageCertification(auth()->user());
+    $canManageCooperation = \App\Support\UserRoles::canManageCooperation(auth()->user());
 @endphp
 <aside id="layout-menu" class="layout-menu menu-vertical menu bg-menu-theme shadow-sm">
     <!-- Logo & Brand -->
@@ -237,14 +239,18 @@
             </li>
         @endif
 
-        @if(Auth::user()->role === 'superadmin' || (Auth::user()->role === 'admin_bidang' && Auth::user()->bidang === \App\Models\Bidang::resolve('Bidang Sertifikasi Kompetensi & Pengelolaan Kelembagaan')))
-            <li class="menu-header small text-uppercase"><span class="menu-header-text">Sertifikasi &amp; Kerjasama</span></li>
-            <li class="menu-item {{ request()->routeIs('certifications.*') ? 'active' : '' }}">
-                <a href="{{ route('certifications.index') }}" class="menu-link"><i class="menu-icon bx bx-certification"></i><div>Kelola Sertifikasi</div></a>
-            </li>
-            <li class="menu-item {{ request()->routeIs('cooperations.*') ? 'active' : '' }}">
-                <a href="{{ route('cooperations.index') }}" class="menu-link"><i class="menu-icon bx bx-group"></i><div>Kelola Kerja Sama</div></a>
-            </li>
+        @if($canManageCertification || $canManageCooperation)
+            <li class="menu-header small text-uppercase"><span class="menu-header-text">{{ $canManageCertification && $canManageCooperation ? 'Sertifikasi & Kerjasama' : ($canManageCertification ? 'Sertifikasi' : 'Kerjasama') }}</span></li>
+            @if($canManageCertification)
+                <li class="menu-item {{ request()->routeIs('certifications.*') ? 'active' : '' }}">
+                    <a href="{{ route('certifications.index') }}" class="menu-link"><i class="menu-icon bx bx-certification"></i><div>Kelola Sertifikasi</div></a>
+                </li>
+            @endif
+            @if($canManageCooperation)
+                <li class="menu-item {{ request()->routeIs('cooperations.*') ? 'active' : '' }}">
+                    <a href="{{ route('cooperations.index') }}" class="menu-link"><i class="menu-icon bx bx-group"></i><div>Kelola Kerja Sama</div></a>
+                </li>
+            @endif
         @endif
 
         @if(in_array(Auth::user()->role, ['admin_aset', 'superadmin']))

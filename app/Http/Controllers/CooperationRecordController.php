@@ -11,7 +11,7 @@ use Maatwebsite\Excel\Facades\Excel;
 
 class CooperationRecordController extends Controller
 {
-    private const BIDANG = 'Bidang Sertifikasi Kompetensi & Pengelolaan Kelembagaan';
+
 
     public function index(Request $request)
     {
@@ -143,6 +143,6 @@ class CooperationRecordController extends Controller
     private function authorizeManager(): void
     {
         $user = Auth::user();
-        abort_unless($user && ($user->role === 'superadmin' || ($user->role === 'admin_bidang' && $user->bidang === \App\Models\Bidang::resolve(self::BIDANG))), 403);
+        abort_unless($user && \App\Support\UserRoles::canManageCooperation($user), 403);
     }
 }

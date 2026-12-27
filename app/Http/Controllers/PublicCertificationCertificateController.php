@@ -108,8 +108,12 @@ class PublicCertificationCertificateController extends Controller
             $oldFile->delete();
         }
 
-        return redirect()->route('certifications.certificates.public.form', [$event->public_token, $participant->biodata_token])
-            ->with('success', 'Sertifikat dan evaluasi berhasil disimpan. Terima kasih atas penilaian Anda.');
+        return redirect()->route('certifications.certificates.public', $event->public_token)
+            ->with('certification_saved', [
+                'message' => 'Sertifikat dan evaluasi berhasil disimpan.',
+                'file_id' => $participant->certificate_file_id,
+                'download_label' => 'Unduh Sertifikat',
+            ]);
     }
 
     private function event(string $token): CertificationEvent

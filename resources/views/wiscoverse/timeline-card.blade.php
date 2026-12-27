@@ -39,16 +39,17 @@
     @endif
     <div class="wis-social-metrics">
         <span><i class="bx bxs-heart wis-social-heart"></i> <span data-like-count>{{ number_format($post->likes_count,0,',','.') }}</span> suka</span>
-        <span>{{ number_format($post->comments_count,0,',','.') }} komentar <span class="mx-1">·</span> <i class="bx bx-show"></i> {{ number_format($post->view_count,0,',','.') }}</span>
+        <span><span data-comment-count>{{ number_format($post->comments_count,0,',','.') }}</span> komentar <span class="mx-1">·</span> <i class="bx bx-show"></i> {{ number_format($post->view_count,0,',','.') }}</span>
     </div>
     <div class="wis-social-actions">
         <form method="post" action="{{ route('wiscoverse.feed.react',[$post,'like']) }}" data-feed-reaction="like">@csrf
             <button type="submit" class="wis-social-action {{ $post->liked?'is-active':'' }}" aria-pressed="{{ $post->liked?'true':'false' }}"><i class="bx {{ $post->liked?'bxs-heart':'bx-heart' }}"></i><span>{{ $post->liked?'Disukai':'Suka' }}</span></button>
         </form>
-        <a class="wis-social-action" href="{{ $postUrl }}#comments-{{ $post->id }}"><i class="bx bx-comment"></i><span>Komentar</span></a>
+        <button type="button" class="wis-social-action" data-bs-toggle="collapse" data-bs-target="#timeline-comments-{{ $post->id }}" aria-expanded="false" aria-controls="timeline-comments-{{ $post->id }}"><i class="bx bx-comment"></i><span>Komentar</span></button>
         <form method="post" action="{{ route('wiscoverse.feed.react',[$post,'save']) }}" data-feed-reaction="save">@csrf
             <button type="submit" class="wis-social-action {{ $post->saved?'is-active':'' }}" aria-pressed="{{ $post->saved?'true':'false' }}"><i class="bx {{ $post->saved?'bxs-bookmark':'bx-bookmark' }}"></i><span>{{ $post->saved?'Tersimpan':'Simpan' }}</span></button>
         </form>
         <button type="button" class="wis-social-action" data-feed-share="{{ route('wiscoverse.index',['tab'=>'feed','post'=>$post->id]) }}" data-share-title="{{ $post->title ?: 'Feed Wiscoverse' }}"><i class="bx bx-share-alt"></i><span>Bagikan</span></button>
     </div>
+    @include('wiscoverse.comment-panel', ['panelId' => 'timeline-comments-'.$post->id])
 </article>

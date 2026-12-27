@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Exports\LearningProgressSheet;
+use App\Support\TrainingParticipantInstitution;
 use App\Exports\ParticipantExport;
 use App\Exports\ParticipantTemplateExport;
 use App\Exports\ScheduleTemplateExport;
@@ -351,17 +352,22 @@ class TrainingController extends Controller
         $this->authorizeTrainingEdit($training);
         $search = $request->query('search');
 
-        $participants = Participant::with(['user', 'biodataFile', 'suratTugasFile', 'pasFotoFile'])
+        $participants = Participant::with([...TrainingParticipantInstitution::RELATIONS, 'biodataFile', 'suratTugasFile', 'pasFotoFile'])
             ->where('training_id', $id)
             ->when($search, function ($query) use ($search) {
                 $query->where(function ($q) use ($search) {
                     $q->where('name', 'LIKE', "%$search%")
                         ->orWhere('nip_nik', 'LIKE', "%$search%")
-                        ->orWhere('instansi', 'LIKE', "%$search%");
+                        ->orWhere('instansi', 'LIKE', "%$search%")
+                        ->orWhereHas('user', fn ($user) => $user->where('instansi', 'like', "%$search%"))
+                        ->orWhereHas('user.institutionUnit', fn ($unit) => $unit->where('name', 'like', "%$search%"))
+                        ->orWhereHas('user.institutionExternalOption', fn ($option) => $option->where('name', 'like', "%$search%"));
                 });
             })
             ->latest()
             ->paginate(10); // <--- UBAH DARI get() MENJADI paginate(10)
+
+        $participantUnits = TrainingParticipantInstitution::units($participants->getCollection());
 
         $registeredUserIds = Participant::where('training_id', $id)->whereNotNull('user_id')->pluck('user_id');
         $registeredNips = Participant::where('training_id', $id)->whereNotNull('nip_nik')->pluck('nip_nik');
@@ -374,7 +380,9 @@ class TrainingController extends Controller
         $pendingParticipantsCount = Participant::where('training_id', $id)
             ->where('registration_status', 'pending')->count();
 
-        return view('trainings.participants', compact('training', 'participants', 'search', 'availableUsers', 'pendingParticipantsCount'));
+        $programSpace = $training->program_space;
+
+        return view('trainings.participants', compact('training', 'participants', 'search', 'availableUsers', 'pendingParticipantsCount', 'participantUnits', 'programSpace'));
     }
 
     public function updateParticipant(Request $request, $id)

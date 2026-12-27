@@ -4,7 +4,6 @@
 @section('content')
 @php $ratingLabels=[1=>'Sangat Kurang',2=>'Kurang',3=>'Cukup',4=>'Baik',5=>'Sangat Baik']; @endphp
 <div class="card border-0 shadow-lg"><div class="card-header bg-success text-white p-4"><span class="badge bg-white text-success mb-2">PESERTA LULUS</span><h4 class="text-white fw-bold mb-1">Evaluasi & Pengumpulan Sertifikat</h4><p class="mb-0 opacity-75">{{ $event->title }}</p></div><div class="card-body p-4 p-md-5">
-@if(session('success'))<div class="alert alert-success"><i class="bx bx-check-circle me-1"></i>{{ session('success') }}@if($participant->certificateFile)<div class="mt-2"><a href="{{ route('documents.file.download',$participant->certificateFile) }}" class="btn btn-sm btn-success"><i class="bx bx-download me-1"></i>Download Sertifikat</a></div>@endif</div>@endif
 @if($errors->any())<div class="alert alert-danger"><strong>Form belum dapat disimpan.</strong><div>{{ $errors->first() }}</div></div>@endif
 @if($participant->certificate_submitted_at)<div class="alert alert-info"><i class="bx bx-info-circle me-1"></i>Terakhir dikirim {{ $participant->certificate_submitted_at->translatedFormat('d M Y, H:i') }}. Data dapat diperbarui kembali.</div>@endif
 <form method="POST" enctype="multipart/form-data" action="{{ route('certifications.certificates.public.submit',[$event->public_token,$participant->biodata_token]) }}">@csrf<div class="row g-4">

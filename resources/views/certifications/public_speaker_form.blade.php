@@ -5,7 +5,6 @@
 <div class="card border-0 shadow-lg">
  <div class="card-header bg-primary text-white p-4"><span class="badge bg-white text-primary mb-2">FORM PUBLIK NARASUMBER</span><h4 class="text-white fw-bold mb-1">Biodata Narasumber</h4><p class="mb-0 opacity-75">{{ $event->title }}</p></div>
  <div class="card-body p-4 p-md-5">
-  @if(session('success'))<div class="alert alert-success"><i class="bx bx-check-circle me-1"></i>{{ session('success') }}@if(session('speaker_file_id'))<div class="mt-2"><a href="{{ route('documents.file.download',session('speaker_file_id')) }}" class="btn btn-sm btn-success"><i class="bx bx-download me-1"></i>Download Biodata DOCX</a></div>@endif</div>@endif
   @if($errors->any())<div class="alert alert-danger"><strong>Form belum dapat disimpan.</strong><div>{{ $errors->first() }}</div></div>@endif
   <div class="alert alert-info small"><i class="bx bx-info-circle me-1"></i>Isi data sesuai dokumen resmi. Nama kegiatan dan tanggal pembuatan akan diisi otomatis oleh sistem.</div>
   <form method="POST" action="{{ route('certifications.speakers.public.submit',$event->public_token) }}" id="speakerForm">@csrf

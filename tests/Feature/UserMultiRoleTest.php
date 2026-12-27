@@ -97,6 +97,25 @@ class UserMultiRoleTest extends TestCase
         $this->assertSame('participant', $member->fresh()->role);
     }
 
+    public function test_certification_and_cooperation_roles_have_independent_menus_and_access(): void
+    {
+        $admin = User::factory()->create(['role' => 'superadmin']);
+        $member = $this->participant();
+        $this->actingAs($admin)->put(route('users.roles.update', $member), [
+            'roles' => ['participant', 'sertifikasi', 'kerjasama'],
+        ])->assertSessionHasNoErrors();
+
+        $this->actingAs($member)->get(route('certifications.index'))->assertForbidden();
+        $this->get(route('cooperations.index'))->assertForbidden();
+        $this->post(route('roles.switch'), ['role' => 'sertifikasi'])->assertRedirect(route('certifications.index'));
+        $this->get(route('certifications.index'))->assertOk()->assertSee('Kelola Sertifikasi')->assertDontSee('Kelola Kerja Sama');
+        $this->get(route('cooperations.index'))->assertForbidden();
+        $this->post(route('roles.switch'), ['role' => 'kerjasama'])->assertRedirect(route('cooperations.index'));
+        $this->get(route('cooperations.index'))->assertOk()->assertSee('Kelola Kerja Sama')->assertDontSee('Kelola Sertifikasi');
+        $this->get(route('certifications.index'))->assertForbidden();
+        $this->assertSame('participant', $member->fresh()->primaryRole());
+    }
+
     public function test_superadmin_assigns_multiple_roles_with_independent_scopes_without_changing_identity(): void
     {
         $admin = User::factory()->create(['role' => 'superadmin']);

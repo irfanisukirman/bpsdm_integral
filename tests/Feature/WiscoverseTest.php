@@ -239,6 +239,28 @@ class WiscoverseTest extends TestCase
         $this->actingAs($author)->get(route('wiscoverse.index',['tab'=>'feed']))->assertOk()
             ->assertSee('Pembuat Feed A')->assertSee('Artikel A')->assertSee('Artikel B')->assertSee('Deskripsi panjang A')
             ->assertSee(route('wiscoverse.feed.create'))->assertSee('Buat Feed')->assertDontSee('Buat Pengetahuan');
+        $commentsUrl = route('wiscoverse.feed.comments', $post);
+        $this->get(route('wiscoverse.index', ['tab' => 'feed', 'feed_page' => 1]))
+            ->assertOk()->assertSee('data-feed-comments="'.$commentsUrl.'"', false);
+        $this->actingAs($other)->postJson(route('wiscoverse.feed.comment', $post), ['body' => 'Komentar di feed <b>uji</b>'])
+            ->assertNoContent();
+        $comments = $this->getJson($commentsUrl)->assertOk()->assertJsonPath('count', 1)->json('html');
+        $this->assertStringContainsString('Komentar di feed &lt;b&gt;uji&lt;/b&gt;', $comments);
+        $comment = $post->comments()->sole();
+        $like = route('wiscoverse.feed.comment.like', $comment);
+        $this->postJson($like)->assertOk()->assertJson(['active' => true, 'count' => 1]);
+        $this->postJson($like)->assertOk()->assertJson(['active' => false, 'count' => 0]);
+        $this->postJson(route('wiscoverse.feed.comment', $related), ['body' => 'Salah postingan', 'parent_id' => $comment->id])
+            ->assertNotFound();
+        $this->actingAs($author)->postJson(route('wiscoverse.feed.comment', $post), ['body' => 'Balasan langsung', 'parent_id' => $comment->id])
+            ->assertNoContent();
+        $this->assertSame('Balasan langsung', $comment->replies()->sole()->body);
+        $result = $this->getJson($commentsUrl)->assertJsonPath('count', 2);
+        $this->assertStringContainsString('Balasan langsung', $result->json('html'));
+        $this->deleteJson(route('wiscoverse.feed.comment.destroy', $comment->replies()->sole()))->assertNoContent();
+        $this->actingAs($author)->deleteJson(route('wiscoverse.feed.comment.destroy', $comment))->assertForbidden();
+        $this->actingAs($other)->deleteJson(route('wiscoverse.feed.comment.destroy', $comment))->assertNoContent();
+        $this->getJson($commentsUrl)->assertJsonPath('count', 0);
         $this->get(route('wiscoverse.feed.show',[$post,'from'=>'feed']))->assertOk()
             ->assertSee('Deskripsi panjang A')->assertSee('Pembuat Feed B')->assertSee('Artikel B')
             ->assertSee(route('wiscoverse.index',['tab'=>'feed','post'=>$related->id]));

@@ -31,3 +31,6 @@
     </div>
 </div>
 @endsection
+@push('js')
+<script src="{{ asset('assets/js/wiscoverse-social.js') }}?v=4"></script>
+@endpush

@@ -124,15 +124,16 @@ class WiscoverseFeedController extends Controller
         $user = $request->user();
         $post->increment('view_count');
         WiscoverseFeedNotification::unreadFor($user)->where('post_id',$post->id)->update(['read_at'=>now()]);
-        $post->load(['author:id,name,instansi,profile_photo,avatar', 'comments.author:id,name', 'knowledge']);
-        $post->loadCount('likes');
+        $post->load(['author:id,name,instansi,profile_photo,avatar', 'knowledge']);
+        $post->loadCount(['likes', 'comments']);
         $post->loadExists([
             'likes as liked' => fn ($query) => $query->where('users.id', $user->id),
             'saves as saved' => fn ($query) => $query->where('users.id', $user->id),
         ]);
         $otherPosts = WiscoversePost::select(['id','user_id','title','body','created_at'])->whereKeyNot($post->id)->where('user_id','!=',$post->user_id)
             ->with('author:id,name,instansi,profile_photo,avatar')->latest()->limit(8)->get();
-        return view('wiscoverse.feed-show', compact('post','otherPosts'));
+        $comments = $this->commentPage($post, $user->id, 1);
+        return view('wiscoverse.feed-show', compact('post','otherPosts','comments'));
     }
     public function inlineImage(WiscoversePost $post, string $imageKey)
     {
@@ -179,27 +180,67 @@ class WiscoverseFeedController extends Controller
         return back();
     }
 
+    public function comments(Request $request, WiscoversePost $post)
+    {
+        $comments = $this->commentPage($post, $request->user()->id);
+        return response()->json([
+            'html' => view('wiscoverse.inline-comments', compact('comments'))->render(),
+            'count' => $post->comments()->count(),
+        ])->header('Cache-Control', 'private, no-store');
+    }
+
+    private function commentPage(WiscoversePost $post, int $viewerId, ?int $page = null)
+    {
+        $liked = fn ($query) => $query->where('users.id', $viewerId);
+        return $post->comments()->whereNull('parent_id')
+            ->with(['author:id,name', 'replies' => fn ($query) => $query
+                ->with('author:id,name')->withCount('likes')->withExists(['likes as liked' => $liked])->orderBy('id')])
+            ->withCount('likes')->withExists(['likes as liked' => $liked])
+            ->latest()->orderByDesc('id')->simplePaginate(15, ['*'], 'comments_page', $page)->withPath(route('wiscoverse.feed.comments', $post));
+
+    }
+
     public function comment(Request $request, WiscoversePost $post)
     {
-        $data = $request->validate(['body'=>'required|string|max:3000']);
+        $data = $request->validate(['body' => 'required|string|max:3000', 'parent_id' => 'nullable|integer|min:1']);
         $user = $request->user();
-        DB::transaction(function () use ($post,$data,$user) {
-            $comment = $post->comments()->create($data + ['user_id'=>$user->id]);
-            if ($post->user_id !== $user->id) {
+        DB::transaction(function () use ($post, $data, $user) {
+            $parent = isset($data['parent_id'])
+                ? $post->comments()->whereNull('parent_id')->lockForUpdate()->findOrFail($data['parent_id'])
+                : null;
+            $comment = $post->comments()->create([
+                'body' => $data['body'], 'parent_id' => $parent?->id, 'user_id' => $user->id,
+            ]);
+            $recipients = collect([$post->user_id, $parent?->user_id])->filter()->unique()->diff([$user->id]);
+            foreach ($recipients as $recipient) {
                 WiscoverseFeedNotification::create([
-                    'post_id'=>$post->id,'recipient_id'=>$post->user_id,'actor_id'=>$user->id,
-                    'type'=>'comment','comment_id'=>$comment->id,
+                    'post_id' => $post->id, 'recipient_id' => $recipient, 'actor_id' => $user->id,
+                    'type' => 'comment', 'comment_id' => $comment->id,
                 ]);
             }
         });
-        return back();
+
+        return $request->expectsJson() ? response()->noContent() : back();
+    }
+
+    public function likeComment(Request $request, WiscoverseComment $comment)
+    {
+        $active = DB::transaction(function () use ($request, $comment) {
+            $locked = WiscoverseComment::whereKey($comment->id)->lockForUpdate()->firstOrFail();
+
+            return $locked->likes()->toggle($request->user()->id)['attached'] !== [];
+        });
+
+        return $request->expectsJson()
+            ? response()->json(['active' => $active, 'count' => $comment->likes()->count()])
+            : back();
     }
 
     public function deleteComment(Request $request, WiscoverseComment $comment)
     {
         abort_unless($request->user()->role === 'superadmin' || $comment->user_id === $request->user()->id,403);
         $comment->delete();
-        return back();
+        return $request->expectsJson() ? response()->noContent() : back();
     }
 
     public function destroy(Request $request, WiscoversePost $post)

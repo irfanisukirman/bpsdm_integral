@@ -2,7 +2,6 @@
 @section('title','Form Biodata Sertifikasi')
 @section('content')
 <div class="card border-0 shadow-lg"><div class="card-header bg-primary text-white p-4"><h4 class="text-white fw-bold mb-1">Biodata Peserta</h4><p class="mb-0 opacity-75">{{$event->title}}</p></div><div class="card-body p-4 p-md-5">
-@if(session('success'))<div class="alert alert-success"><i class="bx bx-check-circle me-1"></i>{{session('success')}}@if($participant->biodataFile)<div class="mt-2"><a href="{{route('documents.file.download',$participant->biodataFile)}}" class="btn btn-sm btn-success"><i class="bx bx-download me-1"></i>Download PDF Biodata</a></div>@endif</div>@endif
 @if($errors->any())<div class="alert alert-danger"><strong>Form belum dapat disimpan.</strong><div>{{$errors->first()}}</div></div>@endif
 @if($participant->biodata_submitted_at)<div class="alert alert-info"><i class="bx bx-info-circle me-1"></i>Biodata terakhir diperbarui {{$participant->biodata_submitted_at->translatedFormat('d M Y, H:i')}}. Anda dapat memperbaruinya kembali.</div>@endif
 <form method="POST" action="{{route('certifications.public.submit',[$event->public_token,$participant->biodata_token])}}" id="biodataForm">@csrf<div class="row g-3">

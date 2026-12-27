@@ -13,10 +13,7 @@
                     <div class="d-flex flex-wrap gap-2 border-top pt-3">
                         <form method="post" action="{{ route('wiscoverse.feed.react',[$post,'like']) }}">@csrf<button class="btn btn-sm {{ $post->liked?'btn-success':'btn-outline-success' }}"><i class="bx {{ $post->liked?'bxs-heart':'bx-heart' }}"></i> {{ $post->likes_count }} Suka</button></form>
                         <form method="post" action="{{ route('wiscoverse.feed.react',[$post,'save']) }}">@csrf<button class="btn btn-sm btn-outline-success"><i class="bx {{ $post->saved?'bxs-bookmark':'bx-bookmark' }}"></i> {{ $post->saved?'Tersimpan':'Simpan' }}</button></form>
-                        <button class="btn btn-sm btn-outline-secondary" data-bs-toggle="collapse" data-bs-target="#comments-{{ $post->id }}"><i class="bx bx-comment"></i> {{ $post->comments->count() }} Komentar</button>
+                        <button class="btn btn-sm btn-outline-secondary" data-bs-toggle="collapse" data-bs-target="#comments-{{ $post->id }}"><i class="bx bx-comment"></i> <span data-comment-count>{{ $post->comments_count }}</span> Komentar</button>
                     </div>
-                    <div class="collapse {{ ($detail ?? false) ? 'show' : '' }} mt-3" id="comments-{{ $post->id }}">
-                        @foreach($post->comments as $comment)<div class="wis-comment d-flex justify-content-between gap-2 mb-2"><div><strong>{{ $comment->author?->name }}</strong><div class="wis-text">{{ $comment->body }}</div><small class="text-muted">{{ $comment->created_at->diffForHumans() }}</small></div>@if(auth()->id()===$comment->user_id || auth()->user()->role==='superadmin')<form method="post" action="{{ route('wiscoverse.feed.comment.destroy',$comment) }}">@csrf @method('delete')<button class="btn btn-sm text-danger" title="Hapus komentar"><i class="bx bx-trash"></i></button></form>@endif</div>@endforeach
-                        <form action="{{ route('wiscoverse.feed.comment',$post) }}" method="post" class="d-flex gap-2">@csrf<input class="form-control" name="body" placeholder="Tulis komentar..." required maxlength="3000"><button class="btn btn-success">Kirim</button></form>
-                    </div>
+                    @include('wiscoverse.comment-panel', ['panelId' => 'comments-'.$post->id])
                 </div></div>

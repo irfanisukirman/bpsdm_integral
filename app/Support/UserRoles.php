@@ -21,18 +21,37 @@ final class UserRoles
         'penandatangan' => 'Penandatangan',
         'penyelenggara_pelatihan' => 'Penyelenggara Pelatihan',
         'admin_kms' => 'Admin KMS',
+        'sertifikasi' => 'Sertifikasi',
+        'kerjasama' => 'Kerjasama',
         'participant' => 'Peserta',
         'pengajar' => 'Narasumber/Pengajar',
         'mitra' => 'Mitra',
         'intern' => 'Peserta Magang/PKL',
     ];
 
-    public const ADMINISTRATIVE = ['superadmin', 'admin_bidang', 'admin_aset', 'pengelola_magang', 'resepsionis', 'pengelola_keuangan', 'manajemen_mutu', 'tim_monitoring', 'kasubag_pppk_pw', 'evaluator', 'penandatangan', 'admin_kms'];
+    public const ADMINISTRATIVE = ['superadmin', 'admin_bidang', 'admin_aset', 'pengelola_magang', 'resepsionis', 'pengelola_keuangan', 'manajemen_mutu', 'tim_monitoring', 'kasubag_pppk_pw', 'evaluator', 'penandatangan', 'admin_kms', 'sertifikasi', 'kerjasama'];
 
     public const GLOBAL_MONITORING = ['superadmin', 'tim_monitoring'];
     public const MONITORING = [...self::GLOBAL_MONITORING, 'admin_bidang'];
 
     public const SCOPED = ['admin_bidang', 'pengelola_keuangan'];
+
+    public static function canManageCertification(User $user): bool
+    {
+        return $user->role === 'sertifikasi' || self::managesCertificationField($user);
+    }
+
+    public static function canManageCooperation(User $user): bool
+    {
+        return $user->role === 'kerjasama' || self::managesCertificationField($user);
+    }
+
+    private static function managesCertificationField(User $user): bool
+    {
+        return $user->role === 'superadmin'
+            || ($user->role === 'admin_bidang'
+                && $user->bidang === \App\Models\Bidang::resolve('Bidang Sertifikasi Kompetensi & Pengelolaan Kelembagaan'));
+    }
 
     public static function existsRule(string $role)
     {
@@ -51,6 +70,8 @@ final class UserRoles
     {
         return match ($role) {
             'admin_kms' => 'wiscoverse.index',
+            'sertifikasi' => 'certifications.index',
+            'kerjasama' => 'cooperations.index',
             'participant' => 'participant.dashboard',
             'pengajar' => 'pengajar.index',
             'intern' => 'internships.dashboard',
