@@ -29,13 +29,13 @@
             <table class="table table-hover history-table mb-0">
                 <thead class="table-light">
                     <tr>
-                        <th class="history-number">No</th>
-                        <th>Nama Pelatihan</th>
-                        <th>Penyelenggara</th>
-                        <th>Waktu Pelaksanaan</th>
+                        <th class="history-number text-center">No</th>
+                        <th class="text-start">Nama Pelatihan</th>
+                        <th class="text-start">Penyelenggara</th>
+                        <th class="text-center">Waktu<br>Pelaksanaan</th>
                         <th class="text-center text-nowrap">Jumlah JP</th>
-                        <th>Status</th>
-                        <th class="text-center">Sertifikat</th>
+                        <th class="text-nowrap">Status</th>
+                        <th class="text-center text-nowrap">Sertifikat</th>
                         <th class="text-center history-action-column">Aksi</th>
                     </tr>
                 </thead>
@@ -48,14 +48,14 @@
                             : $finished;
                     @endphp
                     <tr>
-                        <td>{{ ($history->firstItem() ?? 1) + $index }}</td>
-                        <td>
+                        <td class="text-center">{{ ($history->firstItem() ?? 1) + $index }}</td>
+                        <td class="text-start">
                             <span class="fw-bold text-dark">{{ $h->training->nama_pelatihan }}</span><br>
                             <small class="text-muted text-uppercase" style="font-size: 10px;">{{ \App\Models\Training::PROGRAM_SPACES[$h->training->program_space] ?? 'Integral' }}</small>
                         </td>
-                        <td><small>{{ $h->training->bidang }}</small></td>
-                        <td>
-                            <div class="d-flex flex-column">
+                        <td class="text-start"><small>{{ $h->training->bidang }}</small></td>
+                        <td class="text-center">
+                            <div class="d-flex flex-column align-items-center">
                                 <small class="fw-semibold text-dark">{{ \Carbon\Carbon::parse($h->training->tgl_mulai)->format('d/m/Y') }}</small>
                                 <small class="text-muted" style="font-size: 10px;">s.d {{ \Carbon\Carbon::parse($h->training->tgl_selesai)->format('d/m/Y') }}</small>
                             </div>
@@ -123,7 +123,12 @@
     .history-table th,
     .history-table td {
         white-space: normal;
-        overflow-wrap: anywhere;
+        overflow-wrap: break-word;
+    }
+    .history-table thead th {
+        white-space: nowrap;
+        overflow-wrap: normal;
+        vertical-align: middle;
     }
     .history-number {
         width: 64px;
