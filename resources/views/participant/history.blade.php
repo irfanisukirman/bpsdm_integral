@@ -18,10 +18,12 @@
     <div class="card shadow-sm overflow-hidden">
         <div class="card-header border-bottom d-flex flex-column flex-lg-row justify-content-between align-items-lg-center gap-3">
             <div><h5 class="mb-1 fw-bold">Daftar Pelatihan yang Diikuti</h5><small class="text-muted">Periksa pelatihan yang sudah dan belum selesai.</small></div>
-            <form method="GET" class="d-flex gap-2 history-search">
-                <div class="input-group"><span class="input-group-text bg-white"><i class="bx bx-search"></i></span><input type="search" name="search" value="{{ $search }}" class="form-control" placeholder="Cari pelatihan, bidang, atau tahun..."></div>
+            <form method="GET" class="d-flex align-items-start gap-2 history-search">
+                <div class="flex-grow-1">
+                    <div class="input-group @if($searchError) input-group-invalid @endif"><span class="input-group-text bg-white"><i class="bx bx-search"></i></span><input type="search" name="search" value="{{ $search }}" class="form-control @if($searchError) is-invalid @endif" @if($searchError) aria-invalid="true" @endif placeholder="Cari pelatihan, bidang, atau tahun..."></div>
+                    @if($searchError)<div class="invalid-feedback d-block">{{ $searchError }}</div>@endif
+                </div>
                 <button class="btn btn-primary">Cari</button>
-                @if($search!=='')<a href="{{route('participant.history')}}" class="btn btn-outline-secondary" title="Reset"><i class="bx bx-reset"></i></a>@endif
             </form>
         </div>
         
@@ -139,6 +141,10 @@
         min-width: 130px;
     }
     .history-search { width: min(100%, 520px); }
+    .history-search .input-group-invalid .input-group-text,
+    .history-search .input-group-invalid .form-control {
+        border-color: var(--bs-form-invalid-border-color, #dc3545);
+    }
     .history-action-cell {
         white-space: nowrap !important;
     }
