@@ -71,11 +71,34 @@ class ParticipantUserRecapTest extends TestCase
             }
         }
 
+        $training = Training::where('nama_pelatihan', 'Registrasi Saja Uji')->sole();
+        $courseParticipant = $training->participants()->sole();
+        $courseParticipant->update(['registration_status' => 'approved']);
+        $section = (new \App\Models\LearningActivity())->forceFill(['training_id' => $training->id, 'type' => 'section', 'title' => 'Modul']);
+        $section->save();
+        foreach (['Modul 1', 'Modul 2'] as $title) {
+            $activity = (new \App\Models\LearningActivity())->forceFill([
+                'training_id' => $training->id, 'parent_id' => $section->id, 'type' => 'label', 'title' => $title,
+            ]);
+            $activity->save();
+            if ($title === 'Modul 1') $activity->progress()->create(['participant_id' => $courseParticipant->id, 'manual_checked' => true]);
+        }
+        $this->travelTo(\Carbon\Carbon::parse('2026-12-29 11:24:37', 'Asia/Jakarta'));
+        $this->actingAs($provinceUser)->get(route('profile.edit'))->assertOk();
+        $this->assertSame('29/12/2026 11:24:37', $provinceUser->fresh()->last_accessed_at->format('d/m/Y H:i:s'));
+        $individual = route('users.recap.individual-export', $provinceUser);
+        $this->get($individual)->assertForbidden();
+        $download = $this->actingAs($admin)->get($individual)->assertDownload('riwayat-peserta-'.$provinceUser->id.'.xlsx');
+        $individualSheet = IOFactory::load($download->baseResponse->getFile()->getPathname())->getActiveSheet();
+        $this->assertSame('29/12/2026 11:24:37', $individualSheet->getCell('B2')->getValue());
+        $this->assertSame('Registrasi Saja Uji', $individualSheet->getCell('A4')->getValue());
+        $this->assertSame('50%', $individualSheet->getCell('B4')->getFormattedValue());
+
         $recap = ['tab' => 'rekap-peserta'];
         $this->actingAs($localUser)->get(route('users.index', $recap))->assertForbidden();
         $this->post(route('users.recap.export'))->assertForbidden();
         $this->actingAs($admin)->get(route('users.index', $recap + ['group_id' => $institution->id]))->assertOk()
-            ->assertSee('Unduh Batch Excel')
+            ->assertSee('Unduh Batch Excel')->assertSee('29/12/2026 11:24:37 WIB')->assertSee($individual)
             ->assertSee($provinceUser->name)->assertSee($provinceUser->nip)->assertSee($provinceUser->nik)
             ->assertSee($institution->name)->assertSee($emptyUser->name)->assertSee('Belum ada aktivitas tercatat')
             ->assertSee('<li>Presensi Uji</li>', false)->assertSee('<li>Evaluasi Uji</li>', false)->assertSee('<li>Forum Uji</li>', false)

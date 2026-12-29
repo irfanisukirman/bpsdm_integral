@@ -36,12 +36,14 @@ class TrainingOverviewController extends Controller
 
         $organizer = $training->learningOrganizer;
         $source = $request->query('from');
-        $filters = $request->only(['q', 'program', 'pelatihan']);
+        $filters = $request->only(['q', 'program', 'pelatihan', 'audience']);
         $space = $user?->publicTrainingSpace();
+        $catalog = $request->query('catalog');
         $backUrl = match (true) {
             $source === 'portal' && $organizer !== null => route('organizer.portal', ['slug' => $organizer->portal_slug, 'platform' => $training->program_space, ...$filters]).'#katalog',
             $source === 'collaboration' && $space && $organizer !== null => route('participant.'.$space.'.collaboration.trainings', ['organizerSlug' => $organizer->portal_slug, ...$filters]),
             $source === 'participant' && $space !== null => route('participant.'.$space, $filters),
+            $source === 'public-catalog' && in_array($catalog, ['sistapraja', 'mytalenta-jabar'], true) => route('public.training.catalog', ['platform' => $catalog, ...$filters]).'#daftar-pelatihan',
             default => route('landing', $filters).'#daftar-pelatihan',
         };
 

@@ -94,6 +94,22 @@ class ParticipantUserRecap
         }
     }
 
+    public function downloadParticipant(User $user)
+    {
+        abort_unless($user->user_type === 'peserta' || $user->hasAssignedRole('participant'), 404);
+
+        [$query] = $this->enrollments(new UserCollection([$user]));
+        $enrollments = $query->where('registration_status', 'approved')
+            ->with('training:id,nama_pelatihan,tgl_mulai')->get()->filter(fn (Participant $row) => $row->training);
+        $progress = app(LearningCompletion::class)->byParticipant($enrollments);
+        $trainings = $enrollments->groupBy('training_id')->map(fn ($rows) => [
+            'training' => $rows->first()->training,
+            'progress' => $rows->max(fn ($row) => $progress->get($row->id)['percent']),
+        ])->sortByDesc(fn ($row) => $row['training']->tgl_mulai)->values();
+
+        return Excel::download(new \App\Exports\ParticipantAccessExport($user, $trainings), "riwayat-peserta-{$user->id}.xlsx");
+    }
+
     private function groups(bool $byMunicipality, int $groupId, ?LearningOrganizer $organizer): Collection
     {
         return ($byMunicipality ? InstitutionMunicipality::query() : Institution::query())->when($organizer, fn ($query) => $query->whereKey($groupId))->orderBy('name')->get(['id', 'name', 'is_active']);
@@ -116,7 +132,7 @@ class ParticipantUserRecap
             $query->whereIn('institution_unit_id', $ids);
         }
 
-        return $query->select('id', 'name', 'nip', 'nik', 'nip_nik', 'institution_id', 'institution_unit_id', 'institution_municipality_id', 'instansi')
+        return $query->select('id', 'name', 'nip', 'nik', 'nip_nik', 'last_accessed_at', 'institution_id', 'institution_unit_id', 'institution_municipality_id', 'instansi')
             ->when($search !== '', fn ($query) => $query->where(fn ($fields) => $fields
                 ->where('name', 'like', "%{$search}%")
                 ->orWhere('nip', 'like', "%{$search}%")
@@ -132,6 +148,8 @@ class ParticipantUserRecap
         $units = $byMunicipality ? collect() : InstitutionUnit::whereIn('institution_id', $users->pluck('institution_id')->filter()->unique())->get()->keyBy('id');
 
         return $users->map(fn (User $user) => [
+            'id' => $user->id,
+            'last_accessed_at' => $user->last_accessed_at,
             'name' => $user->name,
             'nip' => $user->nip ?: $this->legacyIdentifier($user, 18),
             'nik' => $user->nik ?: $this->legacyIdentifier($user, 16),
@@ -147,6 +165,31 @@ class ParticipantUserRecap
     {
         if ($users->isEmpty()) return [];
 
+        [$enrollments, $legacyUsers] = $this->enrollments($users);
+        $ids = $users->modelKeys();
+        $forum = TrainingMessage::whereIn('user_id', $ids)->distinct()->get(['user_id', 'training_id'])
+            ->groupBy('user_id')->map(fn ($messages) => $messages->pluck('training_id')->flip());
+
+        return $enrollments
+            ->with('training:id,nama_pelatihan,tgl_mulai')
+            ->withExists([
+                'attendances as has_presence' => fn ($query) => $query->where('status', 'hadir'),
+                'evaluationResultsL1 as has_l1' => fn ($query) => $query->whereColumn('evaluation_results_l1.training_id', 'participants.training_id'),
+                'evaluationL2 as has_l2',
+                'evaluationResultsL34 as has_self_evaluation' => fn ($query) => $query
+                    ->where('evaluator_role', 'mandiri')->whereColumn('evaluation_results_l34.training_id', 'participants.training_id'),
+            ])
+            ->get()
+            ->groupBy(fn (Participant $row) => $row->user_id ?? $legacyUsers[$row->nip_nik])
+            ->map(fn ($rows, $userId) => $rows
+                ->filter(fn (Participant $row) => $row->training && ($row->has_presence || $row->has_l1 || $row->has_l2
+                    || $row->has_self_evaluation || isset($forum[$userId][$row->training_id])))
+                ->pluck('training')->unique('id')->sortByDesc('tgl_mulai')->values())
+            ->all();
+    }
+
+    private function enrollments(UserCollection $users): array
+    {
         $ids = $users->modelKeys();
         $identifiers = $users->flatMap(fn (User $user) => array_filter([
             $user->nip ?: $this->legacyIdentifier($user, 18),
@@ -166,28 +209,12 @@ class ParticipantUserRecap
         $legacyUsers = collect($owners)->filter(fn ($matches) => count($matches) === 1 && in_array($matches[0], $ids, true))
             ->map(fn ($matches) => $matches[0]);
 
-        $forum = TrainingMessage::whereIn('user_id', $ids)->distinct()->get(['user_id', 'training_id'])
-            ->groupBy('user_id')->map(fn ($messages) => $messages->pluck('training_id')->flip());
-
-        return Participant::query()
+        $query = Participant::query()
             ->select('id', 'user_id', 'nip_nik', 'training_id')
             ->where(fn ($query) => $query->whereIn('user_id', $ids)->orWhere(fn ($old) => $old
-                ->whereNull('user_id')->whereIn('nip_nik', $legacyUsers->keys())))
-            ->with('training:id,nama_pelatihan,tgl_mulai')
-            ->withExists([
-                'attendances as has_presence' => fn ($query) => $query->where('status', 'hadir'),
-                'evaluationResultsL1 as has_l1' => fn ($query) => $query->whereColumn('evaluation_results_l1.training_id', 'participants.training_id'),
-                'evaluationL2 as has_l2',
-                'evaluationResultsL34 as has_self_evaluation' => fn ($query) => $query
-                    ->where('evaluator_role', 'mandiri')->whereColumn('evaluation_results_l34.training_id', 'participants.training_id'),
-            ])
-            ->get()
-            ->groupBy(fn (Participant $row) => $row->user_id ?? $legacyUsers[$row->nip_nik])
-            ->map(fn ($rows, $userId) => $rows
-                ->filter(fn (Participant $row) => $row->training && ($row->has_presence || $row->has_l1 || $row->has_l2
-                    || $row->has_self_evaluation || isset($forum[$userId][$row->training_id])))
-                ->pluck('training')->unique('id')->sortByDesc('tgl_mulai')->values())
-            ->all();
+                ->whereNull('user_id')->whereIn('nip_nik', $legacyUsers->keys())));
+
+        return [$query, $legacyUsers];
     }
 
     private function legacyIdentifier(User $user, int $length): ?string

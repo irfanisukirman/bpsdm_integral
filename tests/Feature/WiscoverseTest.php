@@ -177,6 +177,8 @@ class WiscoverseTest extends TestCase
             ->assertDontSee('Feed internal')->assertDontSee('Draft publik')->assertDontSee('Rahasia asn')
             ->assertDontSee('Rahasia institution')->assertDontSee('Rahasia individual')->assertDontSee('Menunggu review publik');
         $this->get(route('landing',['pengetahuan_q'=>'Rahasia']))->assertOk()->assertSee('Pengetahuan tidak ditemukan')->assertDontSee('Rahasia asn');
+        $this->get(route('public.wiscoverse.index'))->assertOk()->assertSee($public->title)
+            ->assertSee('Populer')->assertSee('Terbaru')->assertDontSee('id="layout-menu"', false);
         $this->get(route('public.wiscoverse.show',$public))->assertOk()->assertSee('Isi pengetahuan yang dapat dibaca')->assertSee('Kembali ke Pengetahuan');
         $this->get(route('public.wiscoverse.preview',[$public,0]))->assertOk();
         $this->get(route('public.wiscoverse.download',[$public,0]))->assertOk()->assertDownload('cover.png');

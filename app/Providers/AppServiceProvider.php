@@ -19,6 +19,12 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        \Illuminate\Support\Facades\Event::listen(\Illuminate\Auth\Events\Login::class, function ($event) {
+            if ($event->guard === 'web' && $event->user instanceof \App\Models\User) {
+                $event->user->recordApplicationAccess();
+            }
+        });
+
         \Illuminate\Support\Facades\View::composer(['layouts.navbar', 'layouts.sidebar'], function ($view) {
             $user = auth()->user();
             if (! $user) {

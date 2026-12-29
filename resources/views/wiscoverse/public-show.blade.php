@@ -21,19 +21,23 @@
     </style>
 </head>
 <body>
+    @php
+        $back = request('from') === 'library' ? route('public.wiscoverse.index', request()->only(['pengetahuan_q','pengetahuan']))
+            : route('landing', request()->only(['pengetahuan_q','pengetahuan','audience'])).'#pengetahuan';
+    @endphp
     <header class="wis-public-header py-3">
         <div class="container d-flex align-items-center justify-content-between gap-3">
             <a href="{{ route('landing') }}" class="d-flex align-items-center gap-2">
                 <img src="{{ asset('assets/img/favicon/inte.png') }}" alt="" width="38" height="38"><strong>INTEGRAL</strong>
             </a>
-            <a href="{{ route('landing') }}#pengetahuan" class="d-flex align-items-center gap-2 fw-semibold">
+            <a href="{{ $back }}" class="d-flex align-items-center gap-2 fw-semibold">
                 <img src="{{ asset('assets/img/icons/wiscoverse.png') }}?v=928d067c519e" alt="" width="31" height="31" style="object-fit:contain">Wiscoverse
             </a>
         </div>
     </header>
     <main class="container wiscoverse py-4">
         <div class="wis-reader">
-            <a href="{{ route('landing',['pengetahuan_q'=>request('pengetahuan_q') ?: null,'pengetahuan'=>request('pengetahuan',1)]) }}#pengetahuan" class="btn btn-outline-success mb-3"><i class="bx bx-arrow-back me-1"></i>Kembali ke Pengetahuan</a>
+            <a href="{{ $back }}" class="btn btn-outline-success mb-3"><i class="bx bx-arrow-back me-1"></i>Kembali ke Pengetahuan</a>
             <article class="card card-body wis-public-reader-article p-4 p-md-5 mb-4">
                 <div class="d-flex flex-wrap gap-2 mb-3">
                     <span class="badge bg-label-success">{{ $knowledge->category?->name ?? 'Pengetahuan' }}</span>

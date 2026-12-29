@@ -489,6 +489,7 @@
         }    </style>
     <link rel="stylesheet" href="{{ asset('assets/css/integral-welcome.css') }}?v=20261220-registration-period">
     <link rel="stylesheet" href="{{ asset('assets/css/integral-public-footer.css') }}">
+    <link rel="stylesheet" href="{{ asset('assets/css/integral-collaboration-cards.css') }}">
     <link rel="stylesheet" href="{{ asset('assets/css/integral-public-training.css') }}?v=20261223-overview">
     <link rel="stylesheet" href="{{ asset('assets/css/integral-public-motion.css') }}?v=20261118-page-logo">
     <link rel="stylesheet" href="{{ asset('assets/css/integral-page-loader.css') }}?v=20261118-logo-spin-large">
@@ -572,23 +573,45 @@
         </div>
     </section>
 
+    <section id="layanan-pembelajaran" class="container py-4" aria-label="Layanan pembelajaran" style="scroll-margin-top:5rem">
+        <div class="row g-3 g-lg-4">
+            @foreach([
+                ['Sistapraja', 'Katalog pembelajaran untuk ASN.', 'sistapraja.png', route('public.training.catalog', 'sistapraja'), 'asn'],
+                ['MyTalenta Jabar', 'Katalog pembelajaran untuk masyarakat.', 'my-talenta-jabar.png', route('public.training.catalog', 'mytalenta-jabar'), 'public'],
+                ['Wiscoverse', 'Kumpulan pengetahuan untuk ASN dan masyarakat.', 'wiscoverse.png', route('public.wiscoverse.index'), null],
+            ] as [$label, $description, $logo, $url, $cardAudience])
+                <div class="col-12 col-md-4">
+                    <a href="{{ $url }}" class="welcome-learning-link card h-100 p-4 text-center text-decoration-none {{ $cardAudience && $audience === $cardAudience ? 'is-active' : '' }}"
+                       @if($cardAudience && $audience === $cardAudience) aria-current="page" @endif>
+                        <img src="{{ asset('assets/img/icons/'.$logo) }}" width="86" height="86" alt="" class="mx-auto mb-3" style="object-fit:contain">
+                        <h2 class="h5 fw-bold mb-2">{{ $label }}</h2>
+                        <p class="text-muted mb-0">{{ $description }}</p>
+                    </a>
+                </div>
+            @endforeach
+        </div>
+    </section>
+    <style>
+        .welcome-learning-link { border:1px solid #e0ebe3; border-radius:20px; box-shadow:0 8px 22px #17472f12; transition:transform .2s,box-shadow .2s; }
+        .welcome-learning-link:is(:hover,:focus-visible,.is-active) { border-color:#087b54; box-shadow:0 12px 25px #17472f24; }
+        @media (prefers-reduced-motion:no-preference) { .welcome-learning-link:is(:hover,:focus-visible) { transform:translateY(-4px); } }
+    </style>
+
     @include('partials.public-training-list')
     @include('wiscoverse.public-catalog')
 
-    <section id="kolaborasi" class="py-5" style="scroll-margin-top: 5rem">
+    <section id="kolaborasi" class="collaboration-page py-5" style="scroll-margin-top: 5rem">
         <div class="container py-3">
             <h2 class="fw-bold mb-2">Kolaborasi</h2>
             <p class="text-muted mb-4">Jelajahi portal pembelajaran mitra kami.</p>
             <div class="row g-3">
                 @forelse($collaborators as $organizer)
                     <div class="col-12 col-sm-6 col-lg-4">
-                        <a href="{{ route('organizer.portal', $organizer->portal_slug) }}" class="card border-0 shadow-sm h-100 text-decoration-none">
-                            <div class="card-body d-flex align-items-center gap-3">
-                                <img src="{{ $organizer->logo_url }}" alt="" width="56" height="56" loading="lazy" class="rounded border flex-shrink-0 p-1" style="object-fit: contain;">
-                                <span class="fw-bold text-dark text-break">{{ $organizer->name }}</span>
-                                <i class="bx bx-right-arrow-alt ms-auto fs-4 text-success" aria-hidden="true"></i>
-                            </div>
-                        </a>
+                        @include('partials.collaboration-card', [
+                            'cardUrl' => route('organizer.portal', $organizer->portal_slug),
+                            'trainingCount' => $organizer->catalog_count,
+                            'cardAction' => 'Buka Portal',
+                        ])
                     </div>
                 @empty
                     <p class="text-muted mb-0">Belum ada portal kolaborasi yang ditampilkan.</p>

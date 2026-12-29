@@ -106,6 +106,10 @@
                         <th scope="col">Nama Instansi</th>
                         @unless($byMunicipality)<th scope="col">Unit Kerja / Subunit</th>@endunless
                         <th scope="col">Pelatihan yang Diikuti</th>
+                        @unless($isOrganizerRecap)
+                            <th scope="col">Akses Terakhir</th>
+                            <th scope="col">Unduh</th>
+                        @endunless
                     </tr>
                 </thead>
                 <tbody>
@@ -128,9 +132,19 @@
                                     <span class="text-muted">Belum ada aktivitas tercatat</span>
                                 @endif
                             </td>
+                            @unless($isOrganizerRecap)
+                                <td class="text-nowrap">
+                                    @if($participant['last_accessed_at'])
+                                        <time datetime="{{ $participant['last_accessed_at']->toIso8601String() }}">{{ $participant['last_accessed_at']->timezone('Asia/Jakarta')->format('d/m/Y H:i:s') }} WIB</time>
+                                    @else
+                                        <span class="text-muted">Belum tercatat</span>
+                                    @endif
+                                </td>
+                                <td><a class="btn btn-sm btn-outline-success text-nowrap" href="{{ route('users.recap.individual-export', $participant['id']) }}" aria-label="Unduh rekap {{ $participant['name'] }}"><i class="bx bx-download me-1" aria-hidden="true"></i>Excel</a></td>
+                            @endunless
                         </tr>
                     @empty
-                        <tr><td colspan="6" class="text-center text-muted py-5">Tidak ada peserta yang sesuai dengan filter ini.</td></tr>
+                        <tr><td colspan="{{ $isOrganizerRecap ? 6 : 8 }}" class="text-center text-muted py-5">Tidak ada peserta yang sesuai dengan filter ini.</td></tr>
                     @endforelse
                 </tbody>
             </table>

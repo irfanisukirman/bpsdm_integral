@@ -70,6 +70,11 @@ class UserController extends Controller
 
         return view('users.index', compact('users', 'listBidang', 'search', 'category', 'stats', 'profileCategoryCounts'));
     }
+    public function exportIndividualParticipantRecap(User $user, ParticipantUserRecap $recap)
+    {
+        return $recap->downloadParticipant($user);
+    }
+
     public function exportParticipantRecap(Request $request, ParticipantUserRecap $recap)
     {
         return $recap->download($request);

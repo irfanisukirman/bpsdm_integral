@@ -32,7 +32,7 @@ return Application::configure(basePath: dirname(__DIR__))
         );
 
         // Narasumber wajib melengkapi profil sebelum mengakses portal lainnya.
-        $middleware->web(append: [\App\Http\Middleware\ApplyUserRoleContext::class, CekSetupPengajar::class, EnsureImportedParticipantProfileComplete::class, \App\Http\Middleware\ArchiveTrainingDocuments::class]);
+        $middleware->web(append: [\App\Http\Middleware\ApplyUserRoleContext::class, CekSetupPengajar::class, EnsureImportedParticipantProfileComplete::class, \App\Http\Middleware\ArchiveTrainingDocuments::class, \App\Http\Middleware\RecordApplicationAccess::class]);
     })
     ->withExceptions(function (Exceptions $exceptions) {
         $exceptions->render(function (HttpException $exception, Request $request) {

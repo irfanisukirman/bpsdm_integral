@@ -82,8 +82,11 @@ Route::post('hotline/tracking/{token}', [HotlineController::class, 'replyTrackin
 Route::get('penyelenggara/{slug}', [\App\Http\Controllers\LearningOrganizerController::class, 'portal'])
     ->where('slug', '[a-z0-9-]+')->name('organizer.portal');
 Route::get('/', [App\Http\Controllers\LandingController::class, 'index'])->name('landing');
+Route::get('/katalog/{platform}', [App\Http\Controllers\LandingController::class, 'catalog'])
+    ->whereIn('platform', ['sistapraja', 'mytalenta-jabar'])->name('public.training.catalog');
 Route::get('/pelatihan/{training}/ringkasan', [App\Http\Controllers\TrainingOverviewController::class, 'show'])->whereNumber('training')->name('public.training.overview');
 Route::prefix('pengetahuan')->name('public.wiscoverse.')->controller(\App\Http\Controllers\WiscoverseController::class)->group(function () {
+    Route::get('/', 'publicCatalog')->name('index');
     Route::get('{knowledge}', 'publicShow')->whereNumber('knowledge')->name('show');
     Route::get('{knowledge}/thumbnail', 'thumbnail')->whereNumber('knowledge')->name('thumbnail');
     Route::get('{knowledge}/rangkuman/gambar/{imageKey}', 'summaryImage')->whereNumber('knowledge')->whereUuid('imageKey')->name('summary-image');
@@ -459,6 +462,7 @@ Route::middleware(['auth'])->group(function () {
     Route::middleware(['can:superadmin-only'])->group(function () {
         Route::put('users/{user}/roles', [\App\Http\Controllers\UserRoleController::class, 'update'])->name('users.roles.update');
         Route::post('users/rekap-peserta/export', [UserController::class, 'exportParticipantRecap'])->name('users.recap.export');
+        Route::get('users/{user}/rekap-peserta/export', [UserController::class, 'exportIndividualParticipantRecap'])->name('users.recap.individual-export');
         Route::resource('users', UserController::class);
         Route::put('users/{user}/reset-password', [UserController::class, 'resetPassword'])->name('users.reset-password');
         Route::put('users/{user}/approve-type', [UserController::class, 'approveUserType'])->name('users.approve-type');

@@ -35,6 +35,23 @@ class TrainingProgramRegistrationTest extends TestCase
         }
         $this->get('/')->assertOk()->assertSee('Kelas Publik ASN')->assertDontSee('Kelas Arsip Nonaktif');
 
+        Training::create(array_replace($fields, ['nama_pelatihan' => 'Blended ASN Uji', 'program_space' => 'pelatihan', 'special_audience' => 'asn', 'metode' => 'klasikal']));
+        Training::create(array_replace($fields, ['nama_pelatihan' => 'Blended Masyarakat Uji', 'program_space' => 'pelatihan', 'special_audience' => 'public', 'metode' => 'klasikal']));
+        $this->get(route('landing', ['audience' => 'asn']))->assertOk()->assertSee('Kelas Publik ASN')->assertSee('Blended ASN Uji')
+            ->assertDontSee('Kelas Publik Masyarakat')->assertDontSee('Blended Masyarakat Uji');
+        $this->get(route('landing', ['audience' => 'public']))->assertOk()->assertSee('Kelas Publik Masyarakat')->assertSee('Blended Masyarakat Uji')
+            ->assertDontSee('Kelas Publik ASN')->assertDontSee('Blended ASN Uji');
+
+        $asnCatalog = route('public.training.catalog', 'sistapraja');
+        $communityCatalog = route('public.training.catalog', 'mytalenta-jabar');
+        $this->get(route('landing'))->assertOk()->assertSee($asnCatalog)->assertSee($communityCatalog);
+        $this->get($asnCatalog.'?audience=public')->assertOk()->assertSee('Kelas Publik ASN')->assertSee('Blended ASN Uji')
+            ->assertDontSee('Kelas Publik Masyarakat')->assertDontSee('id="layout-menu"', false);
+        $this->get($communityCatalog)->assertOk()->assertSee('Kelas Publik Masyarakat')->assertSee('Blended Masyarakat Uji')
+            ->assertDontSee('Kelas Publik ASN')->assertDontSee('id="layout-menu"', false);
+        $this->get(route('public.training.overview', ['training' => $publicAsn, 'from' => 'public-catalog', 'catalog' => 'sistapraja']))
+            ->assertOk()->assertSee($asnCatalog.'#daftar-pelatihan');
+
         $sistapraja = route('participant.sistapraja');
         $myTalenta = route('participant.my-talenta-jabar');
         $this->actingAs($asn)->get(route('participant.dashboard'))->assertOk()

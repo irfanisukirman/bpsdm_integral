@@ -20,6 +20,14 @@ class User extends Authenticatable
         return self::PROFILE_CATEGORIES[$this->profile_category] ?? null;
     }
 
+    public function recordApplicationAccess(): void
+    {
+        $time = now()->startOfSecond();
+        static::whereKey($this->getKey())->where(fn ($query) => $query
+            ->whereNull('last_accessed_at')->orWhere('last_accessed_at', '<', $time))
+            ->toBase()->update(['last_accessed_at' => $time]);
+    }
+
     public function institutionMunicipality()
     {
         return $this->belongsTo(InstitutionMunicipality::class);
@@ -145,6 +153,7 @@ class User extends Authenticatable
      * The attributes that should be cast.
      */
     protected $casts = [
+        'last_accessed_at' => 'datetime',
         'email_verified_at' => 'datetime',
         'password' => 'hashed',
         'latitude' => 'float',

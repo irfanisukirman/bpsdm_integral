@@ -17,7 +17,7 @@
             $canRegister = $isProgramSpace && in_array($training->registration_mode, ['public', 'approval'], true);
             $enrollment = ($showEnrollment ?? false) ? $training->participants->first() : null;
             $organizer = $training->learningOrganizer;
-            $overviewUrl = route('public.training.overview', ['training' => $training, 'from' => isset($registrationPortal) ? 'portal' : (($showEnrollment ?? false) ? (request()->routeIs('participant.*.collaboration.trainings') ? 'collaboration' : 'participant') : 'landing'), 'q' => request('q'), 'program' => request('program'), 'pelatihan' => request('pelatihan')]);
+            $overviewUrl = route('public.training.overview', ['training' => $training, 'from' => isset($registrationPortal) ? 'portal' : (($showEnrollment ?? false) ? (request()->routeIs('participant.*.collaboration.trainings') ? 'collaboration' : 'participant') : (isset($publicCatalogPlatform) ? 'public-catalog' : 'landing')), 'catalog' => $publicCatalogPlatform ?? null, 'q' => request('q'), 'program' => request('program'), 'pelatihan' => request('pelatihan'), 'audience' => request('audience')]);
             $platformLabel = \App\Models\Training::PROGRAM_SPACES[$training->program_space] ?? 'Integral';
             $platformLogo = match ($training->program_space) {
                 'sistapraja' => 'assets/img/icons/sistapraja.png',

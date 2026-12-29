@@ -280,6 +280,23 @@ class WiscoverseController extends Controller
         return back()->with('success','Hasil persetujuan disimpan.');
     }
 
+    public function publicCatalog(Request $request)
+    {
+        $search = $request->query('pengetahuan_q');
+        $knowledgeSearch = is_string($search) ? mb_substr(trim($search), 0, 200) : '';
+        $query = WiscoverseKnowledge::publiclyPublished()
+            ->with(['creator:id,name,instansi', 'category'])->withCount('favorites');
+        $popularKnowledge = $knowledgeSearch === '' ? (clone $query)
+            ->orderByDesc('view_count')->orderByDesc('published_at')->orderByDesc('id')->limit(4)->get() : collect();
+        $publicKnowledge = $query->when($knowledgeSearch !== '', fn ($query) => $query->where(fn ($match) => $match
+            ->where('title', 'like', '%'.$knowledgeSearch.'%')->orWhere('summary', 'like', '%'.$knowledgeSearch.'%')
+            ->orWhere('keywords', 'like', '%'.$knowledgeSearch.'%')))
+            ->orderByDesc('published_at')->orderByDesc('id')->paginate(12, ['*'], 'pengetahuan')
+            ->appends(['pengetahuan_q' => $knowledgeSearch ?: null]);
+
+        return view('wiscoverse.public-library', compact('publicKnowledge', 'popularKnowledge', 'knowledgeSearch'));
+    }
+
     public function publicShow(WiscoverseKnowledge $knowledge)
     {
         abort_unless($knowledge->isPubliclyPublished(), 404);
