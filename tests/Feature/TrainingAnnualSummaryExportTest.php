@@ -41,7 +41,7 @@ class TrainingAnnualSummaryExportTest extends TestCase
         Training::create(array_replace($base, ['bidang' => 'Bidang B', 'nama_pelatihan' => 'Pelatihan bidang lain', 'tgl_mulai' => '2026-01-01', 'tgl_selesai' => '2026-01-02']));
 
         $export = route('trainings.export-summary', ['year' => 2026]);
-        $this->actingAs(User::factory()->create(['role' => 'participant']))->get($export)->assertForbidden();
+        $this->actingAs(User::factory()->withCompleteParticipantProfile()->create(['role' => 'participant']))->get($export)->assertForbidden();
         $this->actingAs($admin)->get(route('trainings.index'))->assertOk()->assertSee('Ekspor Ringkasan Tahunan');
         $response = $this->get($export)->assertDownload('ringkasan-pelatihan-2026.xlsx');
         Cell::setValueBinder(new DefaultValueBinder());

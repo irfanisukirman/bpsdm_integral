@@ -111,13 +111,13 @@
         button.addEventListener('mousedown', event => event.preventDefault());
     });
 
-    document.getElementById('wis-insert-photo').addEventListener('click', () => {
+    document.getElementById('wis-insert-photo')?.addEventListener('click', () => {
         rememberSelection();
         closePanels();
         photoPicker.click();
     });
 
-    photoPicker.addEventListener('change', () => {
+    photoPicker?.addEventListener('change', () => {
         const files = Array.from(photoPicker.files);
         photoPicker.value = '';
         if (activeImageKeys().length + files.length > 5) {
@@ -218,10 +218,11 @@
     editor.addEventListener('drop', event => event.preventDefault());
 
     form.addEventListener('submit', async event => {
+        if (source.disabled) return;
         update();
         const length = Array.from(editor.innerText.trim()).length;
         const keys = activeImageKeys();
-        if ((!length && !keys.length) || length > limit) {
+        if ((wrapper.dataset.optional !== '1' && !length && !keys.length) || length > limit) {
             event.preventDefault();
             editor.focus();
             counter.textContent = length ? fieldLabel + ' melebihi ' + limitLabel + ' karakter.' : fieldLabel + ' wajib diisi.';

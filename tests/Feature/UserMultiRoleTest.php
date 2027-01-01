@@ -29,6 +29,7 @@ class UserMultiRoleTest extends TestCase
 
         $this->actingAs($user)->getJson($candidates)->assertForbidden();
         $this->post($attach, ['user_id' => $user->id])->assertForbidden();
+        $user->update(['nik' => null]);
         $this->actingAs($admin)->get($accounts)->assertOk()
             ->assertSee('Dari Daftar User')->assertSee('Buat Akun Baru');
         $this->getJson($candidates)->assertOk()->assertExactJson([]);
@@ -65,7 +66,7 @@ class UserMultiRoleTest extends TestCase
 
     private function participant(): User
     {
-        return User::factory()->create(['role' => 'participant', 'user_type' => 'peserta', 'user_type_status' => 'approved']);
+        return User::factory()->withCompleteParticipantProfile()->create(['role' => 'participant', 'user_type' => 'peserta', 'user_type_status' => 'approved']);
     }
 
     public function test_monitoring_team_can_switch_to_monitoring_without_superadmin_access(): void

@@ -29,6 +29,7 @@ class OrganizerParticipantSummary extends StringValueBinder implements FromQuery
                     ->join((new \App\Models\LearningActivity)->getTable().' as learning_activities', 'learning_activities.id', '=', 'learning_progress.learning_activity_id')
                     ->whereColumn('learning_progress.participant_id', 'participants.id')
                     ->whereColumn('learning_activities.training_id', 'participants.training_id')
+                    ->where('learning_activities.type', '!=', 'label')
                     ->where(fn ($progress) => $progress->where('learning_progress.manual_checked', true)
                         ->orWhere('learning_progress.automatic_checked', true)
                         ->orWhereNotNull('learning_progress.path')

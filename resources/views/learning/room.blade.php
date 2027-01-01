@@ -1,7 +1,8 @@
 @extends('layouts.master')
 @section('title', 'Ruang Belajar Digital')
 @push('styles')
-<link rel="stylesheet" href="{{ asset('assets/css/learning-room.css') }}?v=5">
+    <link rel="stylesheet" href="{{ asset('assets/css/wiscoverse.css') }}">
+<link rel="stylesheet" href="{{ asset('assets/css/learning-room.css') }}?v=7">
 @endpush
 @section('content')
 @php
@@ -10,11 +11,6 @@
     $materialRoute = $preview ? $training->classroomRoute('preview.material') : 'participant.learning.material';
     $completeRoute = $simulate ? $training->classroomRoute('preview.complete') : 'participant.learning.complete';
     $quizRoute = $preview ? $training->classroomRoute('preview.quiz') : 'participant.learning.quiz';
-    $activityIcons = [
-        'file' => 'bx-file', 'video' => 'bx-play-circle', 'quiz' => 'bx-list-check',
-        'coaching' => 'bx-conversation', 'certificate' => 'bx-medal', 'assignment' => 'bx-task', 'mini_project' => 'bx-layer',
-        'label' => 'bx-book-open', 'announcement' => 'bx-megaphone', 'image' => 'bx-image', 'attendance' => 'bx-calendar-check',
-    ];
     $nextActivity = $sections->flatMap->children->first(fn ($activity) => ($activity->countsTowardProgress() || $activity->type === 'certificate')
         && !isset($blocked[$activity->id])
         && ($activity->type !== 'certificate' || $learningComplete)
@@ -26,7 +22,6 @@
         {{ $preview ? 'Kembali ke Kelola Ruang Belajar' : 'Kembali ke Riwayat Pelatihan' }}
     </a>
     <header class="learning-hero mb-4">
-        @include('learning.forum-button', ['forumHero' => true])
         <div class="learning-hero-identity">
             @if($training->learningOrganizer)
                 <img class="learning-organizer-logo" src="{{ $training->learningOrganizer->logo_url }}" alt="" width="56" height="56">
@@ -39,11 +34,16 @@
                 @endif
             </div>
         </div>
-        @if($nextActivity)
-            <a class="learning-resume" href="#aktivitas-{{ $nextActivity->id }}">
-                <div><strong>{{ $finishedCount ? 'Lanjutkan Belajar' : 'Mulai Belajar' }}</strong><span>{{ $nextActivity->title }}</span></div>
-                <i class="bx bx-right-arrow-alt" aria-hidden="true"></i>
-            </a>
+        @if($nextActivity || $training->forum_enabled)
+            <div class="learning-hero-actions">
+                @if($nextActivity)
+                    <a class="learning-resume" href="#aktivitas-{{ $nextActivity->id }}">
+                        <div><strong>{{ $finishedCount ? 'Lanjutkan Belajar' : 'Mulai Belajar' }}</strong><span>{{ $nextActivity->title }}</span></div>
+                        <i class="bx bx-right-arrow-alt" aria-hidden="true"></i>
+                    </a>
+                @endif
+                @include('learning.forum-button', ['forumHero' => true])
+            </div>
         @endif
     </header>
     @if($preview)
@@ -77,12 +77,12 @@
                 @foreach($section->children as $activity)
                     @if(isset($blocked[$activity->id]) || ($activity->type === 'certificate' && !$learningComplete))
                         <span class="learning-nav-item text-muted" aria-disabled="true">
-                            <span class="learning-nav-title"><i class="bx {{ $activityIcons[$activity->type] ?? 'bx-circle' }}" aria-hidden="true"></i>{{ $activity->title }}</span>
+                            <span class="learning-nav-title">@include('learning.activity-icon', ['iconActivity' => $activity, 'iconClass' => 'learning-nav-icon']){{ $activity->title }}</span>
                             @include('learning.activity-state', ['entry' => null, 'locked' => true])
                         </span>
                     @else
                         <a class="learning-nav-item" href="#aktivitas-{{ $activity->id }}">
-                            <span class="learning-nav-title"><i class="bx {{ $activityIcons[$activity->type] ?? 'bx-circle' }}" aria-hidden="true"></i>{{ $activity->title }}</span>
+                            <span class="learning-nav-title">@include('learning.activity-icon', ['iconActivity' => $activity, 'iconClass' => 'learning-nav-icon']){{ $activity->title }}</span>
                             @include('learning.activity-state', ['entry' => $completed->get($activity->id), 'locked' => null])
                         </a>
                     @endif
@@ -119,7 +119,7 @@
                 @php($locked = $blocked[$activity->id] ?? null)
                 <article @class(['learning-item', 'learning-item-locked' => $locked]) id="aktivitas-{{ $activity->id }}">
                     <div class="learning-item-heading">
-                        <span class="learning-activity-icon"><i class="bx {{ $activityIcons[$activity->type] ?? 'bx-circle' }}" aria-hidden="true"></i></span>
+                        @include('learning.activity-icon', ['iconActivity' => $activity, 'iconClass' => 'learning-activity-icon'])
                         <div class="learning-item-title">
                             <h3>{{ $activity->title }}</h3>
                             @if($activity->type === 'mini_project')<span class="badge bg-label-secondary ms-1">Opsional</span>@endif
@@ -142,7 +142,11 @@
                         <p class="small text-muted mb-0">Selesaikan <strong>{{ $locked }}</strong> terlebih dahulu.</p>
                     @endif
                     @if(!$locked)
-                    @if($activity->body)<p class="text-break" style="white-space: pre-line">{{ $activity->body }}</p>@endif
+                    @if($activity->body_is_html)
+                        <div class="wis-article-content text-break overflow-auto">{!! \App\Support\WiscoverseFeedContent::html($activity->body ?? '', true) !!}</div>
+                    @elseif($activity->body)
+                        <p class="text-break" style="white-space: pre-line">{{ $activity->body }}</p>
+                    @endif
                     @if($activity->type === 'certificate')
                         @if(!$learningComplete)
                             <p class="small text-muted mb-0">Selesaikan aktivitas pembelajaran untuk membuka sertifikat.</p>
@@ -203,7 +207,7 @@
                         @else
                             <p class="small text-muted mb-2">Video belum ditambahkan oleh pengelola.</p>
                         @endif
-                    @elseif($activity->type === 'image')
+                    @elseif($activity->type === 'label' && $activity->path)
                         <img src="{{ route($materialRoute, [$training, $activity]) }}" class="img-fluid rounded" alt="{{ $activity->title }}" loading="lazy">
                     @elseif($activity->type === 'link' && $activity->link_url)
                         <a class="btn btn-sm btn-outline-primary" href="{{ $activity->link_url }}" target="_blank" rel="noopener noreferrer">

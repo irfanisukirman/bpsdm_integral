@@ -119,6 +119,7 @@
                     </footer>
                     <p class="profile-note"><i class="bx bx-shield-quarter me-1"></i>Pendaftaran otomatis sebagai peserta. Peran tambahan dikelola oleh admin.</p>
                 </form>
+                @yield('onboarding_actions')
 
             </div>
         </div>

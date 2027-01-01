@@ -152,6 +152,8 @@ class LearningRoomController extends Controller
             'type' => ['required', Rule::in(['section', ...array_keys(LearningActivity::TYPES)])],
             'title' => ['required', 'string', 'max:255'],
             'body' => ['nullable', 'string', 'max:20000'],
+            'label_body' => ['exclude_unless:type,label', 'nullable', 'string', 'max:20000'],
+            'label_body_format' => ['exclude_unless:type,label', 'nullable', Rule::in(['plain', 'html'])],
             'position' => ['sometimes', 'integer', 'between:0,100000'],
             'parent_id' => [Rule::requiredIf(!in_array($type, ['section', 'link'], true)), 'nullable', 'integer'],
             'active_from' => ['nullable', 'date_format:Y-m-d'],
@@ -175,12 +177,12 @@ class LearningRoomController extends Controller
             'grader_user_id' => ['exclude_unless:type,assignment', 'nullable', 'integer'],
             'video_url' => ['nullable', 'string', 'max:2048'],
             'link_url' => ['exclude_unless:type,link', 'required', 'string', 'max:2048', 'url:http,https'],
-            'attachment' => [Rule::requiredIf(in_array($type, ['file', 'image'], true) && !$activity?->path),
+            'attachment' => [Rule::requiredIf($type === 'file' && !$activity?->path),
                 'nullable', 'file', match ($type) {
-                    'image' => 'mimes:jpg,jpeg,png,webp',
+                    'label' => 'mimes:jpg,jpeg,png,webp',
                     'video' => 'mimes:mp4',
                     default => 'mimes:pdf,doc,docx,ppt,pptx,xls,xlsx,zip,txt',
-                }, 'max:20480'],
+                }, $type === 'label' ? 'max:5120' : 'max:20480'],
         ], [
             'active_until.after_or_equal' => 'Tanggal akhir harus sama dengan atau setelah tanggal mulai.',
         ]);
@@ -201,7 +203,14 @@ class LearningRoomController extends Controller
         if ($type === 'coaching' && $data['coaching_dates'] !== collect($data['coaching_dates'])->sort()->values()->all()) {
             throw ValidationException::withMessages(['coaching_dates' => 'Urutkan tanggal pertemuan dari yang paling awal.']);
         }
-        $uploaded = in_array($type, ['file', 'image', 'assignment', 'video'], true) ? $request->file('attachment') : null;
+        $uploaded = in_array($type, ['file', 'label', 'assignment', 'video'], true) ? $request->file('attachment') : null;
+        if ($type === 'label' && array_key_exists('label_body', $data)) {
+            $data['body'] = \App\Support\WiscoverseFeedContent::html(
+                $data['label_body'] ?? '',
+                ($data['label_body_format'] ?? null) === 'html',
+            );
+            $data['body_is_html'] = true;
+        }
         $video = null;
         if ($type === 'video' && !$uploaded && filled($data['video_url'] ?? null)) {
             $video = $this->embedUrl($data['video_url']);
@@ -249,9 +258,10 @@ class LearningRoomController extends Controller
                     : 1 + (int) $this->activities($locked)->where('parent_id', $parentId)->max('position');
                 $item->fill([
                     'type' => $type, 'title' => $data['title'], 'body' => $data['body'] ?? null,
+                    'body_is_html' => $data['body_is_html'] ?? false,
                     'position' => $data['position'] ?? $position, 'parent_id' => $parentId,
-                    'completion_mode' => in_array($type, ['section', 'certificate'], true) ? 'none' : $mode,
-                    'required' => !in_array($type, ['section', 'mini_project'], true),
+                    'completion_mode' => in_array($type, ['section', 'certificate', 'label'], true) ? 'none' : $mode,
+                    'required' => !in_array($type, ['section', 'mini_project', 'label'], true),
                     'due_at' => $type === 'assignment' ? ($data['due_at'] ?? null) : null,
                     'active_from' => $data['active_from'] ?? null,
                     'active_until' => $data['active_until'] ?? null,
@@ -269,7 +279,11 @@ class LearningRoomController extends Controller
                     $item->fill(['path' => null, 'filename' => null, 'video_url' => $video]);
                 }
                 if (array_key_exists('prerequisite_activity_id', $data)) {
-                    $item->prerequisite_activity_id = $data['prerequisite_activity_id'];
+                    $prerequisiteId = $data['prerequisite_activity_id'];
+                    if ($prerequisiteId && $this->activities($locked)->whereKey($prerequisiteId)->where('type', 'label')->exists()) {
+                        throw ValidationException::withMessages(['prerequisite_activity_id' => 'Label tidak dapat dijadikan prasyarat.']);
+                    }
+                    $item->prerequisite_activity_id = $prerequisiteId;
                 }
                 if ($type === 'coaching') {
                     $this->validateCoachingChanges($item, $data);
@@ -484,6 +498,7 @@ class LearningRoomController extends Controller
         $progress = $this->previewProgress($request, $training);
         $blocked = $this->blockedActivities($training, $activities, $progress, $activities);
         abort_if(isset($blocked[$activity->id]), 403, 'Selesaikan aktivitas prasyarat terlebih dahulu.');
+        abort_unless($activity->countsTowardProgress(), 403);
         $entry = $activity->completionMode() === 'manual' ? ['manual_checked' => true] : ['automatic_checked' => true];
         $response = null;
 
@@ -640,14 +655,14 @@ class LearningRoomController extends Controller
 
     public function material(Request $request, Training $training, LearningActivity $activity)
     {
-        $this->access($request, $training, $activity, ['image', 'assignment', 'video']);
+        $this->access($request, $training, $activity, ['label', 'assignment', 'video']);
 
         return $this->materialResponse($activity);
     }
 
     public function previewMaterial(Request $request, Training $training, LearningActivity $activity)
     {
-        $this->managerActivity($request, $training, $activity, ['file', 'image', 'assignment', 'video']);
+        $this->managerActivity($request, $training, $activity, ['file', 'label', 'assignment', 'video']);
 
         return $this->materialResponse($activity);
     }
@@ -661,7 +676,7 @@ class LearningRoomController extends Controller
                 'Cache-Control' => 'private, no-store',
             ]);
         }
-        return $activity->type === 'image'
+        return $activity->type === 'label'
             ? Storage::disk('local')->response($activity->path, $activity->filename)
             : Storage::disk('local')->download($activity->path, $activity->filename);
     }
@@ -1497,8 +1512,9 @@ class LearningRoomController extends Controller
 
     private function validatePrerequisiteOrder($sections): void
     {
-        $earlier = [];
-        foreach ($sections->flatMap->children as $activity) {
+        $activities = $sections->flatMap->children;
+        $earlier = $activities->where('type', 'label')->keyBy('id')->all();
+        foreach ($activities as $activity) {
             if ($activity->prerequisite_activity_id && !isset($earlier[$activity->prerequisite_activity_id])) {
                 throw ValidationException::withMessages([
                     'prerequisite_activity_id' => 'Prasyarat untuk '.$activity->title.' harus berupa aktivitas sebelumnya dalam kelas ini.',
@@ -1517,7 +1533,7 @@ class LearningRoomController extends Controller
         $byId = $allActivities->keyBy('id');
         foreach ($activities as $activity) {
             $required = $byId->get($activity->prerequisite_activity_id);
-            $unmet = $required && !$required->isChecked($completed->get($required->id))
+            $unmet = $required?->countsTowardProgress() && !$required->isChecked($completed->get($required->id))
                 ? $required : $previousIncomplete;
             if ($unmet) {
                 $blocked[$activity->id] = $unmet->title;

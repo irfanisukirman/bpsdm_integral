@@ -1,6 +1,9 @@
 @extends('layouts.master')
 @php($editorTitle = $editing ? 'Edit Bagian atau Aktivitas' : ($headerOnly ? 'Tambah Header' : ($targetSection ? 'Tambah Aktivitas' : 'Tambah Bagian atau Aktivitas')))
 @section('title', $editorTitle)
+@push('styles')
+<link rel="stylesheet" href="{{ asset('assets/css/wiscoverse.css') }}">
+@endpush
 @push('css')
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/select2-bootstrap-5-theme@1.3.0/dist/select2-bootstrap-5-theme.min.css">
@@ -113,7 +116,7 @@
                 <button type="button" id="addLearningProjectGroup" class="btn btn-sm btn-outline-primary">Tambah Kelompok</button>
             </div>
             @unless($targetSection)
-            <div class="mb-3" data-learning-types="file video quiz assignment mini_project coaching attendance label announcement image certificate" @if($selectedType === 'link') hidden @endif>
+            <div class="mb-3" data-learning-types="file video quiz assignment mini_project coaching attendance label certificate" @if($selectedType === 'link') hidden @endif>
                 <label for="learningParent" class="form-label">Header</label>
                 <select id="learningParent" class="form-select" name="parent_id" @disabled($selectedType === 'link')>
                     <option value="">Pilih Bagian</option>
@@ -132,10 +135,31 @@
                 <input id="learningLinkUrl" class="form-control" name="link_url" type="url" maxlength="2048"
                        placeholder="https://contoh.id/materi" value="{{ old('link_url', $editing?->link_url) }}" required @disabled($selectedType !== 'link')>
             </div>
-            <div class="mb-3">
+            <div class="mb-3" data-learning-types="section file video quiz assignment mini_project coaching attendance link certificate">
                 <label for="learningBody" class="form-label">Deskripsi atau Instruksi</label>
                 <textarea id="learningBody" class="form-control" name="body" rows="4">{{ old('body', $editing?->body) }}</textarea>
             </div>
+            @if(!$editing || $editing->type === 'label')
+                <div class="wiscoverse" data-learning-types="label" @if($selectedType !== 'label') hidden @endif>
+                    @include('wiscoverse.rich-editor', [
+                        'editorField' => 'label_body',
+                        'editorLabel' => 'Isi Label',
+                        'editorInitial' => $editing?->body,
+                        'editorFormatted' => $editing?->body_is_html,
+                        'editorOptional' => true,
+                        'editorWithoutInlinePhotos' => true,
+                        'editorPlaceholder' => 'Tulis isi label...',
+                    ])
+                    <div class="mb-3">
+                        <label for="learningLabelPhoto" class="form-label">Foto (opsional, maks. 5 MB)</label>
+                        <input id="learningLabelPhoto" class="form-control" type="file" name="attachment"
+                               accept="image/jpeg,image/png,image/webp" @disabled($selectedType !== 'label')>
+                        @if($editing?->filename)
+                            <small class="text-muted">Foto saat ini {{ $editing->filename }}</small>
+                        @endif
+                    </div>
+                </div>
+            @endif
             <fieldset class="border rounded p-3 mb-3" aria-describedby="learningActiveHelp">
                 <legend class="float-none w-auto px-2 mb-0 fs-6 fw-semibold">Masa aktif bagian <small class="text-muted fw-normal">(opsional)</small></legend>
                 <div class="row g-3">
@@ -171,9 +195,9 @@
                        value="{{ old('video_url', $editing?->video_url) }}">
                 <div id="learningVideoHelp" class="form-text">Tempel tautan video YouTube biasa, Shorts, tautan pendek, atau Vimeo.</div>
             </div>
-            @if(!$editing || in_array($editing->type, ['file', 'image'], true))
-                @php($showAttachment = in_array(old('type', $editing?->type), ['file', 'image'], true))
-                <div class="mb-3" data-learning-types="file image" @if(!$showAttachment) hidden @endif>
+            @if(!$editing || $editing->type === 'file')
+                @php($showAttachment = old('type', $editing?->type) === 'file')
+                <div class="mb-3" data-learning-types="file" @if(!$showAttachment) hidden @endif>
                     <label for="learningAttachment" class="form-label">Berkas (maks. 20 MB)</label>
                     <input id="learningAttachment" class="form-control" name="attachment" type="file" @disabled(!$showAttachment)>
                     @if($editing?->filename)<small class="text-muted">Berkas saat ini {{ $editing->filename }}</small>@endif
@@ -191,12 +215,12 @@
                 <label for="learningDue" class="form-label">Tenggat Pengumpulan (WIB)</label>
                 <input id="learningDue" class="form-control" name="due_at" type="datetime-local" value="{{ old('due_at', $editing?->due_at?->format('Y-m-d\TH:i')) }}">
             </div>
-            <div class="mb-3" data-learning-types="file video quiz assignment mini_project coaching attendance label announcement image link">
+            <div class="mb-3" data-learning-types="file video quiz assignment mini_project coaching attendance label link">
                 <label class="form-label" for="learningPrerequisite">Visibilitas Aktivitas</label>
                 <select class="form-select" name="prerequisite_activity_id" id="learningPrerequisite" aria-describedby="learningPrerequisiteHelp">
                     <option value="">Ikuti aturan kelas</option>
                     @foreach($sections as $section)
-                        @php($candidates = $section->children->where('type', '!=', 'certificate')->filter(fn ($item) => $item->id !== $editing?->id))
+                        @php($candidates = $section->children->filter(fn ($item) => $item->countsTowardProgress() && $item->type !== 'certificate' && $item->id !== $editing?->id))
                         @if($candidates->isNotEmpty())
                             <optgroup label="{{ $section->title }}">
                                 @foreach($candidates as $candidate)
@@ -211,7 +235,7 @@
             <p class="form-text" data-learning-types="file video quiz assignment mini_project" hidden>
                 Ceklis muncul otomatis setelah materi diunduh, video selesai ditonton, kuis dikirim, atau tugas diunggah.
             </p>
-            <p class="form-text" data-learning-types="label announcement image link" hidden>
+            <p class="form-text" data-learning-types="link" hidden>
                 Peserta dapat menandai aktivitas ini selesai.
             </p>
             @if($training->isPublicProgram())
@@ -242,7 +266,7 @@
     const fields = document.querySelectorAll('[data-learning-types]');
     const refresh = () => fields.forEach(field => {
         field.hidden = !field.dataset.learningTypes.split(' ').includes(type.value);
-        field.querySelectorAll('input,select').forEach(input => { input.disabled = field.hidden; });
+        field.querySelectorAll('input,select,textarea').forEach(input => { input.disabled = field.hidden; });
     });
     const refreshCompletion = () => {
         refresh();

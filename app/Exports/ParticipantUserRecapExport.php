@@ -16,7 +16,7 @@ class ParticipantUserRecapExport extends StringValueBinder implements FromGenera
 {
     public function __construct(
         private Collection $participants,
-        private bool $byMunicipality,
+        private string $scope,
     ) {}
 
     public function generator(): Generator
@@ -26,9 +26,10 @@ class ParticipantUserRecapExport extends StringValueBinder implements FromGenera
                 $participant['name'],
                 $participant['nip'] ?: '—',
                 $participant['nik'] ?: '—',
-                ...($this->byMunicipality ? [$participant['municipality'] ?: '—'] : []),
+                ...($this->scope === 'kabupaten-kota' ? [$participant['municipality'] ?: '—'] : []),
+                ...($this->scope === 'luar-jabar' ? [$participant['province'] ?: '-'] : []),
                 $participant['institution'] ?: '—',
-                ...($this->byMunicipality ? [] : [$participant['unit'] ?? '']),
+                ...($this->scope === 'instansi' ? [$participant['unit'] ?? ''] : []),
                 $participant['trainings']->isEmpty()
                     ? 'Belum ada aktivitas tercatat'
                     : $participant['trainings']->pluck('nama_pelatihan')->implode("\n"),
@@ -40,21 +41,23 @@ class ParticipantUserRecapExport extends StringValueBinder implements FromGenera
     {
         return [
             'Nama', 'NIP', 'NIK',
-            ...($this->byMunicipality ? ['Kabupaten/Kota'] : []),
-            'Nama Instansi', ...($this->byMunicipality ? [] : ['Unit Kerja / Subunit']), 'Pelatihan yang Diikuti',
+            ...($this->scope === 'kabupaten-kota' ? ['Kabupaten/Kota'] : []),
+            ...($this->scope === 'luar-jabar' ? ['Provinsi Instansi'] : []),
+            $this->scope === 'kementerian' ? 'Kementerian' : 'Nama Instansi',
+            ...($this->scope === 'instansi' ? ['Unit Kerja / Subunit'] : []), 'Pelatihan yang Diikuti',
         ];
     }
 
     public function columnWidths(): array
     {
-        return ['A' => 32, 'B' => 23, 'C' => 21] + ($this->byMunicipality
+        return ['A' => 32, 'B' => 23, 'C' => 21] + (in_array($this->scope, ['kabupaten-kota', 'luar-jabar'], true)
             ? ['D' => 27, 'E' => 38, 'F' => 60]
-            : ['D' => 38, 'E' => 38, 'F' => 60]);
+            : ($this->scope === 'instansi' ? ['D' => 38, 'E' => 38, 'F' => 60] : ['D' => 38, 'E' => 60]));
     }
 
     public function styles(Worksheet $sheet): array
     {
-        $lastColumn = 'F';
+        $lastColumn = $this->scope === 'kementerian' ? 'E' : 'F';
         $lastRow = $sheet->getHighestRow();
         $sheet->freezePane('A2');
         $sheet->setAutoFilter("A1:{$lastColumn}{$lastRow}");

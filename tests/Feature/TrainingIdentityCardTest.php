@@ -51,7 +51,7 @@ class TrainingIdentityCardTest extends TestCase
         Storage::fake('public');
         $admin = User::factory()->create(['role' => 'admin_bidang']);
         $training = $this->training($admin);
-        $user = User::factory()->create(['role' => 'participant', 'nip_nik' => '1987654321']);
+        $user = User::factory()->withCompleteParticipantProfile()->create(['role' => 'participant', 'nip_nik' => '1987654321']);
         $participant = Participant::create([
             'training_id' => $training->id, 'user_id' => $user->id, 'nip_nik' => $user->nip_nik,
             'name' => 'Peserta Contoh', 'jabatan' => 'Analis', 'instansi' => 'BPSDM',

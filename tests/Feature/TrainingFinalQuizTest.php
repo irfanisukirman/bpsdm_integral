@@ -18,7 +18,7 @@ class TrainingFinalQuizTest extends TestCase
     public function test_pretest_and_posttest_use_imported_shared_questions_with_separate_scores(): void
     {
         $admin = User::factory()->create(['role' => 'superadmin']);
-        $user = User::factory()->create(['role' => 'participant']);
+        $user = User::factory()->withCompleteParticipantProfile()->create(['role' => 'participant']);
         $training = Training::create([
             'program_evaluasi' => 'PKA',
             'nama_pelatihan' => 'Kuis Awal dan Akhir', 'bidang' => 'Bidang A', 'model' => 'standar',
@@ -142,7 +142,9 @@ class TrainingFinalQuizTest extends TestCase
             'metode' => 'klasikal', 'lokasi' => 'BPSDM', 'angkatan' => 'I', 'jumlah_peserta' => 10,
             'jp' => 10, 'tgl_mulai' => '2026-11-20', 'tgl_selesai' => '2026-11-25', 'created_by' => $admin->id,
         ]);
-        $user = User::factory()->create(['role' => 'participant']);
+        $user = User::factory()->withCompleteParticipantProfile()->create([
+            'role' => 'participant', 'nip' => '198001012000011001',
+        ]);
         $approved = $training->participants()->create([
             'name' => 'Peserta Terdaftar', 'user_id' => $user->id,
             'nip_nik' => '198001012000011001', 'instansi' => 'BPSDM Jawa Barat', 'registration_status' => 'approved',
@@ -277,9 +279,9 @@ class TrainingFinalQuizTest extends TestCase
             'metode' => 'klasikal', 'lokasi' => 'BPSDM', 'angkatan' => 'I', 'jumlah_peserta' => 10,
             'jp' => 10, 'tgl_mulai' => '2026-11-20', 'tgl_selesai' => '2026-11-25', 'created_by' => $admin->id,
         ]);
-        $approved = User::factory()->create(['role' => 'participant']);
-        $second = User::factory()->create(['role' => 'participant']);
-        $pending = User::factory()->create(['role' => 'participant']);
+        $approved = User::factory()->withCompleteParticipantProfile()->create(['role' => 'participant']);
+        $second = User::factory()->withCompleteParticipantProfile()->create(['role' => 'participant']);
+        $pending = User::factory()->withCompleteParticipantProfile()->create(['role' => 'participant']);
         foreach ([$approved, $second, $pending] as $user) {
             $training->participants()->create([
                 'name' => $user->name, 'user_id' => $user->id, 'nip_nik' => 'NIP-'.$user->id,

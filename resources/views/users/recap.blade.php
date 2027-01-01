@@ -3,6 +3,20 @@
 
 @section('content')
 @php
+    $recapScopes = [
+        'instansi' => 'Instansi Provinsi',
+        'kabupaten-kota' => 'Kabupaten/Kota',
+        'kementerian' => 'Kementerian',
+        'luar-jabar' => 'Luar Jawa Barat',
+    ];
+    $groupLabel = match ($scope) {
+        'kabupaten-kota' => 'Kabupaten/Kota Tempat Kerja',
+        'kementerian' => 'Kementerian',
+        'luar-jabar' => 'Provinsi Instansi',
+        default => 'Perangkat Daerah/Instansi',
+    };
+    $hasUnit = $scope === 'instansi';
+    $hasProvince = $scope === 'luar-jabar';
     $isOrganizerRecap = isset($organizer);
     $usersIndexRoute = $isOrganizerRecap ? 'organizer.participants' : 'users.index';
     $recapExportRoute = $isOrganizerRecap ? 'organizer.participants.recap.export' : 'users.recap.export';
@@ -24,18 +38,21 @@
             <form method="GET" action="{{ route($usersIndexRoute) }}" class="row g-3 align-items-end">
                 <input type="hidden" name="tab" value="rekap-peserta">
                 @unless($isOrganizerRecap)
-                <input type="hidden" name="group" value="{{ $byMunicipality ? 'kabupaten-kota' : 'instansi' }}">
+                <input type="hidden" name="group" value="{{ $scope }}">
                 <div class="col-sm-6 col-xl-3">
                     <div class="form-label fw-semibold">Rekap berdasarkan</div>
                     <div class="d-flex flex-wrap gap-1" aria-label="Rekap berdasarkan wilayah kerja">
-                        <a class="btn btn-sm {{ $byMunicipality ? 'btn-outline-primary' : 'btn-primary' }}" href="{{ route($usersIndexRoute, ['tab' => 'rekap-peserta', 'search' => $search ?: null]) }}" @unless($byMunicipality) aria-current="page" @endunless>Instansi Provinsi</a>
-                        <a class="btn btn-sm {{ $byMunicipality ? 'btn-primary' : 'btn-outline-primary' }}" href="{{ route($usersIndexRoute, ['tab' => 'rekap-peserta', 'group' => 'kabupaten-kota', 'search' => $search ?: null]) }}" @if($byMunicipality) aria-current="page" @endif>Kabupaten/Kota</a>
+                        @foreach($recapScopes as $key => $label)
+                            <a class="btn btn-sm {{ $scope === $key ? 'btn-primary' : 'btn-outline-primary' }}"
+                               href="{{ route($usersIndexRoute, ['tab' => 'rekap-peserta', 'group' => $key, 'search' => $search ?: null]) }}"
+                               @if($scope === $key) aria-current="page" @endif>{{ $label }}</a>
+                        @endforeach
                     </div>
                 </div>
                 <div class="col-sm-6 col-xl-4">
-                    <label class="form-label fw-semibold" for="recapGroup">{{ $byMunicipality ? 'Kabupaten/Kota Tempat Kerja' : 'Perangkat Daerah/Instansi' }}</label>
+                    <label class="form-label fw-semibold" for="recapGroup">{{ $groupLabel }}</label>
                     <select class="form-select" name="group_id" id="recapGroup">
-                        <option value="">Semua {{ $byMunicipality ? 'kabupaten/kota' : 'instansi' }}</option>
+                        <option value="">Semua {{ mb_strtolower($groupLabel) }}</option>
                         @foreach($groups as $group)
                             <option value="{{ $group->id }}" @selected($groupId === (int) $group->id)>{{ $group->name }}{{ $group->is_active ? '' : ' (nonaktif)' }}</option>
                         @endforeach
@@ -43,11 +60,11 @@
                 </div>
                 @else
                 <div class="col-sm-6 col-xl-7">
-                    <div class="form-label fw-semibold">Rekap berdasarkan {{ $byMunicipality ? 'Kabupaten/Kota Tempat Kerja' : 'Perangkat Daerah/Instansi' }}</div>
+                    <div class="form-label fw-semibold">Rekap berdasarkan {{ $groupLabel }}</div>
                     <div class="form-control-plaintext">{{ $organizer->directoryScopeName() ?? 'Lingkup peserta belum ditetapkan' }}</div>
                 </div>
                 @endunless
-                @unless($byMunicipality)
+                @if($hasUnit)
                     <div class="col-sm-6 col-xl-4">
                         <label class="form-label fw-semibold" for="recapUnit">Unit Kerja / Subunit</label>
                         <select name="unit_id" id="recapUnit" class="form-select">
@@ -63,7 +80,7 @@
                             @endforeach
                         </select>
                     </div>
-                @endunless
+                @endif
                 <div class="col-sm-8 col-xl-3">
                     <label class="form-label fw-semibold" for="recapSearch">Cari Peserta</label>
                     <input type="search" class="form-control" name="search" id="recapSearch" value="{{ $search }}" placeholder="Nama, NIP, atau NIK" maxlength="100">
@@ -74,6 +91,36 @@
             </form>
         </div>
 
+        @unless($isOrganizerRecap)
+            <section class="px-4 py-3 border-bottom" aria-labelledby="recapTotalsTitle">
+                <h6 class="fw-bold mb-1" id="recapTotalsTitle">Jumlah Peserta per Lingkup</h6>
+                <p class="small text-muted mb-3">Total tiap lingkup mengikuti kata kunci. Rincian mengikuti semua filter tabel.</p>
+                <div class="row g-2">
+                    @foreach($recapScopes as $key => $label)
+                        <div class="col-6 col-lg-3">
+                            <div class="rounded border p-3 h-100 {{ $scope === $key ? 'border-primary' : '' }}">
+                                <div class="small">{{ $label }}</div>
+                                <div class="fs-4 fw-bold">{{ number_format($scopeTotals[$key], 0, ',', '.') }}</div>
+                            </div>
+                        </div>
+                    @endforeach
+                </div>
+                <h6 class="fw-bold mt-3 mb-2">Rincian {{ $groupLabel }}</h6>
+                @if($groupTotals->isEmpty())
+                    <p class="small text-muted mb-0">Tidak ada peserta yang sesuai dengan filter ini.</p>
+                @else
+                    <ul class="list-group list-group-flush overflow-auto" style="max-height: 16rem">
+                        @foreach($groupTotals as $total)
+                            <li class="list-group-item px-0 d-flex justify-content-between align-items-center gap-3">
+                                <span>{{ $total['name'] }}</span>
+                                <span class="badge bg-label-success text-nowrap">{{ number_format($total['count'], 0, ',', '.') }} peserta</span>
+                            </li>
+                        @endforeach
+                    </ul>
+                @endif
+            </section>
+        @endunless
+
         @if(session('recap_export_status'))
             <div class="alert alert-info mx-4 mt-3 mb-0" role="status">{{ session('recap_export_status') }}</div>
         @endif
@@ -81,13 +128,13 @@
             <span class="fw-semibold">{{ number_format($participants->total(), 0, ',', '.') }} peserta</span>
             <div class="d-flex flex-wrap align-items-center gap-3">
                 @if((!$isOrganizerRecap && $groupId) || $unitId || $search !== '')
-                    <a href="{{ route($usersIndexRoute, ['tab' => 'rekap-peserta', 'group' => !$isOrganizerRecap && $byMunicipality ? 'kabupaten-kota' : null]) }}">Hapus filter</a>
+                    <a href="{{ route($usersIndexRoute, ['tab' => 'rekap-peserta', 'group' => $isOrganizerRecap || $hasUnit ? null : $scope]) }}">Hapus filter</a>
                 @endif
                 <form method="POST" action="{{ route($recapExportRoute, [
-                    'group' => !$isOrganizerRecap && $byMunicipality ? 'kabupaten-kota' : null,
+                    'group' => $isOrganizerRecap || $hasUnit ? null : $scope,
                     'group_id' => $isOrganizerRecap ? null : ($groupId ?: null),
                     'search' => $search !== '' ? $search : null,
-                    'unit_id' => !$byMunicipality && $unitId ? $unitId : null,
+                    'unit_id' => $hasUnit && $unitId ? $unitId : null,
                 ]) }}">
                     @csrf
                     <button type="submit" @disabled($isOrganizerRecap && !$participants->total()) class="btn btn-sm btn-outline-primary" aria-describedby="recapExportHelp"><i class="bx bx-download me-1" aria-hidden="true"></i>Unduh Batch Excel</button>
@@ -103,8 +150,9 @@
                         <th scope="col">NIP</th>
                         <th scope="col">NIK</th>
                         @if($byMunicipality)<th scope="col">Kabupaten/Kota</th>@endif
-                        <th scope="col">Nama Instansi</th>
-                        @unless($byMunicipality)<th scope="col">Unit Kerja / Subunit</th>@endunless
+                        @if($hasProvince)<th scope="col">Provinsi Instansi</th>@endif
+                        <th scope="col">{{ $scope === 'kementerian' ? 'Kementerian' : 'Nama Instansi' }}</th>
+                        @if($hasUnit)<th scope="col">Unit Kerja / Subunit</th>@endif
                         <th scope="col">Pelatihan yang Diikuti</th>
                         @unless($isOrganizerRecap)
                             <th scope="col">Akses Terakhir</th>
@@ -119,8 +167,9 @@
                             <td class="text-nowrap">{{ $participant['nip'] ?: '—' }}</td>
                             <td class="text-nowrap">{{ $participant['nik'] ?: '—' }}</td>
                             @if($byMunicipality)<td>{{ $participant['municipality'] ?: '—' }}</td>@endif
+                            @if($hasProvince)<td>{{ $participant['province'] ?: '-' }}</td>@endif
                             <td>{{ $participant['institution'] ?: '—' }}</td>
-                            @unless($byMunicipality)<td>{{ $participant['unit'] ?: '–' }}</td>@endunless
+                            @if($hasUnit)<td>{{ $participant['unit'] ?: '–' }}</td>@endif
                             <td class="participant-recap-trainings">
                                 @if($participant['trainings']->isNotEmpty())
                                     <ul class="mb-0 ps-3">
@@ -144,7 +193,7 @@
                             @endunless
                         </tr>
                     @empty
-                        <tr><td colspan="{{ $isOrganizerRecap ? 6 : 8 }}" class="text-center text-muted py-5">Tidak ada peserta yang sesuai dengan filter ini.</td></tr>
+                        <tr><td colspan="{{ ($isOrganizerRecap ? 6 : 8) - ($scope === 'kementerian' ? 1 : 0) }}" class="text-center text-muted py-5">Tidak ada peserta yang sesuai dengan filter ini.</td></tr>
                     @endforelse
                 </tbody>
             </table>

@@ -361,7 +361,8 @@ class ParticipantController extends Controller
         $employmentStatuses = \App\Models\EmploymentStatus::where('is_active', true)->orderBy('sort_order')->get();
         $institutions = \App\Models\Institution::where('is_active', true)->orderBy('sort_order')->orderBy('name')->get();
         $municipalities = ProfileInstitution::municipalities($user);
-        return view('participant.complete_profile', compact('user', 'employmentStatuses', 'institutions', 'municipalities'));
+        $missing = \App\Support\ParticipantProfileCompletion::missing($user);
+        return view('participant.complete_profile', compact('user', 'employmentStatuses', 'institutions', 'municipalities', 'missing'));
     }
 
     /**

@@ -28,43 +28,55 @@ class ProfileIdentityFieldsTest extends TestCase
 
     public function test_saved_profile_categories_are_visible_to_users_and_admins(): void
     {
-        $asn = User::factory()->create(['role' => 'participant', 'profile_category' => 'asn']);
-        $public = User::factory()->create(['role' => 'participant', 'profile_category' => 'public']);
+        $asn = User::factory()->withCompleteParticipantProfile()->create(['role' => 'participant', 'profile_category' => 'asn']);
+        $public = User::factory()->withCompleteParticipantProfile()->create(['role' => 'participant', 'profile_category' => 'public']);
         $legacy = User::factory()->create(['role' => 'participant', 'profile_category' => null]);
         $admin = User::factory()->create(['role' => 'superadmin']);
 
         $this->actingAs($asn)->get(route('profile.edit'))->assertOk()
             ->assertSeeText('Kategori pengguna')->assertSeeText('ASN')->assertDontSeeText('Masyarakat (Non-ASN)')->assertDontSeeText('Simpan Kategori');
         $this->actingAs($public)->get(route('profile.edit'))->assertOk()->assertSeeText('Masyarakat (Non-ASN)');
-        $this->actingAs($legacy)->get(route('profile.edit'))->assertOk()->assertSeeText('Belum dipilih');
+        $this->actingAs($legacy)->get(route('profile.edit'))->assertRedirect(route('participant.profile.complete'));
         $this->actingAs($admin)->get(route('users.index'))->assertOk()
             ->assertViewHas('profileCategoryCounts', fn ($counts) => (int) $counts['asn'] === 1 && (int) $counts['public'] === 1 && $counts->count() === 2)
             ->assertSee('Ringkasan kategori profil')->assertSeeText('Kategori pengguna')->assertSeeText('Masyarakat (Non-ASN)')->assertSeeText('Belum dipilih');
     }
 
-    public function test_participant_can_choose_missing_category_from_profile(): void
+    public function test_incomplete_participant_must_finish_profile_before_accessing_learning(): void
     {
         $user = User::factory()->create([
-            'role' => 'participant',
-            'profile_category' => null,
-            'nip_nik' => '3273010101900001',
+            'role' => 'participant', 'must_complete_profile' => false, 'must_change_password' => false,
         ]);
-        $this->actingAs($user)->get(route('profile.edit'))->assertOk()
-            ->assertSeeText('Simpan Kategori')->assertSeeText('Masyarakat (Non-ASN)');
+        $profileUrl = route('participant.profile.complete');
+        $this->actingAs($user);
 
-        $this->patch(route('profile.category'), ['profile_category' => 'invalid'])
-            ->assertSessionHasErrors('profile_category');
-        $this->assertNull($user->fresh()->profile_category);
-        $this->patch(route('profile.category'), ['profile_category' => 'public', 'name' => 'Diabaikan'])
-            ->assertSessionHasNoErrors()->assertRedirect(route('profile.edit'));
-        $user->refresh();
-        $this->assertSame('public', $user->profile_category);
-        $this->assertSame('3273010101900001', $user->nip_nik);
-        $this->assertNotSame('Diabaikan', $user->name);
-        $this->get(route('profile.edit'))->assertSeeText('Masyarakat (Non-ASN)')->assertDontSeeText('Simpan Kategori');
+        foreach ([
+            route('participant.sistapraja'),
+            route('participant.my-talenta-jabar'),
+            route('participant.training.show', 1),
+            route('wiscoverse.index'),
+            route('profile.edit'),
+        ] as $url) {
+            $this->get($url)->assertRedirect($profileUrl);
+        }
+        $this->getJson(route('wiscoverse.index'))->assertForbidden()
+            ->assertJsonPath('profile_url', $profileUrl)->assertJsonPath('missing_profile_fields.nik', 'NIK (16 digit)');
+        $this->get($profileUrl)->assertOk()
+            ->assertSee('Data profil yang masih perlu dilengkapi')
+            ->assertSee('Kategori pengguna (ASN atau Masyarakat)')
+            ->assertSee('Alamat lengkap tempat tinggal');
 
-        $this->patch(route('profile.category'), ['profile_category' => 'asn'])->assertRedirect(route('profile.edit'));
-        $this->assertSame('public', $user->fresh()->profile_category);
+        $this->post(route('participant.profile.store'), $this->payload([
+            'profile_category' => 'public', 'profile_residence' => 'west_java',
+        ]))->assertSessionHasNoErrors()->assertRedirect(route('participant.dashboard'));
+
+        $this->get(route('participant.my-talenta-jabar'))->assertOk();
+        $this->get(route('wiscoverse.index'))->assertOk();
+
+        $user->update(['address' => null]);
+        $this->getJson(route('wiscoverse.index'))->assertForbidden()
+            ->assertJsonCount(1, 'missing_profile_fields')
+            ->assertJsonPath('missing_profile_fields.address', 'Alamat lengkap tempat tinggal');
     }
 
     public function test_public_participant_can_complete_and_update_profile_without_employment_fields(): void
@@ -314,7 +326,7 @@ class ProfileIdentityFieldsTest extends TestCase
         $this->actingAs($admin)->get($url)->assertOk()->assertSee('Kementerian Kesehatan')->assertDontSee('Daftar Perangkat Daerah/Instansi');
         $this->post(route('workforce-masters.external.store', 'ministry'), ['name' => 'Kementerian Uji'])->assertRedirect($url);
         $option = \App\Models\InstitutionExternalOption::where('name', 'Kementerian Uji')->sole();
-        $user = User::factory()->create(['role' => 'participant', 'institution_scope' => 'ministry', 'institution_external_option_id' => $option->id, 'instansi' => $option->name]);
+        $user = User::factory()->withCompleteParticipantProfile()->create(['role' => 'participant', 'institution_scope' => 'ministry', 'institution_external_option_id' => $option->id, 'instansi' => $option->name]);
         $this->put(route('workforce-masters.external.update', $option), ['name' => 'Kementerian Uji Baru', 'is_active' => 1])->assertRedirect($url);
         $this->assertSame('Kementerian Uji Baru', $user->fresh()->instansi);
         $this->delete(route('workforce-masters.external.destroy', $option))->assertSessionHas('error');
@@ -407,7 +419,8 @@ class ProfileIdentityFieldsTest extends TestCase
     public function test_profile_page_renders_for_participant_and_admin(): void
     {
         foreach (['participant', 'superadmin'] as $role) {
-            $user = User::factory()->create(['role'=>$role]);
+            $factory = User::factory();
+            $user = ($role === 'participant' ? $factory->withCompleteParticipantProfile() : $factory)->create(['role' => $role]);
             $response = $this->actingAs($user)->get(route('profile.edit'))->assertOk();
             if ($role === 'participant') {
                 $response->assertSee('name="nip"', false)->assertSee('name="nik"', false)->assertDontSee('name="nip_nik"', false);
@@ -423,7 +436,7 @@ class ProfileIdentityFieldsTest extends TestCase
 
     public function test_participant_profile_update_saves_both_identifiers_and_keeps_them_required(): void
     {
-        $user = User::factory()->create(['role' => 'participant', 'latitude' => -6.9, 'longitude' => 107.6]);
+        $user = User::factory()->withCompleteParticipantProfile()->create(['role' => 'participant', 'latitude' => -6.9, 'longitude' => 107.6]);
         $address = "Jl. Ir. H. Juanda No. 1, Bandung\nRT 01/RW 02";
         $payload = $this->payload(['address' => $address]);
         unset($payload['latitude'], $payload['longitude']);
@@ -455,7 +468,7 @@ class ProfileIdentityFieldsTest extends TestCase
         $disk = \Illuminate\Support\Facades\Storage::fake('public');
         $previous = 'avatars/foto-lama.jpg';
         $disk->put($previous, 'foto lama');
-        $user = User::factory()->create(['role' => 'participant', 'profile_photo' => $previous]);
+        $user = User::factory()->withCompleteParticipantProfile()->create(['role' => 'participant', 'profile_photo' => $previous]);
 
         $this->actingAs($user)->get(route('profile.edit'))->assertOk()
             ->assertSee('id="profilePhotoCropModal"', false);

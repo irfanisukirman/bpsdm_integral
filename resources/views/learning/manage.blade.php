@@ -112,9 +112,6 @@
     @php
         $headerUrl = route($training->classroomRoute('create'), ['training' => $training, 'header' => 1]);
         $activityCount = $sections->sum(fn ($section) => $section->children->count());
-        $icons = ['file' => 'bx-file', 'video' => 'bx-play-circle', 'quiz' => 'bx-list-check', 'assignment' => 'bx-task',
-            'mini_project' => 'bx-layer', 'label' => 'bx-book-open', 'announcement' => 'bx-megaphone', 'image' => 'bx-image',
-            'link' => 'bx-link', 'coaching' => 'bx-conversation', 'certificate' => 'bx-medal', 'attendance' => 'bx-calendar-check'];
     @endphp
     <div class="row g-4">
         <div class="col-12">
@@ -167,7 +164,7 @@
                             <li class="list-group-item d-flex flex-wrap justify-content-between align-items-start gap-2" data-activity="{{ $activity->id }}">
                                 <div class="d-flex align-items-start gap-2">
                                     <span draggable="true" data-drag-handle="activity" class="d-inline-flex p-1" title="Seret aktivitas"><i class="bx bx-grid-vertical fs-5" aria-hidden="true"></i></span>
-                                    <span class="builder-activity-icon"><i class="bx {{ $icons[$activity->type] ?? 'bx-circle' }}" aria-hidden="true"></i></span>
+                                    @include('learning.activity-icon', ['iconActivity' => $activity, 'iconClass' => 'builder-activity-icon'])
                                     <div class="builder-title">
                                         <span class="d-block fw-semibold">{{ $activity->title }}</span>
                                         <small class="text-muted">{{ \App\Models\LearningActivity::QUIZ_PHASES[$activity->quiz_phase] ?? \App\Models\LearningActivity::TYPES[$activity->type] }}</small>

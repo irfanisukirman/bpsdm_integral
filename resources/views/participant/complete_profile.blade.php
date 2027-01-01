@@ -9,7 +9,26 @@
 @section('submit_text', 'Simpan Profil & Lanjutkan')
 
 {{-- KONTEN INPUTAN FORM --}}
+@section('onboarding_actions')
+    <form method="POST" action="{{ route('logout') }}" class="text-end mt-3">
+        @csrf
+        <button type="submit" class="btn btn-sm btn-outline-secondary">Keluar dari akun</button>
+    </form>
+@endsection
+
 @section('form_content')
+    @if($missing)
+        <div class="alert alert-warning mb-4" role="status">
+            <h2 class="h6 mb-2">Data profil yang masih perlu dilengkapi</h2>
+            <p class="small mb-2">Lengkapi data ini sebelum mengakses pelatihan dan Wiscoverse.</p>
+            <ul class="small mb-0 ps-4">
+                @foreach($missing as $label)
+                    <li>{{ $label }}</li>
+                @endforeach
+            </ul>
+        </div>
+    @endif
+
 
     <section class="profile-step" data-step="0" aria-label="Identitas pribadi">
         @if ($user->must_complete_profile || $user->must_change_password)

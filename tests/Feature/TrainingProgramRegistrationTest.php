@@ -15,9 +15,9 @@ class TrainingProgramRegistrationTest extends TestCase
 
     public function test_participant_menu_and_catalog_follow_profile_category(): void
     {
-        $asn = User::factory()->create(['role' => 'participant', 'profile_category' => 'asn']);
-        $public = User::factory()->create(['role' => 'participant', 'profile_category' => 'public']);
-        $unclassified = User::factory()->create(['role' => 'participant', 'profile_category' => null]);
+        $asn = User::factory()->withCompleteParticipantProfile()->create(['role' => 'participant', 'profile_category' => 'asn']);
+        $public = User::factory()->withCompleteParticipantProfile()->create(['role' => 'participant', 'profile_category' => 'public']);
+        $unclassified = User::factory()->withCompleteParticipantProfile()->create(['role' => 'participant', 'profile_category' => null]);
         $fields = [
             'bidang' => 'Bidang Uji', 'model' => 'standar', 'metode' => 'mooc', 'lokasi' => 'Daring',
             'angkatan' => 'I', 'jumlah_peserta' => 20, 'jp' => 8, 'tgl_mulai' => '2026-12-05', 'tgl_selesai' => '2026-12-06',
@@ -74,8 +74,7 @@ class TrainingProgramRegistrationTest extends TestCase
 
         $this->actingAs($public)->get($myTalenta)->assertOk()->assertSee('Kelas Publik Masyarakat')->assertDontSee($sistapraja);
         $this->get($sistapraja)->assertNotFound();
-        $this->actingAs($unclassified)->get(route('participant.dashboard'))->assertOk()
-            ->assertDontSee(route('participant.trainings'))->assertDontSee($sistapraja)->assertDontSee($myTalenta);
+        $this->actingAs($unclassified)->get(route('participant.dashboard'))->assertRedirect(route('participant.profile.complete'));
         $assetAdmin = User::factory()->create(['role' => 'admin_aset', 'profile_category' => 'public']);
         $this->actingAs($assetAdmin)->get($myTalenta)->assertOk()
             ->assertSeeInOrder(['Pelatihan dan Manajemen Pengetahuan', 'MyTalenta Jabar</div>', 'Wiscoverse</div>', 'MyTalenta Kolaborasi</div>'], false)
@@ -104,7 +103,7 @@ class TrainingProgramRegistrationTest extends TestCase
     {
         $this->travelTo(\Carbon\Carbon::parse('2026-12-05 12:00', 'Asia/Jakarta'));
         $admin = User::factory()->create(['role' => 'superadmin']);
-        $learner = User::factory()->create(['role' => 'participant', 'nip_nik' => '3201000000000456']);
+        $learner = User::factory()->withCompleteParticipantProfile()->create(['role' => 'participant', 'nip_nik' => '3201000000000456']);
         $training = Training::create([
             'nama_pelatihan' => 'Pelatihan Khusus Integral', 'bidang' => 'Bidang Uji', 'model' => 'standar',
             'metode' => 'klasikal', 'lokasi' => 'Bandung', 'angkatan' => 'I', 'jumlah_peserta' => 20,
@@ -133,7 +132,7 @@ class TrainingProgramRegistrationTest extends TestCase
             DB::connection()->getPdo()->sqliteCreateFunction('CONCAT', fn (...$parts) => implode('', $parts));
         }
         $admin = User::factory()->create(['role' => 'admin_bidang', 'bidang' => 'Bidang Uji']);
-        $learner = User::factory()->create(['role' => 'participant', 'nip_nik' => '3201000000000123']);
+        $learner = User::factory()->withCompleteParticipantProfile()->create(['role' => 'participant', 'nip_nik' => '3201000000000123']);
         $fields = [
             'bidang' => $admin->bidang, 'model' => 'standar', 'metode' => 'mooc', 'lokasi' => 'Daring',
             'angkatan' => 'I', 'jumlah_peserta' => 20, 'jp' => 8, 'tgl_mulai' => '2026-12-05', 'tgl_selesai' => '2026-12-06',
@@ -216,7 +215,7 @@ class TrainingProgramRegistrationTest extends TestCase
             'registration_mode' => 'public'];
 
         foreach (['sistapraja' => 'asn', 'my-talenta-jabar' => 'public'] as $space => $category) {
-            $learner = User::factory()->create(['role' => 'participant', 'profile_category' => $category, 'nip_nik' => $category === 'asn' ? '3201000000000123' : '3201000000000124']);
+            $learner = User::factory()->withCompleteParticipantProfile()->create(['role' => 'participant', 'profile_category' => $category, 'nip_nik' => $category === 'asn' ? '3201000000000123' : '3201000000000124']);
             $training = Training::create(['nama_pelatihan' => 'Kelas Jadwal '.$space, 'program_space' => $space] + $base);
             $training->forceFill(['learning_published' => true])->save();
             $get = route('participant.program-registration', $training->proper_uid);
@@ -240,12 +239,12 @@ class TrainingProgramRegistrationTest extends TestCase
             $this->get($overview)->assertOk()->assertSeeInOrder(['Daftar Pelatihan', 'Isi Pelatihan', 'Materi Dasar', 'Panduan Peserta'])->assertSee('<details class="overview-section">', false)->assertSee($get)->assertDontSee('Konten rahasia');
             $this->post($post)->assertRedirect(route('participant.learning.room', $training));
             $this->travelTo(\Carbon\Carbon::parse('2026-12-21 23:59:59', 'Asia/Jakarta'));
-            $other = User::factory()->create(['role' => 'participant', 'profile_category' => $category, 'nip_nik' => $category === 'asn' ? '3201000000000125' : '3201000000000126']);
+            $other = User::factory()->withCompleteParticipantProfile()->create(['role' => 'participant', 'profile_category' => $category, 'nip_nik' => $category === 'asn' ? '3201000000000125' : '3201000000000126']);
             $this->actingAs($other)->get($catalog)->assertOk()->assertDontSee($get);
             $this->get($overview)->assertOk()->assertSee($get);
             $this->post($post)->assertRedirect(route('participant.learning.room', $training));
             $this->travelTo(\Carbon\Carbon::parse('2026-12-22 00:00:00', 'Asia/Jakarta'));
-            $late = User::factory()->create(['role' => 'participant', 'profile_category' => $category, 'nip_nik' => $category === 'asn' ? '3201000000000127' : '3201000000000128']);
+            $late = User::factory()->withCompleteParticipantProfile()->create(['role' => 'participant', 'profile_category' => $category, 'nip_nik' => $category === 'asn' ? '3201000000000127' : '3201000000000128']);
             $this->actingAs($late)->get($catalog)->assertOk()->assertSee('Selesai')->assertSee('catalog-card-status-secondary')->assertDontSee($get);
             $this->get($overview)->assertOk()->assertSee('Pendaftaran pelatihan sudah ditutup.')->assertDontSee($get);
             $this->get($get)->assertOk()->assertSee('Pendaftaran pelatihan sudah ditutup.')->assertDontSee('action="'.$post.'"', false);

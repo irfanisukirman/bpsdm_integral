@@ -81,11 +81,11 @@ class ParticipantAccountImportTest extends TestCase
         $section = (new \App\Models\LearningActivity())->forceFill(['training_id' => $training->id, 'type' => 'section', 'title' => 'Materi']);
         $section->save();
         $material = (new \App\Models\LearningActivity())->forceFill([
-            'training_id' => $training->id, 'parent_id' => $section->id, 'type' => 'label', 'title' => 'Materi 1',
+            'training_id' => $training->id, 'parent_id' => $section->id, 'type' => 'link', 'title' => 'Materi 1',
         ]);
         $material->save();
         (new \App\Models\LearningActivity())->forceFill([
-            'training_id' => $training->id, 'parent_id' => $section->id, 'type' => 'label', 'title' => 'Materi 2',
+            'training_id' => $training->id, 'parent_id' => $section->id, 'type' => 'link', 'title' => 'Materi 2',
         ])->save();
         $participant = $training->participants()->where('nip_nik', '199501012020011001')->sole();
         $material->progress()->create(['participant_id' => $participant->id, 'manual_checked' => true]);

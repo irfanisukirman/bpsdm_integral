@@ -1,7 +1,7 @@
 <?php
 
 use App\Http\Middleware\CekSetupPengajar;
-use App\Http\Middleware\EnsureImportedParticipantProfileComplete;
+use App\Http\Middleware\EnsureParticipantProfileComplete;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -32,7 +32,7 @@ return Application::configure(basePath: dirname(__DIR__))
         );
 
         // Narasumber wajib melengkapi profil sebelum mengakses portal lainnya.
-        $middleware->web(append: [\App\Http\Middleware\ApplyUserRoleContext::class, CekSetupPengajar::class, EnsureImportedParticipantProfileComplete::class, \App\Http\Middleware\ArchiveTrainingDocuments::class, \App\Http\Middleware\RecordApplicationAccess::class]);
+        $middleware->web(append: [EnsureParticipantProfileComplete::class, \App\Http\Middleware\ApplyUserRoleContext::class, CekSetupPengajar::class, \App\Http\Middleware\ArchiveTrainingDocuments::class, \App\Http\Middleware\RecordApplicationAccess::class]);
     })
     ->withExceptions(function (Exceptions $exceptions) {
         $exceptions->render(function (HttpException $exception, Request $request) {

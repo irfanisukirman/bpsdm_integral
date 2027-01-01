@@ -24,7 +24,7 @@ class TrainingOverviewController extends Controller
 
         $activities = $training->learning_published
             ? LearningActivity::where('training_id', $training->id)->orderBy('position')->orderBy('id')
-                ->get(['id', 'parent_id', 'title', 'type'])
+                ->get(['id', 'parent_id', 'title', 'type', 'filename', 'path', 'video_url'])
             : collect();
         $sections = $activities->where('type', 'section');
         $items = $activities->where('type', '!=', 'section');

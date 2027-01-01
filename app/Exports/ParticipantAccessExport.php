@@ -25,9 +25,13 @@ class ParticipantAccessExport extends StringValueBinder implements FromArray, Sh
         return [
             ['Nama Peserta', $this->user->name],
             ['Akses Aplikasi Terakhir (WIB)', $this->user->last_accessed_at?->timezone('Asia/Jakarta')->format('d/m/Y H:i:s') ?? 'Belum tercatat'],
-            ['Pelatihan yang Diikuti', 'Progres Ruang Belajar'],
+            ['Pelatihan yang Diikuti', 'Progres Ruang Belajar', 'Penyelenggara'],
             ...($this->trainings->isEmpty() ? [['Belum ada pelatihan tercatat']] : $this->trainings
-                ->map(fn ($row) => [$row['training']->nama_pelatihan, $row['progress'] / 100])->all()),
+                ->map(fn ($row) => [
+                    $row['training']->nama_pelatihan,
+                    $row['progress'] / 100,
+                    $row['training']->learningOrganizer?->name ?? 'Integral',
+                ])->all()),
         ];
     }
 

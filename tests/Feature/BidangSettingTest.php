@@ -71,7 +71,8 @@ class BidangSettingTest extends TestCase
     {
         $unit = Bidang::firstOrFail();
         foreach (['admin_bidang', 'pengelola_keuangan', 'participant'] as $role) {
-            $user = User::factory()->create(['role' => $role, 'bidang' => $unit->name]);
+            $factory = User::factory();
+            $user = ($role === 'participant' ? $factory->withCompleteParticipantProfile() : $factory)->create(['role' => $role, 'bidang' => $unit->name]);
             $this->actingAs($user)->get(route('settings.bidang.index'))->assertForbidden();
             $this->post(route('settings.bidang.store'), ['new_name' => 'Bidang lain'])->assertForbidden();
             $this->put(route('settings.bidang.update', $unit), ['name' => 'Nama lain'])->assertForbidden();

@@ -114,7 +114,7 @@ class LoginController extends Controller implements HasMiddleware
                 : 'Akun magang masih menunggu persetujuan pengelola.';
             return redirect()->route('login')->with('error', $message);
         }
-        if ($user->role === 'participant' && ($user->must_complete_profile || $user->must_change_password)) return redirect()->route('participant.profile.complete');
+        if ($user->role === 'participant' && \App\Support\ParticipantProfileCompletion::missing($user) !== []) return redirect()->route('participant.profile.complete');
         if ($user->role === 'intern') return redirect()->route('internships.dashboard');
         if ($user->role === 'resepsionis') return redirect()->route('guest-book.index');
         if ($user->role === 'pengelola_magang') return redirect()->route('internships.index');
@@ -179,9 +179,7 @@ class LoginController extends Controller implements HasMiddleware
                 $assignment->update(['user_id' => Auth::id()]);
             }
 
-            // LOGIKA PROBIS: Cek jika NIP atau Gender masih kosong
-            // Jika kosong, wajib ke halaman lengkapi profil sebelum ke dashboard
-            if (Auth::user()->role === 'participant' && (empty(Auth::user()->nip_nik) || empty(Auth::user()->gender))) {
+            if (Auth::user()->role === 'participant' && \App\Support\ParticipantProfileCompletion::missing(Auth::user()) !== []) {
                 return redirect()->route('participant.profile.complete');
             }
             if (Auth::user()->role === 'kasubag_pppk_pw') {

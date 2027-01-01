@@ -18,19 +18,19 @@ class LearningOrganizerTest extends TestCase
     public function test_organizer_directory_uses_the_asn_workplace_and_refreshes_with_profile_changes(): void
     {
         $admin = User::factory()->create(['role' => 'superadmin']);
-        $manager = User::factory()->create(['role' => 'participant']);
+        $manager = User::factory()->withCompleteParticipantProfile()->create(['role' => 'participant']);
         $office = \App\Models\Institution::create(['name' => 'Dinas Uji']);
         $city = \App\Models\InstitutionMunicipality::create(['name' => 'Kabupaten Uji', 'is_active' => true]);
         $organizer = LearningOrganizer::create(['name' => 'Mitra Uji', 'type' => 'external', 'platform' => 'sistapraja']);
-        $provinceUser = User::factory()->create([
+        $provinceUser = User::factory()->withCompleteParticipantProfile()->create([
             'role' => 'participant', 'profile_category' => 'asn', 'name' => 'Pegawai Provinsi Uji',
             'institution_scope' => 'province', 'institution_id' => $office->id, 'kota' => $city->name,
         ]);
-        $cityUser = User::factory()->create([
+        $cityUser = User::factory()->withCompleteParticipantProfile()->create([
             'role' => 'participant', 'profile_category' => 'asn', 'name' => 'Pegawai Kabupaten Uji',
             'institution_scope' => 'municipality', 'institution_municipality_id' => $city->id,
         ]);
-        $public = User::factory()->create([
+        $public = User::factory()->withCompleteParticipantProfile()->create([
             'role' => 'participant', 'profile_category' => 'public', 'name' => 'Masyarakat Uji',
             'institution_scope' => 'province', 'institution_id' => $office->id,
         ]);
@@ -57,7 +57,7 @@ class LearningOrganizerTest extends TestCase
         $class->participants()->create([
             'user_id' => $cityUser->id, 'name' => $cityUser->name, 'nip_nik' => '3200000000000002', 'registration_status' => 'pending',
         ]);
-        $activity = new \App\Models\LearningActivity(['type' => 'label', 'title' => 'Materi']);
+        $activity = new \App\Models\LearningActivity(['type' => 'link', 'title' => 'Materi', 'link_url' => 'https://example.com/materi']);
         $activity->training()->associate($class);
         $activity->save();
         $activity->progress()->create(['participant_id' => $entry->id, 'manual_checked' => true]);
@@ -120,7 +120,7 @@ class LearningOrganizerTest extends TestCase
             'name' => 'Mitra Login', 'type' => 'external', 'platform' => 'sistapraja',
             'portal_slug' => 'mitra-login', 'portal_active' => true,
         ]);
-        $user = User::factory()->create(['role' => 'participant', 'nip_nik' => '3273000000000544']);
+        $user = User::factory()->withCompleteParticipantProfile()->create(['role' => 'participant', 'nip_nik' => '3273000000000544']);
         $portal = route('organizer.portal', $organizer->portal_slug);
         $login = route('login', ['portal' => $organizer->portal_slug]);
 
@@ -144,7 +144,7 @@ class LearningOrganizerTest extends TestCase
             'name' => 'Mitra OAuth', 'type' => 'external', 'platform' => 'sistapraja',
             'portal_slug' => 'mitra-oauth', 'portal_active' => true,
         ]);
-        $user = User::factory()->create([
+        $user = User::factory()->withCompleteParticipantProfile()->create([
             'role' => 'participant', 'google_id' => 'google-portal-user', 'nip_nik' => '3273000000000545',
             'gender' => 'Laki-Laki',
         ]);
@@ -167,10 +167,10 @@ class LearningOrganizerTest extends TestCase
             DB::connection()->getPdo()->sqliteCreateFunction('CONCAT', fn (...$parts) => implode('', $parts));
         }
         $superadmin = User::factory()->create(['role' => 'superadmin']);
-        $firstAdmin = User::factory()->create(['role' => 'participant']);
-        $secondAdmin = User::factory()->create(['role' => 'participant']);
-        $asn = User::factory()->create(['role' => 'participant', 'profile_category' => 'asn', 'nip_nik' => '3273000000000142']);
-        $public = User::factory()->create(['role' => 'participant', 'profile_category' => 'public', 'nip_nik' => '3273000000000143']);
+        $firstAdmin = User::factory()->withCompleteParticipantProfile()->create(['role' => 'participant']);
+        $secondAdmin = User::factory()->withCompleteParticipantProfile()->create(['role' => 'participant']);
+        $asn = User::factory()->withCompleteParticipantProfile()->create(['role' => 'participant', 'profile_category' => 'asn', 'nip_nik' => '3273000000000142']);
+        $public = User::factory()->withCompleteParticipantProfile()->create(['role' => 'participant', 'profile_category' => 'public', 'nip_nik' => '3273000000000143']);
         $this->actingAs($superadmin);
         $organizers = [];
         foreach (['Instansi Satu', 'Instansi Dua'] as $name) {
@@ -292,7 +292,7 @@ class LearningOrganizerTest extends TestCase
         $list = route('learning-organizers.index');
         $store = route('learning-organizers.store');
 
-        $this->actingAs(User::factory()->create(['role' => 'participant']))->get($list)->assertForbidden();
+        $this->actingAs(User::factory()->withCompleteParticipantProfile()->create(['role' => 'participant']))->get($list)->assertForbidden();
         $this->actingAs($admin)->get($list)->assertOk()->assertSeeInOrder([
             'Pembelajaran Mandiri dan Micro Teaching', 'Kelola Penyelenggara', 'Sistapraja',
         ]);

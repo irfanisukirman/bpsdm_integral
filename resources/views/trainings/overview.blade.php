@@ -47,8 +47,7 @@
         'closed' => ['Selesai', 'secondary'],
         default => ['Berlangsung', 'success'],
     };
-    $icons = ['file'=>'file','video'=>'play-circle','quiz'=>'task','certificate'=>'award','assignment'=>'upload','mini_project'=>'briefcase','coaching'=>'conversation','attendance'=>'calendar-check','link'=>'link','announcement'=>'megaphone','image'=>'image','label'=>'note'];
-    $typeCounts = $items->countBy('type');
+    $itemsByType = $items->groupBy('type');
 @endphp
 <div class="container-fluid training-overview py-3 py-md-4 px-3">
     <a href="{{ $backUrl }}" class="btn btn-sm btn-outline-success mb-3"><i class="bx bx-arrow-back me-1"></i>Kembali ke Daftar Pelatihan</a>
@@ -99,14 +98,18 @@
         <div class="card overview-panel shadow-sm">
             <div class="card-body p-3 p-md-4">
                 <h1 class="fw-bold mb-3">{{ $training->nama_pelatihan }}</h1>
-                @if($typeCounts->isNotEmpty())
+                @if($itemsByType->isNotEmpty())
                     <div class="border-top pt-3 mb-4">
                         <h2 class="h6 fw-bold mb-3">Pelatihan ini mencakup</h2>
                         <div class="overview-type-grid">
-                            @foreach($typeCounts as $activityType => $count)
+                            @foreach($itemsByType as $activityType => $activitiesOfType)
+                                @php
+                                    $iconsOfType = $activitiesOfType->map(fn ($item) => \App\Support\LearningActivityIcon::for($activityType, $item))->unique();
+                                    $summaryIcon = $iconsOfType->count() === 1 ? $iconsOfType->first() : \App\Support\LearningActivityIcon::for($activityType);
+                                @endphp
                                 <div class="overview-type-item">
-                                    <span class="overview-icon"><i class="bx bx-{{ $icons[$activityType] ?? 'book-open' }}" aria-hidden="true"></i></span>
-                                    <span><strong>{{ $count }}</strong> {{ \App\Models\LearningActivity::TYPES[$activityType] ?? 'Aktivitas' }}</span>
+                                    @include('learning.activity-icon', ['iconOverride' => $summaryIcon, 'iconClass' => 'overview-icon'])
+                                    <span><strong>{{ $activitiesOfType->count() }}</strong> {{ \App\Models\LearningActivity::TYPES[$activityType] ?? 'Aktivitas' }}</span>
                                 </div>
                             @endforeach
                         </div>

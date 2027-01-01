@@ -19,10 +19,10 @@ class WiscoverseTest extends TestCase
     {
         Storage::fake('local');
         $institution = Institution::create(['name'=>'Instansi KMS']);
-        $author = User::factory()->create(['role'=>'participant','institution_id'=>$institution->id,'profile_category'=>'asn']);
-        $reviewer = User::factory()->create(['role'=>'participant','institution_id'=>$institution->id,'profile_category'=>'asn']);
+        $author = User::factory()->withCompleteParticipantProfile()->create(['role'=>'participant','institution_id'=>$institution->id,'profile_category'=>'asn']);
+        $reviewer = User::factory()->withCompleteParticipantProfile()->create(['role'=>'participant','institution_id'=>$institution->id,'profile_category'=>'asn']);
         $reviewer->roleAssignments()->create(['role'=>'admin_kms','kms_institution_key'=>'institution:'.$institution->id]);
-        $outsider = User::factory()->create(['role'=>'participant','profile_category'=>'public']);
+        $outsider = User::factory()->withCompleteParticipantProfile()->create(['role'=>'participant','profile_category'=>'public']);
         $superadmin = User::factory()->create(['role'=>'superadmin']);
         $this->actingAs($author)->get(route('wiscoverse.index'))->assertOk();
         $this->get(route('wiscoverse.create'))->assertOk();
@@ -55,8 +55,8 @@ class WiscoverseTest extends TestCase
     {
         Storage::fake('local');
         $admin = User::factory()->create(['role'=>'superadmin']);
-        $reader = User::factory()->create(['role'=>'participant','profile_category'=>'public']);
-        $outsider = User::factory()->create(['role'=>'participant','profile_category'=>'asn']);
+        $reader = User::factory()->withCompleteParticipantProfile()->create(['role'=>'participant','profile_category'=>'public']);
+        $outsider = User::factory()->withCompleteParticipantProfile()->create(['role'=>'participant','profile_category'=>'asn']);
         $training = \App\Models\Training::create([
             'nama_pelatihan'=>'Kelas KMS','program_space'=>'pelatihan','bidang'=>'Bidang KMS','model'=>'standar',
             'metode'=>'daring','lokasi'=>'Daring','angkatan'=>'I','jumlah_peserta'=>10,'jp'=>4,
@@ -94,7 +94,7 @@ class WiscoverseTest extends TestCase
     public function test_feed_article_requires_responsibility_and_keeps_safe_formatting(): void
     {
         Storage::fake('local');
-        $user = User::factory()->create(['role'=>'participant']);
+        $user = User::factory()->withCompleteParticipantProfile()->create(['role'=>'participant']);
         $this->actingAs($user)->get(route('wiscoverse.feed.create'))
             ->assertOk()->assertDontSee('Thumbnail detail (opsional)')->assertDontSee('Tautan pengetahuan (opsional)')->assertSee('Saya bertanggung jawab terhadap tulisan yang saya buat.');
         $data = [
@@ -127,8 +127,8 @@ class WiscoverseTest extends TestCase
 
     public function test_home_catalog_combines_visible_knowledge_and_feed_with_reader_and_search(): void
     {
-        $author = User::factory()->create(['role'=>'participant','profile_category'=>'asn']);
-        $visitor = User::factory()->create(['role'=>'participant','profile_category'=>'public']);
+        $author = User::factory()->withCompleteParticipantProfile()->create(['role'=>'participant','profile_category'=>'asn']);
+        $visitor = User::factory()->withCompleteParticipantProfile()->create(['role'=>'participant','profile_category'=>'public']);
         $base = [
             'user_id'=>$author->id,'summary'=>'Rangkuman katalog','knowledge_date'=>today(),
             'status'=>'published','published_at'=>now(),'contents'=>['text'=>'Tulisan lengkap'],
@@ -194,7 +194,7 @@ class WiscoverseTest extends TestCase
 
     public function test_wiscoverse_header_has_two_tabs_and_role_scoped_management_menu(): void
     {
-        $participant = User::factory()->create(['role'=>'participant']);
+        $participant = User::factory()->withCompleteParticipantProfile()->create(['role'=>'participant']);
         $superadmin = User::factory()->create(['role'=>'superadmin']);
         $response = $this->actingAs($participant)->get(route('wiscoverse.index'))->assertOk()
             ->assertSee('Buat Pengetahuan')->assertSee('Koleksi Tersimpan')->assertSee('Pengetahuan Saya')
@@ -234,8 +234,8 @@ class WiscoverseTest extends TestCase
 
     public function test_feed_list_links_to_full_article_and_other_authors(): void
     {
-        $author = User::factory()->create(['role'=>'participant','name'=>'Pembuat Feed A']);
-        $other = User::factory()->create(['role'=>'participant','name'=>'Pembuat Feed B']);
+        $author = User::factory()->withCompleteParticipantProfile()->create(['role'=>'participant','name'=>'Pembuat Feed A']);
+        $other = User::factory()->withCompleteParticipantProfile()->create(['role'=>'participant','name'=>'Pembuat Feed B']);
         $post = WiscoversePost::create(['user_id'=>$author->id,'title'=>'Artikel A','body'=>'Deskripsi panjang A']);
         $related = WiscoversePost::create(['user_id'=>$other->id,'title'=>'Artikel B','body'=>'Deskripsi panjang B']);
         $this->actingAs($author)->get(route('wiscoverse.index',['tab'=>'feed']))->assertOk()
@@ -271,8 +271,8 @@ class WiscoverseTest extends TestCase
     public function test_feed_supports_inline_photos_tables_and_safe_links(): void
     {
         Storage::fake('local');
-        $author = User::factory()->create(['role'=>'participant']);
-        $reader = User::factory()->create(['role'=>'participant']);
+        $author = User::factory()->withCompleteParticipantProfile()->create(['role'=>'participant']);
+        $reader = User::factory()->withCompleteParticipantProfile()->create(['role'=>'participant']);
         $key = (string) \Illuminate\Support\Str::uuid();
         $this->actingAs($author)->get(route('wiscoverse.feed.create'))->assertOk()
             ->assertSee('Sisipkan foto')->assertSee('Sisipkan tabel')->assertSee('Sisipkan tautan');
@@ -305,7 +305,7 @@ class WiscoverseTest extends TestCase
 
     public function test_home_separates_feed_popular_and_latest_and_opens_feed_tab(): void
     {
-        $author = User::factory()->create(['role'=>'participant','profile_category'=>'asn']);
+        $author = User::factory()->withCompleteParticipantProfile()->create(['role'=>'participant','profile_category'=>'asn']);
         $base = ['user_id'=>$author->id,'summary'=>'Rangkuman','knowledge_date'=>today(),'visibility'=>'public','status'=>'published','contents'=>['text'=>'Isi']];
         $mostRead = WiscoverseKnowledge::create($base + ['title'=>'Paling banyak dibaca','view_count'=>80,'published_at'=>now()->subDays(2)]);
         $latest = WiscoverseKnowledge::create($base + ['title'=>'Paling baru','view_count'=>3,'published_at'=>now()]);
@@ -325,7 +325,7 @@ class WiscoverseTest extends TestCase
     {
         Storage::fake('local');
         $admin = User::factory()->create(['role'=>'superadmin']);
-        $other = User::factory()->create(['role'=>'participant']);
+        $other = User::factory()->withCompleteParticipantProfile()->create(['role'=>'participant']);
         $key = (string) \Illuminate\Support\Str::uuid();
         $this->actingAs($admin)->get(route('wiscoverse.create'))->assertOk()->assertSee('Rangkuman')
             ->assertSee('Sisipkan foto')->assertSee('Sisipkan tabel')->assertSee('Sisipkan tautan');
@@ -363,8 +363,8 @@ class WiscoverseTest extends TestCase
     public function test_social_timeline_shows_contributions_media_and_live_reactions(): void
     {
         Storage::fake('local');
-        $viewer = User::factory()->create(['role'=>'participant','name'=>'Pembaca Sosial']);
-        $author = User::factory()->create(['role'=>'participant','name'=>'Kontributor Sosial']);
+        $viewer = User::factory()->withCompleteParticipantProfile()->create(['role'=>'participant','name'=>'Pembaca Sosial']);
+        $author = User::factory()->withCompleteParticipantProfile()->create(['role'=>'participant','name'=>'Kontributor Sosial']);
         $key = (string) \Illuminate\Support\Str::uuid();
         $path = UploadedFile::fake()->image('foto.png')->store('wiscoverse/feed/inline','local');
         $post = WiscoversePost::create(['user_id'=>$author->id,'title'=>'Feed sosial','body'=>str_repeat('Cuplikan feed. ',60),'inline_images'=>[$key=>$path]]);
@@ -381,7 +381,7 @@ class WiscoverseTest extends TestCase
 
     public function test_feed_popular_prioritizes_views_while_timeline_prioritizes_recency(): void
     {
-        $user = User::factory()->create(['role'=>'participant']);
+        $user = User::factory()->withCompleteParticipantProfile()->create(['role'=>'participant']);
         $popular = WiscoversePost::create(['user_id'=>$user->id,'title'=>'Paling banyak dibaca','body'=>'Isi','view_count'=>100,'created_at'=>now()->subDay()]);
         $newest = WiscoversePost::create(['user_id'=>$user->id,'title'=>'Paling baru','body'=>'Isi','view_count'=>5]);
         $newest->likes()->attach($user->id);
@@ -392,9 +392,9 @@ class WiscoverseTest extends TestCase
 
     public function test_feed_notifications_are_delivered_to_the_author_and_read_when_opened(): void
     {
-        $owner = User::factory()->create(['role'=>'participant','name'=>'Pemilik Feed Uji']);
-        $actor = User::factory()->create(['role'=>'participant','name'=>'Pembaca Feed Uji']);
-        $other = User::factory()->create(['role'=>'participant','name'=>'Pengguna Lain']);
+        $owner = User::factory()->withCompleteParticipantProfile()->create(['role'=>'participant','name'=>'Pemilik Feed Uji']);
+        $actor = User::factory()->withCompleteParticipantProfile()->create(['role'=>'participant','name'=>'Pembaca Feed Uji']);
+        $other = User::factory()->withCompleteParticipantProfile()->create(['role'=>'participant','name'=>'Pengguna Lain']);
         $post = WiscoversePost::create(['user_id'=>$owner->id,'title'=>'Feed notifikasi','body'=>'Isi feed']);
         $poll = route('notifications.wiscoverse-feed');
         $this->actingAs($actor)->postJson(route('wiscoverse.feed.react',[$post,'like']))->assertOk();
@@ -426,7 +426,7 @@ class WiscoverseTest extends TestCase
     public function test_video_knowledge_only_accepts_youtube_links(): void
     {
         Storage::fake('local');
-        $user = User::factory()->create(['role'=>'participant']);
+        $user = User::factory()->withCompleteParticipantProfile()->create(['role'=>'participant']);
         $this->actingAs($user)->get(route('wiscoverse.create'))->assertOk()
             ->assertSee('Tautan YouTube')->assertDontSee('name="video_file"',false);
         $payload = ['title'=>'Video KMS','summary'=>'Rangkuman','knowledge_date'=>today()->format('Y-m-d'),'visibility'=>'public'];
@@ -440,8 +440,8 @@ class WiscoverseTest extends TestCase
 
     public function test_keyword_hashtags_and_related_content_follow_knowledge_visibility(): void
     {
-        $owner = User::factory()->create(['role'=>'participant','profile_category'=>'asn']);
-        $visitor = User::factory()->create(['role'=>'participant','profile_category'=>'public']);
+        $owner = User::factory()->withCompleteParticipantProfile()->create(['role'=>'participant','profile_category'=>'asn']);
+        $visitor = User::factory()->withCompleteParticipantProfile()->create(['role'=>'participant','profile_category'=>'public']);
         $category = \App\Models\WiscoverseCategory::create(['name'=>'Kategori Terkait']);
         $different = \App\Models\WiscoverseCategory::create(['name'=>'Kategori Lain']);
         $base = ['user_id'=>$owner->id,'summary'=>'Isi rangkuman','knowledge_date'=>today(),'contents'=>['text'=>'Isi'],'status'=>'published','published_at'=>now(),'category_id'=>$category->id,'visibility'=>'public'];
@@ -462,7 +462,7 @@ class WiscoverseTest extends TestCase
     public function test_pdf_documents_open_directly_and_non_pdf_uploads_are_rejected(): void
     {
         Storage::fake('local');
-        $user = User::factory()->create(['role'=>'participant']);
+        $user = User::factory()->withCompleteParticipantProfile()->create(['role'=>'participant']);
         $data = ['title'=>'Dokumen PDF','summary'=>'Rangkuman','knowledge_date'=>today()->format('Y-m-d'),'visibility'=>'public'];
         $this->actingAs($user)->get(route('wiscoverse.create'))->assertOk()->assertSee('Unggah dokumen PDF');
         $this->post(route('wiscoverse.store'),$data + ['documents'=>[UploadedFile::fake()->image('bukan-pdf.png')]])->assertSessionHasErrors('documents.0');

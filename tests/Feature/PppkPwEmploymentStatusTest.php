@@ -42,8 +42,8 @@ class PppkPwEmploymentStatusTest extends TestCase
     {
         $institution = \App\Models\Institution::where('is_internal_bpsdm', true)->firstOrFail();
         $status = \App\Models\EmploymentStatus::where('code', 'PPPK-PW')->firstOrFail();
-        $user = User::factory()->create([
-            'role' => 'participant',
+        $user = User::factory()->withCompleteParticipantProfile()->create([
+            'role' => 'participant', 'institution_scope' => 'province',
             'employment_status_id' => $status->id,
             'institution_id' => $institution->id,
         ]);
@@ -96,8 +96,9 @@ class PppkPwEmploymentStatusTest extends TestCase
     public function test_daily_reports_accept_any_date_and_mark_saved_dates(): void
     {
         $institution = \App\Models\Institution::where('is_internal_bpsdm', true)->firstOrFail();
-        $user = User::factory()->create([
-            'role' => 'participant',
+        $user = User::factory()->withCompleteParticipantProfile()->create([
+            'role' => 'participant', 'institution_scope' => 'province',
+            'employment_status_id' => \App\Models\EmploymentStatus::where('code', 'PPPK-PW')->sole()->id,
             'status_kepegawaian' => 'PPPK-PW',
             'institution_id' => $institution->id,
         ]);
@@ -125,8 +126,9 @@ class PppkPwEmploymentStatusTest extends TestCase
     public function test_superadmin_can_assign_a_supervisor_to_selected_or_all_internal_employees(): void
     {
         $institution = \App\Models\Institution::where('is_internal_bpsdm', true)->firstOrFail();
-        $employees = User::factory()->count(3)->create([
-            'role' => 'participant',
+        $employees = User::factory()->withCompleteParticipantProfile()->count(3)->create([
+            'role' => 'participant', 'institution_scope' => 'province',
+            'employment_status_id' => \App\Models\EmploymentStatus::where('code', 'PPPK-PW')->sole()->id,
             'status_kepegawaian' => 'PPPK-PW',
             'institution_id' => $institution->id,
         ]);
@@ -168,8 +170,8 @@ class PppkPwEmploymentStatusTest extends TestCase
     public function test_internal_non_pppk_pw_cannot_access_daily_reports(): void
     {
         $institution = \App\Models\Institution::where('is_internal_bpsdm', true)->firstOrFail();
-        $user = User::factory()->create([
-            'role' => 'participant',
+        $user = User::factory()->withCompleteParticipantProfile()->create([
+            'role' => 'participant', 'institution_scope' => 'province',
             'status_kepegawaian' => 'PNS',
             'institution_id' => $institution->id,
         ]);

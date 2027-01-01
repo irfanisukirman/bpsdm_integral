@@ -1,0 +1,19 @@
+.learning-type-icon[data-tone="red"] { --icon-ink: #b91c1c; --icon-bg: #fee2e2; }
+.learning-type-icon[data-tone="blue"] { --icon-ink: #1e40af; --icon-bg: #dbeafe; }
+.learning-type-icon[data-tone="teal"] { --icon-ink: #06695b; --icon-bg: #ccfbef; }
+.learning-type-icon[data-tone="violet"] { --icon-ink: #5b21b6; --icon-bg: #ede9fe; }
+.learning-type-icon[data-tone="amber"] { --icon-ink: #92400e; --icon-bg: #ffedd5; }
+.learning-type-icon[data-tone="slate"] { --icon-ink: #334155; --icon-bg: #e2e8f0; }
+
+span.learning-type-icon[data-tone] {
+    color: var(--icon-ink);
+    background: var(--icon-bg);
+}
+.learning-type-icon.learning-nav-icon {
+    display: inline-grid;
+    place-items: center;
+    flex: 0 0 1.5rem;
+    height: 1.5rem;
+    border-radius: .4rem;
+    font-size: 1rem;
+}

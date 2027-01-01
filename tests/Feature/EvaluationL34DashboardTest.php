@@ -130,7 +130,8 @@ class EvaluationL34DashboardTest extends TestCase
     {
         [$admin,$t] = $this->setupData();
         foreach ([['participant', 'Bidang A'], ['admin_bidang', 'Bidang B'], ['resepsionis', 'Bidang A']] as [$role,$field]) {
-            $user = User::factory()->create(['role' => $role, 'bidang' => $field]);
+            $factory = User::factory();
+            $user = ($role === 'participant' ? $factory->withCompleteParticipantProfile() : $factory)->create(['role' => $role, 'bidang' => $field]);
             $this->actingAs($user)->get(route('evall34.dashboard', $t))->assertForbidden();
             $this->post(route('evall34.dashboard.ai', $t))->assertForbidden();
         }

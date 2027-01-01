@@ -31,7 +31,6 @@ class LearningProgressSheet extends DefaultValueBinder implements FromGenerator,
 
     private Collection $activities;
     private Collection $activityHeadings;
-    private Collection $countedActivities;
 
     public function __construct(
         private Training $training,
@@ -41,11 +40,11 @@ class LearningProgressSheet extends DefaultValueBinder implements FromGenerator,
         private bool $grades = false,
     )
     {
-        $this->activities = $sections->flatMap->children;
+        $this->activities = $sections->flatMap->children->filter(fn (LearningActivity $activity) => $activity->countsTowardProgress());
         $this->activityHeadings = $sections->flatMap(fn ($section) => $section->children
+            ->filter(fn (LearningActivity $activity) => $activity->countsTowardProgress())
             ->map(fn (LearningActivity $activity) => $section->title.' / '.$activity->title
                 .($activity->countsTowardCompletion() ? '' : ' (Opsional)')));
-        $this->countedActivities = $this->activities->filter(fn (LearningActivity $activity) => $activity->countsTowardProgress());
     }
 
     public static function groupOptions(Training $training, bool $byMunicipality): Collection
@@ -110,8 +109,8 @@ class LearningProgressSheet extends DefaultValueBinder implements FromGenerator,
                     continue;
                 }
 
-                $checked = $this->countedActivities->filter(fn (LearningActivity $activity) => $activity->isChecked($entries->get($activity->id), $certificate));
-                $total = $this->countedActivities->count();
+                $checked = $this->activities->filter(fn (LearningActivity $activity) => $activity->isChecked($entries->get($activity->id), $certificate));
+                $total = $this->activities->count();
 
                 yield [
                     ...$identity,

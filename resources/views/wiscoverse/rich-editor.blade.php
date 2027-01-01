@@ -1,5 +1,5 @@
     <div class="mb-3">
-        <label for="wis-editor-source" class="form-label">{{ $editorLabel }} <span class="text-danger">*</span></label>
+        <label for="wis-editor-source" class="form-label">{{ $editorLabel }} @unless($editorOptional ?? false)<span class="text-danger">*</span>@endunless</label>
         @php
             $editorLimit = $editorLimit ?? 10000;
             $oldHtml = \App\Support\WiscoverseFeedContent::html(
@@ -8,9 +8,9 @@
                 $editorSources ?? []
             );
         @endphp
-        <textarea id="wis-editor-source" name="{{ $editorField }}" class="form-control" rows="7" maxlength="{{ $editorLimit }}" required>{{ \App\Support\WiscoverseFeedContent::text($oldHtml) }}</textarea>
+        <textarea id="wis-editor-source" name="{{ $editorField }}" class="form-control" rows="7" maxlength="{{ $editorLimit }}" @required(!($editorOptional ?? false))>{{ \App\Support\WiscoverseFeedContent::text($oldHtml) }}</textarea>
         <input type="hidden" name="{{ $editorField }}_format" value="plain" id="wis-editor-format">
-        <div class="wis-editor" id="wis-editor" data-limit="{{ $editorLimit }}" data-label="{{ $editorLabel }}" hidden>
+        <div class="wis-editor" id="wis-editor" data-limit="{{ $editorLimit }}" data-optional="{{ ($editorOptional ?? false) ? 1 : 0 }}" data-label="{{ $editorLabel }}" hidden>
             <div class="wis-editor-toolbar" role="toolbar" aria-label="Format {{ $editorLabel }}">
                 <select class="form-select form-select-sm" id="wis-editor-heading" aria-label="Gaya paragraf">
                     <option value="p">Paragraf</option>
@@ -38,7 +38,9 @@
                     <button type="button" class="wis-format-button" data-command="{{ $command }}" title="{{ $label }}" aria-label="{{ $label }}">{!! $icon !!}</button>
                 @endforeach
                 <span class="wis-toolbar-divider" aria-hidden="true"></span>
+                @unless($editorWithoutInlinePhotos ?? false)
                 <button type="button" class="wis-format-button" id="wis-insert-photo" title="Sisipkan foto" aria-label="Sisipkan foto"><i class="bx bx-image-add"></i></button>
+                @endunless
                 <button type="button" class="wis-format-button" id="wis-insert-table" title="Sisipkan tabel" aria-label="Sisipkan tabel"><i class="bx bx-table"></i></button>
                 <button type="button" class="wis-format-button" id="wis-insert-link" title="Sisipkan tautan" aria-label="Sisipkan tautan"><i class="bx bx-link"></i></button>
                 <input id="wis-inline-photo-picker" type="file" accept="image/jpeg,image/png,image/webp" multiple hidden>
@@ -57,10 +59,10 @@
             </div>
             <div id="wis-editor-notice" class="alert alert-danger mx-2 mt-2 mb-0" role="alert" hidden></div>
             <div id="wis-editor-content" class="wis-editor-area" contenteditable="true" role="textbox" aria-label="{{ $editorLabel }}" aria-multiline="true" data-placeholder="{{ $editorPlaceholder ?? 'Tuliskan pengetahuan yang ingin Anda bagikan...' }}">{!! $oldHtml !!}</div>
-            <div class="wis-editor-footer"><span>Foto JPG, PNG, WebP · Maks. 5 foto × 5 MB</span><span id="wis-editor-count" aria-live="polite">0 / {{ number_format($editorLimit,0,',','.') }} karakter</span></div>
+            <div class="wis-editor-footer"><span @if($editorWithoutInlinePhotos ?? false) hidden @endif>Foto JPG, PNG, WebP · Maks. 5 foto × 5 MB</span><span id="wis-editor-count" aria-live="polite">0 / {{ number_format($editorLimit,0,',','.') }} karakter</span></div>
         </div>
     </div>
     <div id="wis-editor-errors" class="alert alert-danger mt-3" role="alert" hidden></div>
 @push('js')
-<script src="{{ asset('assets/js/wiscoverse-feed-editor.js') }}?v=4"></script>
+<script src="{{ asset('assets/js/wiscoverse-feed-editor.js') }}?v=5"></script>
 @endpush

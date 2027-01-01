@@ -19,6 +19,39 @@ class ParticipantUserRecapTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_external_recap_filters_table_and_excel_by_workplace(): void
+    {
+        $this->actingAs(User::factory()->create(['role' => 'superadmin']));
+
+        foreach ([
+            ['kementerian', 'ministry', 'Kementerian Uji', 'Kementerian'],
+            ['luar-jabar', 'outside_province', 'Provinsi Uji', 'Provinsi Instansi'],
+        ] as [$group, $kind, $name, $heading]) {
+            $option = \App\Models\InstitutionExternalOption::create(['kind' => $kind, 'name' => $name]);
+            $other = \App\Models\InstitutionExternalOption::create(['kind' => $kind, 'name' => $name.' Lain']);
+            foreach ([$option, $other] as $workplace) {
+                User::factory()->create([
+                    'name' => 'Peserta '.$workplace->name,
+                    'role' => 'participant',
+                    'institution_scope' => $kind,
+                    'institution_external_option_id' => $workplace->id,
+                    'instansi' => 'Instansi Uji',
+                ]);
+            }
+
+            $filters = ['group' => $group, 'group_id' => $option->id, 'search' => 'Peserta'];
+            $this->get(route('users.index', ['tab' => 'rekap-peserta'] + $filters))
+                ->assertOk()->assertSee('Peserta '.$name)->assertDontSee('Peserta '.$other->name);
+            $response = $this->post(route('users.recap.export', $filters))
+                ->assertDownload("rekap-peserta-{$group}-batch-1.xlsx");
+            $sheet = IOFactory::load($response->baseResponse->getFile()->getPathname())->getActiveSheet();
+            $this->assertSame(2, $sheet->getHighestDataRow());
+            $this->assertSame('Peserta '.$name, $sheet->getCell('A2')->getValue());
+            $this->assertSame($heading, $sheet->getCell('D1')->getValue());
+            $this->assertSame($name, $sheet->getCell('D2')->getValue());
+        }
+    }
+
     public function test_recap_groups_participants_by_workplace_and_shows_only_training_with_activity(): void
     {
         $admin = User::factory()->create(['role' => 'superadmin']);
@@ -26,11 +59,12 @@ class ParticipantUserRecapTest extends TestCase
         $municipality = InstitutionMunicipality::where('name', 'Kabupaten Bandung')->firstOrFail();
         $branch = \App\Models\InstitutionUnit::create(['institution_id' => $institution->id, 'name' => 'KCD Uji']);
         $school = \App\Models\InstitutionUnit::create(['institution_id' => $institution->id, 'parent_id' => $branch->id, 'name' => 'Sekolah Uji']);
-        $provinceUser = User::factory()->create([
+        $provinceUser = User::factory()->withCompleteParticipantProfile()->create([
+            'institution_scope' => 'province',
             'name' => 'Peserta Provinsi Uji', 'role' => 'participant', 'institution_id' => $institution->id, 'institution_unit_id' => $school->id,
             'nip' => '199001012020011001', 'nik' => '3201010101900001',
         ]);
-        $localUser = User::factory()->create([
+        $localUser = User::factory()->withCompleteParticipantProfile()->create([
             'name' => 'Peserta Kabupaten Uji', 'role' => 'participant', 'institution_scope' => 'municipality',
             'institution_municipality_id' => $municipality->id, 'instansi' => 'Dinas Daerah Uji',
             'kota' => 'KOTA DEPOK',
@@ -78,7 +112,7 @@ class ParticipantUserRecapTest extends TestCase
         $section->save();
         foreach (['Modul 1', 'Modul 2'] as $title) {
             $activity = (new \App\Models\LearningActivity())->forceFill([
-                'training_id' => $training->id, 'parent_id' => $section->id, 'type' => 'label', 'title' => $title,
+                'training_id' => $training->id, 'parent_id' => $section->id, 'type' => 'link', 'title' => $title,
             ]);
             $activity->save();
             if ($title === 'Modul 1') $activity->progress()->create(['participant_id' => $courseParticipant->id, 'manual_checked' => true]);
@@ -93,6 +127,8 @@ class ParticipantUserRecapTest extends TestCase
         $this->assertSame('29/12/2026 11:24:37', $individualSheet->getCell('B2')->getValue());
         $this->assertSame('Registrasi Saja Uji', $individualSheet->getCell('A4')->getValue());
         $this->assertSame('50%', $individualSheet->getCell('B4')->getFormattedValue());
+        $this->assertSame('Penyelenggara', $individualSheet->getCell('C3')->getValue());
+        $this->assertSame('Integral', $individualSheet->getCell('C4')->getValue());
 
         $recap = ['tab' => 'rekap-peserta'];
         $this->actingAs($localUser)->get(route('users.index', $recap))->assertForbidden();

@@ -20,7 +20,7 @@ class TrainingProgramSpaceTest extends TestCase
             \Illuminate\Support\Facades\DB::connection()->getPdo()->sqliteCreateFunction('CONCAT', fn (...$parts) => implode('', $parts));
         }
         Storage::fake('public');
-        $learner = User::factory()->create([
+        $learner = User::factory()->withCompleteParticipantProfile()->create([
             'role' => 'participant', 'profile_category' => 'asn', 'nip_nik' => '3273000000000001',
         ]);
         $training = Training::create([
@@ -75,7 +75,7 @@ class TrainingProgramSpaceTest extends TestCase
         Storage::fake('local');
         $admin = User::factory()->create(['role' => 'superadmin']);
         $signer = User::factory()->create(['role' => 'penandatangan', 'nik' => '3273000000000201']);
-        $learner = User::factory()->create(['role' => 'participant', 'profile_category' => 'public', 'nip_nik' => '3273000000000210']);
+        $learner = User::factory()->withCompleteParticipantProfile()->create(['role' => 'participant', 'profile_category' => 'public', 'nip_nik' => '3273000000000210']);
         $training = Training::create([
             'nama_pelatihan' => 'Kelas QR MyTalenta', 'program_space' => 'my-talenta-jabar', 'bidang' => 'Bidang Uji',
             'model' => 'standar', 'metode' => 'mooc', 'lokasi' => 'Daring', 'angkatan' => 'I',
@@ -88,10 +88,10 @@ class TrainingProgramSpaceTest extends TestCase
         $this->actingAs($admin)->post(route('my-talenta-jabar.kelas.store', $training), ['type' => 'section', 'title' => 'Modul'])->assertSessionHasNoErrors();
         $section = LearningActivity::where('training_id', $training->id)->sole();
         $store = route('my-talenta-jabar.kelas.store', $training);
-        $this->post($store, ['type' => 'label', 'title' => 'Materi', 'parent_id' => $section->id])->assertSessionHasNoErrors();
+        $this->post($store, ['type' => 'link', 'link_url' => 'https://example.com/materi', 'title' => 'Materi', 'parent_id' => $section->id])->assertSessionHasNoErrors();
         $this->post($store, ['type' => 'certificate', 'title' => 'Sertifikat', 'parent_id' => $section->id])->assertSessionHasNoErrors();
         $activity = $section->children()->where('type', 'certificate')->sole();
-        $material = $section->children()->where('type', 'label')->sole();
+        $material = $section->children()->where('type', 'link')->sole();
         $material->progress()->create([
             'participant_id' => $participant->id, 'manual_checked' => true,
         ]);
@@ -146,7 +146,7 @@ class TrainingProgramSpaceTest extends TestCase
         $this->actingAs($learner)->get($room)->assertOk()->assertSee('Unduh Sertifikat')->assertDontSee('Buat Sertifikat');
         $this->get(route('participant-certificates.download', $certificate))->assertDownload();
 
-        $tteLearner = User::factory()->create(['role' => 'participant', 'profile_category' => 'public', 'nip_nik' => '3273000000000220']);
+        $tteLearner = User::factory()->withCompleteParticipantProfile()->create(['role' => 'participant', 'profile_category' => 'public', 'nip_nik' => '3273000000000220']);
         $tteParticipant = $training->participants()->create([
             'user_id' => $tteLearner->id, 'name' => $tteLearner->name, 'nip_nik' => $tteLearner->nip_nik, 'registration_status' => 'approved',
         ]);
@@ -176,7 +176,7 @@ class TrainingProgramSpaceTest extends TestCase
     {
         Storage::fake('local');
         $admin = User::factory()->create(['role' => 'superadmin']);
-        $learner = User::factory()->create(['role' => 'participant', 'profile_category' => 'asn', 'nip_nik' => '3273000000000130']);
+        $learner = User::factory()->withCompleteParticipantProfile()->create(['role' => 'participant', 'profile_category' => 'asn', 'nip_nik' => '3273000000000130']);
         $training = Training::create([
             'nama_pelatihan' => 'Kelas Bersertifikat', 'program_space' => 'sistapraja', 'bidang' => 'Bidang Uji',
             'model' => 'standar', 'metode' => 'mooc', 'lokasi' => 'Daring', 'angkatan' => 'I',
@@ -193,8 +193,8 @@ class TrainingProgramSpaceTest extends TestCase
         $section = LearningActivity::where('training_id', $training->id)->sole();
         $this->get(route('sistapraja.kelas.create', ['training' => $training, 'parent_id' => $section->id]))
             ->assertOk()->assertSee('value="certificate"', false);
-        $this->post($store, ['type' => 'label', 'title' => 'Materi Wajib', 'parent_id' => $section->id])->assertSessionHasNoErrors();
-        $this->post($store, ['type' => 'label', 'title' => 'Materi Lanjutan', 'parent_id' => $section->id])->assertSessionHasNoErrors();
+        $this->post($store, ['type' => 'link', 'link_url' => 'https://example.com/materi', 'title' => 'Materi Wajib', 'parent_id' => $section->id])->assertSessionHasNoErrors();
+        $this->post($store, ['type' => 'link', 'link_url' => 'https://example.com/materi', 'title' => 'Materi Lanjutan', 'parent_id' => $section->id])->assertSessionHasNoErrors();
         $certificateActivity = ['type' => 'certificate', 'title' => 'Sertifikat Kelas', 'parent_id' => $section->id];
         $this->post($store, $certificateActivity)->assertSessionHasNoErrors();
         $this->post($store, $certificateActivity)->assertSessionHasErrors('type');
@@ -232,7 +232,7 @@ class TrainingProgramSpaceTest extends TestCase
         $this->get($dashboard)->assertOk()->assertSee('Pelatihan Belum Selesai')->assertSee('Kelas Bersertifikat')
             ->assertSee($room)->assertSee('aria-valuenow="0"', false);
 
-        [$material, $next] = $section->children()->where('type', 'label')->get()->all();
+        [$material, $next] = $section->children()->where('type', 'link')->get()->all();
         $this->post(route('participant.learning.manual', [$training, $material]))->assertRedirect();
         $this->get($active)->assertOk()->assertSee('aria-valuenow="33"', false);
         $this->get($dashboard)->assertOk()->assertSee('aria-valuenow="33"', false);
@@ -328,7 +328,7 @@ class TrainingProgramSpaceTest extends TestCase
 
         $admin = User::factory()->create(['role' => 'admin_bidang', 'bidang' => 'Bidang Uji']);
         $other = User::factory()->create(['role' => 'admin_bidang', 'bidang' => 'Bidang Lain']);
-        $learner = User::factory()->create(['role' => 'participant']);
+        $learner = User::factory()->withCompleteParticipantProfile()->create(['role' => 'participant']);
         $source = Training::create([
             'nama_pelatihan' => 'Kelas Asal', 'program_space' => 'sistapraja', 'registration_mode' => 'public',
             'bidang' => $admin->bidang, 'model' => 'standar', 'metode' => 'mooc', 'lokasi' => 'Daring',
@@ -453,7 +453,7 @@ class TrainingProgramSpaceTest extends TestCase
             $this->post(route('learning.store', $training), ['type' => 'section', 'title' => 'Materi lain'])->assertNotFound();
             $this->post($store, ['type' => 'section', 'title' => 'Materi Awal'])->assertSessionHasNoErrors()->assertRedirect($room);
             $section = \App\Models\LearningActivity::where('training_id', $training->id)->sole();
-            $this->post($store, ['type' => 'label', 'title' => 'Panduan Kelas', 'parent_id' => $section->id])->assertSessionHasNoErrors();
+            $this->post($store, ['type' => 'link', 'link_url' => 'https://example.com/materi', 'title' => 'Panduan Kelas', 'parent_id' => $section->id])->assertSessionHasNoErrors();
             $this->get($list)->assertSee('Nonaktif')->assertSee('Aktifkan Pelatihan');
             $this->put(route($space.'.kelas.publish', $training), ['published' => 1])
                 ->assertSessionHasNoErrors()->assertRedirect($list);
@@ -464,6 +464,6 @@ class TrainingProgramSpaceTest extends TestCase
         $this->get(route('sistapraja.index'))->assertDontSee('Uji pelatihan my-talenta-jabar');
         $this->get(route('my-talenta-jabar.index'))->assertDontSee('Uji pelatihan sistapraja');
         $this->get(route('trainings.index'))->assertDontSee('Uji pelatihan sistapraja')->assertDontSee('Uji pelatihan my-talenta-jabar');
-        $this->actingAs(User::factory()->create(['role' => 'participant']))->get(route('sistapraja.index'))->assertForbidden();
+        $this->actingAs(User::factory()->withCompleteParticipantProfile()->create(['role' => 'participant']))->get(route('sistapraja.index'))->assertForbidden();
     }
 }

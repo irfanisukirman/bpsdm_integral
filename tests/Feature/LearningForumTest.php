@@ -15,11 +15,11 @@ class LearningForumTest extends TestCase
 
     public function test_mentions_are_limited_to_forum_members_and_notify_the_recipient(): void
     {
-        $sender = User::factory()->create(['role' => 'participant', 'name' => 'Pengirim Forum', 'nip_nik' => '3273000000000201']);
-        $recipient = User::factory()->create(['role' => 'participant', 'name' => 'Peserta Tujuan', 'nip_nik' => '3273000000000202']);
-        $other = User::factory()->create(['role' => 'participant', 'name' => 'Peserta Lain', 'nip_nik' => '3273000000000203']);
-        $outsider = User::factory()->create(['role' => 'participant', 'name' => 'Peserta Luar', 'nip_nik' => '3273000000000204']);
-        $pending = User::factory()->create(['role' => 'participant', 'name' => 'Peserta Pending', 'nip_nik' => '3273000000000205']);
+        $sender = User::factory()->withCompleteParticipantProfile()->create(['role' => 'participant', 'name' => 'Pengirim Forum', 'nip_nik' => '3273000000000201']);
+        $recipient = User::factory()->withCompleteParticipantProfile()->create(['role' => 'participant', 'name' => 'Peserta Tujuan', 'nip_nik' => '3273000000000202']);
+        $other = User::factory()->withCompleteParticipantProfile()->create(['role' => 'participant', 'name' => 'Peserta Lain', 'nip_nik' => '3273000000000203']);
+        $outsider = User::factory()->withCompleteParticipantProfile()->create(['role' => 'participant', 'name' => 'Peserta Luar', 'nip_nik' => '3273000000000204']);
+        $pending = User::factory()->withCompleteParticipantProfile()->create(['role' => 'participant', 'name' => 'Peserta Pending', 'nip_nik' => '3273000000000205']);
         $admin = User::factory()->create(['role' => 'admin_bidang', 'name' => 'Pengelola Forum', 'bidang' => 'Bidang Forum']);
         $training = Training::create([
             'nama_pelatihan' => 'Uji Mention', 'program_space' => 'sistapraja', 'bidang' => $admin->bidang,
@@ -58,10 +58,10 @@ class LearningForumTest extends TestCase
     {
         $superadmin = User::factory()->create(['role' => 'superadmin']);
         $field = User::factory()->create(['role' => 'admin_bidang', 'bidang' => 'Bidang Forum']);
-        $learner = User::factory()->create(['role' => 'participant', 'nip_nik' => '3273000000000123']);
-        $outsider = User::factory()->create(['role' => 'participant']);
+        $learner = User::factory()->withCompleteParticipantProfile()->create(['role' => 'participant', 'nip_nik' => '3273000000000123']);
+        $outsider = User::factory()->withCompleteParticipantProfile()->create(['role' => 'participant']);
         $organizer = LearningOrganizer::create(['name' => 'Mitra Forum', 'type' => 'external', 'platform' => 'my-talenta-jabar', 'portal_slug' => 'mitra-forum', 'portal_active' => true]);
-        $owner = User::factory()->create(['role' => 'participant']);
+        $owner = User::factory()->withCompleteParticipantProfile()->create(['role' => 'participant']);
         $owner->forceFill(['learning_organizer_id' => $organizer->id])->save();
         $owner->roleAssignments()->create(['role' => 'penyelenggara_pelatihan']);
 
