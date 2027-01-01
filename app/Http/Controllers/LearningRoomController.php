@@ -97,12 +97,16 @@ class LearningRoomController extends Controller
             )) {
                 throw ValidationException::withMessages(['published' => 'Tambahkan aktivitas dan isi soal setiap kuis sebelum menerbitkan kelas.']);
             }
-            if (!$isProgram && $data['published'] && $this->activities($locked)->where('type', 'video')->whereNull('path')->whereNull('video_url')->exists()) {
+            if (!$isProgram && $data['published'] && $this->activities($locked)->whereIn('type', ['video', 'interactive_video'])->whereNull('path')->whereNull('video_url')->exists()) {
                 throw ValidationException::withMessages(['published' => 'Tambahkan tautan atau MP4 untuk semua aktivitas video sebelum menerbitkan kelas.']);
             }
             if (!$isProgram && $data['published'] && $this->activities($locked)->where('type', 'attendance')->get()
                 ->contains(fn ($activity) => app(LearningAttendance::class)->window($activity, $locked)['status'] === 'not_set')) {
                 throw ValidationException::withMessages(['published' => 'Lengkapi jadwal setiap aktivitas absensi sebelum menerbitkan kelas.']);
+            }
+            if ($data['published'] && $this->activities($locked)->where('type', 'interactive_video')->get()
+                ->contains(fn (LearningActivity $activity) => count($activity->quiz['questions'] ?? []) < LearningActivity::MIN_VIDEO_QUESTIONS)) {
+                throw ValidationException::withMessages(['published' => 'Isi minimal satu pertanyaan pada setiap Video Interactive sebelum kelas diaktifkan.']);
             }
             $locked->forceFill(['learning_published' => $data['published']])->save();
         });
@@ -175,7 +179,7 @@ class LearningRoomController extends Controller
             'project_groups.*.participant_ids' => ['required', 'array', 'min:1'],
             'project_groups.*.participant_ids.*' => ['required', 'integer', 'distinct'],
             'grader_user_id' => ['exclude_unless:type,assignment', 'nullable', 'integer'],
-            'video_url' => ['nullable', 'string', 'max:2048'],
+            'video_url' => [Rule::requiredIf($type === 'interactive_video'), 'nullable', 'string', 'max:2048'],
             'link_url' => ['exclude_unless:type,link', 'required', 'string', 'max:2048', 'url:http,https'],
             'attachment' => [Rule::requiredIf($type === 'file' && !$activity?->path),
                 'nullable', 'file', match ($type) {
@@ -212,8 +216,11 @@ class LearningRoomController extends Controller
             $data['body_is_html'] = true;
         }
         $video = null;
-        if ($type === 'video' && !$uploaded && filled($data['video_url'] ?? null)) {
+        if (in_array($type, ['video', 'interactive_video'], true) && !$uploaded && filled($data['video_url'] ?? null)) {
             $video = $this->embedUrl($data['video_url']);
+        }
+        if ($type === 'interactive_video' && parse_url($video ?? '', PHP_URL_HOST) !== 'www.youtube.com') {
+            throw ValidationException::withMessages(['video_url' => 'Gunakan tautan YouTube untuk Video Interactive.']);
         }
         if ($type === 'video' && !$uploaded && !$video && !$activity?->path && !$activity?->video_url) {
             throw ValidationException::withMessages(['video_url' => 'Masukkan tautan video YouTube atau Vimeo.']);
@@ -235,6 +242,9 @@ class LearningRoomController extends Controller
                 }
                 if (!$activity && $type === 'quiz' && $locked->learning_published) {
                     throw ValidationException::withMessages(['type' => 'Sembunyikan kelas sebelum menambahkan kuis baru.']);
+                }
+                if (!$activity && $type === 'interactive_video' && $locked->learning_published) {
+                    throw ValidationException::withMessages(['type' => 'Nonaktifkan kelas sebelum menambahkan Video Interactive baru.']);
                 }
                 $item = $activity ? $this->activities($locked)->findOrFail($activity->id) : new LearningActivity;
                 if ($type === 'quiz' && $locked->program_evaluasi === 'Teknis' && array_key_exists('quiz_phase', $data)) {
@@ -271,6 +281,9 @@ class LearningRoomController extends Controller
                 }
                 if ($type === 'assignment' && array_key_exists('grader_user_id', $data)) {
                     $item->grader_user_id = $data['grader_user_id'];
+                }
+                if ($type === 'interactive_video' && $item->exists && $video !== $item->video_url && $item->progress()->exists()) {
+                    throw ValidationException::withMessages(['video_url' => 'Tautan video terkunci karena sudah ada peserta yang menyelesaikannya.']);
                 }
                 $previous = $uploaded || $video ? $item->path : null;
                 if ($uploaded) {
@@ -517,6 +530,18 @@ class LearningRoomController extends Controller
                 abort_unless($request->session()->pull($key), 422, 'Putar video terlebih dahulu.');
                 $response = response()->json(['completed' => true]);
                 break;
+            case 'interactive_video':
+                $key = $this->previewKey($request, $training).':video.'.$activity->id;
+                if ($request->boolean('mulai')) {
+                    return $this->beginInteractiveVideo($request, $activity, $key);
+                }
+                if ($request->has('question_index')) {
+                    return $this->answerInteractiveVideo($request, $activity, $key);
+                }
+                $this->assertInteractiveVideoComplete($request, $activity, $key);
+                $request->session()->forget($key);
+                $response = response()->json(['completed' => true]);
+                break;
             case 'quiz':
                 $questions = $activity->quiz['questions'] ?? [];
                 $data = $this->validateQuizAnswers($request, $activity, $questions);
@@ -758,18 +783,25 @@ class LearningRoomController extends Controller
 
     public function complete(Request $request, Training $training, LearningActivity $activity)
     {
-        $participant = $this->access($request, $training, $activity, ['video']);
+        $participant = $this->access($request, $training, $activity, ['video', 'interactive_video']);
         $key = 'learning_video.'.$participant->id.'.'.$activity->id;
+        if ($activity->type === 'interactive_video' && $request->has('question_index')) {
+            return $this->answerInteractiveVideo($request, $activity, $key);
+        }
         $watch = $request->session()->get($key);
         abort_unless($watch && $watch['source'] === ($activity->path ?? $activity->video_url)
             && now()->timestamp - $watch['started'] >= ceil($watch['duration']), 422, 'Tonton video sampai selesai.');
-        DB::transaction(function () use ($training, $activity, $participant) {
+        DB::transaction(function () use ($request, $training, $activity, $participant, $key) {
             $room = Training::lockForUpdate()->findOrFail($training->id);
             $item = $this->activities($room)->findOrFail($activity->id);
             abort_unless($room->learning_published && $item->completionMode() === 'auto'
                 && $item->isAvailableOn(today('Asia/Jakarta')->toDateString())
                 && ($item->path ?? $item->video_url) === ($activity->path ?? $activity->video_url), 403);
             $entry = $item->progress()->firstOrNew(['participant_id' => $participant->id]);
+            if ($item->type === 'interactive_video') {
+                $answers = $this->assertInteractiveVideoComplete($request, $item, $key);
+                $entry->result = ['video_answers' => $answers];
+            }
             $entry->markAutomaticCompletion();
             $entry->save();
         });
@@ -782,8 +814,11 @@ class LearningRoomController extends Controller
 
     public function startVideo(Request $request, Training $training, LearningActivity $activity)
     {
-        $participant = $this->access($request, $training, $activity, ['video']);
+        $participant = $this->access($request, $training, $activity, ['video', 'interactive_video']);
         abort_unless($activity->completionMode() === 'auto', 403);
+        if ($activity->type === 'interactive_video') {
+            return $this->beginInteractiveVideo($request, $activity, 'learning_video.'.$participant->id.'.'.$activity->id);
+        }
         if ($activity->path) {
             $disk = Storage::disk('local');
             abort_unless($disk->exists($activity->path), 404);
@@ -798,6 +833,65 @@ class LearningRoomController extends Controller
         ]);
 
         return response()->json(['started' => true]);
+    }
+
+    private function beginInteractiveVideo(Request $request, LearningActivity $activity, string $key)
+    {
+        $duration = (float) $request->validate(['duration' => ['required', 'numeric', 'gt:0', 'max:43200']])['duration'];
+        $questions = $activity->quiz['questions'] ?? [];
+        abort_unless($activity->video_url && $questions && max(array_column($questions, 'time')) < $duration, 422,
+            'Ada pertanyaan yang waktunya berada di luar durasi video. Hubungi pengelola kelas.');
+        $request->session()->put($key, [
+            'source' => $activity->video_url,
+            'configuration' => hash('sha256', json_encode($activity->quiz, JSON_THROW_ON_ERROR)),
+            'started' => now()->timestamp,
+            'duration' => $duration,
+            'answers' => [],
+        ]);
+
+        return response()->json(['started' => true]);
+    }
+
+    private function answerInteractiveVideo(Request $request, LearningActivity $activity, string $key)
+    {
+        $data = $request->validate([
+            'question_index' => ['required', 'integer', 'min:0'],
+            'answer' => ['required', 'integer', 'min:0'],
+        ]);
+        $watch = $this->interactiveVideoSession($request, $activity, $key);
+        $index = (int) $data['question_index'];
+        $question = $activity->quiz['questions'][$index] ?? null;
+        abort_unless($question && $index <= count($watch['answers'])
+            && now()->timestamp - $watch['started'] + 1 >= $question['time'], 422, 'Putar video sampai pertanyaan muncul.');
+        abort_unless(isset($question['options'][$data['answer']]), 422, 'Pilihan jawaban tidak tersedia.');
+        if ((int) $data['answer'] !== $question['correct']) {
+            return response()->json(['correct' => false]);
+        }
+
+        $watch['answers'][$index] = (int) $data['answer'];
+        $request->session()->put($key, $watch);
+
+        return response()->json(['correct' => true]);
+    }
+
+    private function assertInteractiveVideoComplete(Request $request, LearningActivity $activity, string $key): array
+    {
+        $watch = $this->interactiveVideoSession($request, $activity, $key);
+        abort_unless(count($watch['answers']) === count($activity->quiz['questions'] ?? [])
+            && now()->timestamp - $watch['started'] >= ceil($watch['duration']), 422,
+            'Tonton video sampai selesai dan jawab semua pertanyaan dengan benar.');
+
+        return $watch['answers'];
+    }
+
+    private function interactiveVideoSession(Request $request, LearningActivity $activity, string $key): array
+    {
+        $watch = $request->session()->get($key);
+        abort_unless($watch && ($watch['source'] ?? null) === $activity->video_url
+            && ($watch['configuration'] ?? null) === hash('sha256', json_encode($activity->quiz, JSON_THROW_ON_ERROR)),
+            422, 'Putar ulang video untuk memulai sesi baru.');
+
+        return $watch;
     }
 
     public function downloadMaterial(Request $request, Training $training, LearningActivity $activity)
@@ -1273,6 +1367,88 @@ class LearningRoomController extends Controller
         $entry = $this->assignmentSubmission($request, $activity, $submission)->firstOrFail();
         abort_unless($entry->path && Storage::disk('local')->exists($entry->path), 404);
         return Storage::disk('local')->download($entry->path, $entry->filename);
+    }
+
+    public function videoQuestions(Request $request, Training $training, LearningActivity $activity)
+    {
+        $this->managerActivity($request, $training, $activity, ['interactive_video']);
+        $questions = $activity->quiz['questions'] ?? [];
+        $editable = !$activity->progress()->exists();
+
+        return view('learning.interactive-video-settings', compact('training', 'activity', 'questions', 'editable'));
+    }
+
+    public function saveVideoQuestion(Request $request, Training $training, LearningActivity $activity, ?int $time = null)
+    {
+        $this->managerActivity($request, $training, $activity, ['interactive_video']);
+        $options = $request->input('options');
+        $data = $request->validate([
+            'minute' => ['required', 'integer', 'between:0,719'],
+            'second' => ['required', 'integer', 'between:0,59'],
+            'prompt' => ['required', 'string', 'max:1000'],
+            'options' => ['required', 'array', 'list', 'min:2', 'max:'.LearningActivity::MAX_VIDEO_ANSWER_OPTIONS],
+            'options.*' => ['required', 'string', 'max:255'],
+            'correct' => ['required', 'integer', Rule::in(is_array($options) ? array_keys($options) : [])],
+            'revision' => ['required', 'integer', 'min:1'],
+        ], [
+            'options.min' => 'Isi minimal dua pilihan jawaban.',
+            'correct.in' => 'Pilih kunci dari pilihan jawaban yang tersedia.',
+        ]);
+        $position = (int) $data['minute'] * 60 + (int) $data['second'];
+        if ($position === 0) {
+            throw ValidationException::withMessages(['second' => 'Letakkan pertanyaan setelah 00:00.']);
+        }
+
+        return $this->updateVideoQuestions($training, $activity, (int) $data['revision'], function ($questions) use ($data, $time, $position) {
+            abort_if($time !== null && !$questions->has($time), 404);
+            if ($position !== $time && $questions->has($position)) {
+                throw ValidationException::withMessages(['second' => 'Sudah ada pertanyaan pada waktu ini.']);
+            }
+            if ($time !== null) {
+                $questions->forget($time);
+            }
+
+            return $questions->put($position, [
+                'time' => $position,
+                'prompt' => $data['prompt'],
+                'options' => $data['options'],
+                'correct' => (int) $data['correct'],
+            ]);
+        });
+    }
+
+    public function deleteVideoQuestion(Request $request, Training $training, LearningActivity $activity, int $time)
+    {
+        $this->managerActivity($request, $training, $activity, ['interactive_video']);
+        $data = $request->validate(['revision' => ['required', 'integer', 'min:1']]);
+
+        return $this->updateVideoQuestions($training, $activity, (int) $data['revision'], function ($questions) use ($time) {
+            abort_unless($questions->has($time), 404);
+
+            return $questions->forget($time);
+        });
+    }
+
+    private function updateVideoQuestions(Training $training, LearningActivity $activity, int $revision, callable $change)
+    {
+        DB::transaction(function () use ($training, $activity, $revision, $change) {
+            $room = Training::lockForUpdate()->findOrFail($training->id);
+            $video = $this->activities($room)->where('type', 'interactive_video')->lockForUpdate()->findOrFail($activity->id);
+            if ($video->progress()->exists() || (int) $video->revision !== $revision) {
+                throw ValidationException::withMessages(['question' => 'Pertanyaan sudah berubah atau ada progres peserta. Muat ulang halaman sebelum melanjutkan.']);
+            }
+            $questions = $change(collect($video->quiz['questions'] ?? [])->keyBy('time'));
+            if ($questions->count() > 30 || ($questions->count() < LearningActivity::MIN_VIDEO_QUESTIONS && $room->learning_published)) {
+                throw ValidationException::withMessages(['question' => 'Video Interactive berisi maksimal 30 pertanyaan dan minimal satu pertanyaan saat kelas aktif.']);
+            }
+            $video->update([
+                'quiz' => ['questions' => $questions->sortKeys(SORT_NUMERIC)->values()->all()],
+                'revision' => $video->revision + 1,
+            ]);
+        });
+
+        return to_route($training->classroomRoute('video.questions'), [$training, $activity])
+            ->with('success', 'Pertanyaan video berhasil diperbarui.');
     }
 
     public function quizSettings(Request $request, Training $training, LearningActivity $activity)

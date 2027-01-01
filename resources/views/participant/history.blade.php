@@ -78,6 +78,8 @@
                                 <a href="{{route('participant-certificates.download',$h->certificate)}}" class="btn btn-sm btn-icon btn-success" title="Download sertifikat PDF"><i class="bx bx-download"></i></a>
                             @elseif($certificateEligible && $h->training->isPublicProgram() && $h->certificate?->generated_file_path && !$h->certificate->final_file_path)
                                 <span class="badge bg-label-warning">Menunggu Tanda Tangan</span>
+                            @elseif($certificateEligible && $h->training->isPublicProgram() && $h->certificate?->generation_status === 'template_changed')
+                                <a href="{{ route('participant.learning.room', $h->training) }}" class="btn btn-sm btn-outline-success">Buat Ulang Sertifikat</a>
                             @else
                                 <button class="btn btn-sm btn-icon btn-outline-secondary" disabled title="Sertifikat belum tersedia"><i class="bx bx-lock-alt"></i></button>
                             @endif

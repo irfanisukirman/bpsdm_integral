@@ -90,7 +90,7 @@ class WiscoverseController extends Controller
         elseif ($user->role === 'penyelenggara_pelatihan' && $user->learning_organizer_id) $trainings->where('learning_organizer_id', $user->learning_organizer_id);
         elseif ($user->role !== 'superadmin') return collect();
         $titles = $trainings->pluck('nama_pelatihan','id');
-        return LearningActivity::whereIn('training_id', $titles->keys())->whereIn('type', ['file','video','label','link'])
+        return LearningActivity::whereIn('training_id', $titles->keys())->whereIn('type', ['file','video','interactive_video','label','link'])
             ->get()->map(function ($activity) use ($titles) {
                 $activity->training_title = $titles[$activity->training_id];
                 return $activity;

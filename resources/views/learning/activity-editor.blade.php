@@ -116,7 +116,7 @@
                 <button type="button" id="addLearningProjectGroup" class="btn btn-sm btn-outline-primary">Tambah Kelompok</button>
             </div>
             @unless($targetSection)
-            <div class="mb-3" data-learning-types="file video quiz assignment mini_project coaching attendance label certificate" @if($selectedType === 'link') hidden @endif>
+            <div class="mb-3" data-learning-types="file video interactive_video quiz assignment mini_project coaching attendance label certificate" @if($selectedType === 'link') hidden @endif>
                 <label for="learningParent" class="form-label">Header</label>
                 <select id="learningParent" class="form-select" name="parent_id" @disabled($selectedType === 'link')>
                     <option value="">Pilih Bagian</option>
@@ -135,7 +135,7 @@
                 <input id="learningLinkUrl" class="form-control" name="link_url" type="url" maxlength="2048"
                        placeholder="https://contoh.id/materi" value="{{ old('link_url', $editing?->link_url) }}" required @disabled($selectedType !== 'link')>
             </div>
-            <div class="mb-3" data-learning-types="section file video quiz assignment mini_project coaching attendance link certificate">
+            <div class="mb-3" data-learning-types="section file video interactive_video quiz assignment mini_project coaching attendance link certificate">
                 <label for="learningBody" class="form-label">Deskripsi atau Instruksi</label>
                 <textarea id="learningBody" class="form-control" name="body" rows="4">{{ old('body', $editing?->body) }}</textarea>
             </div>
@@ -188,8 +188,8 @@
                     <div class="form-text">Pretest dan Posttest mengisi kolomnya masing-masing di Rekap Nilai Level 2 Teknis.</div>
                 </div>
             @endif
-            <div class="mb-3" data-learning-types="video">
-                <label for="learningVideoUrl" class="form-label">Tautan YouTube atau Vimeo</label>
+            <div class="mb-3" data-learning-types="video interactive_video">
+                <label for="learningVideoUrl" id="learningVideoLabel" class="form-label">Tautan YouTube atau Vimeo</label>
                 <input id="learningVideoUrl" class="form-control" name="video_url" type="text" inputmode="url" maxlength="2048"
                        placeholder="https://youtu.be/..." aria-describedby="learningVideoHelp"
                        value="{{ old('video_url', $editing?->video_url) }}">
@@ -215,7 +215,7 @@
                 <label for="learningDue" class="form-label">Tenggat Pengumpulan (WIB)</label>
                 <input id="learningDue" class="form-control" name="due_at" type="datetime-local" value="{{ old('due_at', $editing?->due_at?->format('Y-m-d\TH:i')) }}">
             </div>
-            <div class="mb-3" data-learning-types="file video quiz assignment mini_project coaching attendance label link">
+            <div class="mb-3" data-learning-types="file video interactive_video quiz assignment mini_project coaching attendance label link">
                 <label class="form-label" for="learningPrerequisite">Visibilitas Aktivitas</label>
                 <select class="form-select" name="prerequisite_activity_id" id="learningPrerequisite" aria-describedby="learningPrerequisiteHelp">
                     <option value="">Ikuti aturan kelas</option>
@@ -232,7 +232,7 @@
                 </select>
                 <div class="form-text" id="learningPrerequisiteHelp">Pilih aktivitas yang letaknya lebih awal. Prasyarat ini juga berlaku saat Belajar berurutan dimatikan.</div>
             </div>
-            <p class="form-text" data-learning-types="file video quiz assignment mini_project" hidden>
+            <p class="form-text" data-learning-types="file video interactive_video quiz assignment mini_project" hidden>
                 Ceklis muncul otomatis setelah materi diunduh, video selesai ditonton, kuis dikirim, atau tugas diunggah.
             </p>
             <p class="form-text" data-learning-types="link" hidden>
@@ -271,6 +271,12 @@
     const refreshCompletion = () => {
         refresh();
         titleLabel.textContent = type.value === 'link' ? 'Nama Link' : 'Judul';
+        const interactiveVideo = type.value === 'interactive_video';
+        document.getElementById('learningVideoLabel').textContent = interactiveVideo ? 'Tautan YouTube' : 'Tautan YouTube atau Vimeo';
+        document.getElementById('learningVideoHelp').textContent = interactiveVideo
+            ? 'Setelah tautan disimpan, buka Kelola Pertanyaan pada aktivitas ini.'
+            : 'Tempel tautan video YouTube biasa, Shorts, tautan pendek, atau Vimeo.';
+
         const coaching = type.value === 'coaching';
         document.getElementById('learningGroupTitle').textContent = coaching ? 'Pembagian Coach dan Peserta' : 'Kelompok dan Narasumber Penilai';
         document.getElementById('learningGroupHelp').textContent = coaching

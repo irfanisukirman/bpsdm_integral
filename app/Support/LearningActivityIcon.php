@@ -9,7 +9,7 @@ final class LearningActivityIcon
     public static function for(string $type, ?LearningActivity $activity = null): array
     {
         return match ($type) {
-            'video' => match (parse_url($activity?->video_url ?? '', PHP_URL_HOST)) {
+            'video', 'interactive_video' => match (parse_url($activity?->video_url ?? '', PHP_URL_HOST)) {
                 'youtube.com', 'www.youtube.com', 'm.youtube.com', 'youtu.be',
                 'youtube-nocookie.com', 'www.youtube-nocookie.com' => ['bxl-youtube', 'red'],
                 'player.vimeo.com', 'vimeo.com', 'www.vimeo.com' => ['bxl-vimeo', 'blue'],

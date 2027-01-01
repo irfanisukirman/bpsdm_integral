@@ -13,6 +13,59 @@ class TrainingProgramSpaceTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_tte_dashboard_counts_issued_certificates_by_year_and_platform(): void
+    {
+        $this->travelTo(\Carbon\Carbon::parse('2027-01-02 12:00', 'Asia/Jakarta'));
+        $admin = User::factory()->create(['role' => 'superadmin']);
+        $signedDate = '2026-12-31 23:59:59';
+
+        foreach (['sistapraja', 'my-talenta-jabar', 'pelatihan'] as $space) {
+            $training = Training::create([
+                'nama_pelatihan' => 'Kelas '.$space, 'bidang' => 'Bidang Uji', 'model' => 'standar',
+                'metode' => 'daring', 'lokasi' => 'Bandung', 'angkatan' => 'I', 'jumlah_peserta' => 10,
+                'jp' => 8, 'tgl_mulai' => '2026-12-01', 'tgl_selesai' => '2026-12-02', 'program_space' => $space,
+            ]);
+            $setting = \App\Models\TrainingCertificateSetting::create([
+                'training_id' => $training->id, 'number_format' => '{X}/UJI',
+            ]);
+            $participant = $training->participants()->create(['name' => 'Peserta '.$space, 'nip_nik' => '3273000000000001']);
+            $participant->certificate()->create([
+                'training_id' => $training->id, 'training_certificate_setting_id' => $setting->id,
+                'certificate_number' => $space.'/UJI', 'sequence_number' => 1,
+                'final_file_path' => 'certificates/issued.pdf', 'sent_at' => $signedDate,
+            ]);
+            $pending = $training->participants()->create(['name' => 'Belum Dikirim', 'nip_nik' => '3273000000000002']);
+            $pending->certificate()->create([
+                'training_id' => $training->id, 'training_certificate_setting_id' => $setting->id,
+                'certificate_number' => $space.'/PENDING', 'sequence_number' => 2,
+                'final_file_path' => 'certificates/pending.pdf',
+            ]);
+        }
+
+        foreach (['jct_certificates', 'jct_certificates', 'other_documents'] as $source) {
+            $request = \App\Models\ElectronicSignatureRequest::create([
+                'uuid' => (string) \Illuminate\Support\Str::uuid(), 'title' => 'Bundel '.$source,
+                'source_type' => $source, 'external_reference' => 'kegiatan-1', 'status' => 'completed', 'created_by' => $admin->id,
+            ]);
+            $request->documents()->create([
+                'original_name' => 'dokumen.pdf', 'original_path' => 'dokumen.pdf', 'current_path' => 'dokumen.pdf',
+                'external_user_id' => 'peserta-1', 'status' => 'completed', 'completed_at' => $signedDate,
+                'jct_sync_status' => $source === 'jct_certificates' ? 'synced' : null,
+                'jct_synced_at' => $source === 'jct_certificates' ? $signedDate : null,
+            ]);
+        }
+
+        $url = route('electronic-signatures.index');
+        $this->actingAs($admin)->get($url.'?certificate_year=2026')->assertOk()
+            ->assertSee('Rekap Penerbitan Sertifikat 2026')
+            ->assertViewHas('annualRecap', [
+                'total' => 4, 'integral' => 3, 'sistapraja' => 1, 'mytalenta' => 1, 'khusus' => 1,
+                'jct' => 1, 'lainnya' => 0, 'dokumen' => 1,
+            ]);
+        $this->get($url)->assertOk()->assertSee('Rekap Penerbitan Sertifikat 2027')
+            ->assertViewHas('annualRecap', fn ($recap) => $recap['total'] === 0 && $recap['dokumen'] === 0);
+    }
+
     public function test_special_training_catalog_requires_the_invitation_token(): void
     {
         $this->travelTo(\Carbon\Carbon::parse('2026-12-20 12:00', 'Asia/Jakarta'));
@@ -110,7 +163,7 @@ class TrainingProgramSpaceTest extends TestCase
         ];
         $this->post($setting, $settings + ['requires_signature' => '0', 'template' => $upload])->assertSessionHasNoErrors();
         $this->mock(\App\Services\TrainingCertificateDocxService::class, function ($mock) {
-            $mock->makePartial()->shouldReceive('render')->twice()->andReturnUsing(
+            $mock->makePartial()->shouldReceive('render')->times(3)->andReturnUsing(
                 function ($template, $pdf, $training, $participant, $settings, $number, $qrUrl) {
                     $this->assertFalse($settings->include_photo);
                     if ($settings->requires_signature) {
@@ -133,6 +186,24 @@ class TrainingProgramSpaceTest extends TestCase
         $this->actingAs($learner)->get($room)->assertOk()->assertSee('Buat Sertifikat');
         $this->post($generate)->assertSessionHasNoErrors()->assertSessionHas('success');
         $certificate = $participant->certificate()->sole();
+        $this->assertSame('queued', $certificate->generation_status);
+        $this->assertNull($certificate->final_file_path);
+        $statusUrl = route('participant.learning.certificate.status', [$training, $activity]);
+        $this->getJson($statusUrl)->assertJsonPath('status', 'queued')->assertJsonPath('requires_signature', false);
+        $this->get($room)->assertOk()->assertSee('Sertifikat sedang dibuat. Silakan tunggu.');
+        $this->post($generate)->assertRedirect($room.'#aktivitas-'.$activity->id);
+        $queue = app('queue')->connection('certificate-generation');
+        $this->assertSame(1, $queue->size('certificates'));
+        $firstToken = $certificate->generation_token;
+        $queue->pop('certificates')->fail(new \RuntimeException('Gangguan worker simulasi'));
+        $this->getJson($statusUrl)->assertJsonPath('status', 'failed');
+        $this->get($room)->assertOk()->assertSee('Coba Buat Lagi');
+        $this->post($generate)->assertRedirect($room.'#aktivitas-'.$activity->id);
+        $this->assertNotSame($firstToken, $certificate->fresh()->generation_token);
+        $this->assertSame(1, $queue->size('certificates'));
+        $queue->pop('certificates')->fire();
+        $this->getJson($statusUrl)->assertJsonPath('status', 'completed');
+        $certificate->refresh();
         $originalPath = $certificate->final_file_path;
         $verify = route('program-certificates.verify', $certificate->verification_token);
         $this->assertNotNull($certificate->sent_at);
@@ -157,6 +228,11 @@ class TrainingProgramSpaceTest extends TestCase
 
         $this->post($generate)->assertSessionHasNoErrors()->assertRedirect($room.'#aktivitas-'.$activity->id);
         $tte = $tteParticipant->certificate()->sole();
+        $this->assertSame('queued', $tte->generation_status);
+        $this->getJson($statusUrl)->assertJsonPath('status', 'queued')->assertJsonPath('requires_signature', true);
+        $this->get($room)->assertOk()->assertSee('Sertifikat sedang dibuat dan akan menunggu tanda tangan elektronik.');
+        $queue->pop('certificates')->fire();
+        $tte->refresh();
         $this->assertNotNull($tte->generated_file_path);
         $this->assertNull($tte->final_file_path);
         $this->assertNull($tte->sent_at);
@@ -170,6 +246,58 @@ class TrainingProgramSpaceTest extends TestCase
         $this->get($room)->assertOk()->assertSee('menunggu tanda tangan')->assertDontSee('Unduh Sertifikat');
         $this->get(route('participant.history'))->assertOk()->assertSee('Menunggu Tanda Tangan');
         $this->get(route('participant-certificates.download', $tte))->assertNotFound();
+
+        // Re-uploading the original file keeps issued certificates available.
+        $this->actingAs($admin)->post($setting, $settings + [
+            'requires_signature' => '1', 'signer_user_id' => $signer->id, 'template' => $upload,
+        ])->assertSessionHasNoErrors();
+        $this->assertSame($originalPath, $certificate->fresh()->final_file_path);
+
+        $pendingLearner = User::factory()->withCompleteParticipantProfile()->create(['role' => 'participant', 'profile_category' => 'public']);
+        $pendingParticipant = $training->participants()->create([
+            'user_id' => $pendingLearner->id, 'name' => $pendingLearner->name,
+            'nip_nik' => $pendingLearner->nik, 'registration_status' => 'approved',
+        ]);
+        $material->progress()->create(['participant_id' => $pendingParticipant->id, 'manual_checked' => true]);
+        $this->actingAs($pendingLearner)->post($generate)->assertSessionHasNoErrors();
+        $this->assertSame(1, $queue->size('certificates'));
+        $this->actingAs($admin);
+
+        $replacementPath = tempnam(sys_get_temp_dir(), 'template-revision-');
+        $oldDocument = $tte->electronicSignatureDocuments()->sole();
+        try {
+            copy($templatePath, $replacementPath);
+            $zip = new \ZipArchive();
+            $this->assertTrue($zip->open($replacementPath));
+            $zip->addFromString('template-revision.txt', 'Template revisi');
+            $zip->close();
+            $replacement = new \Illuminate\Http\UploadedFile($replacementPath, 'template-baru.docx', null, UPLOAD_ERR_OK, true);
+            $this->post($setting, $settings + ['requires_signature' => '0', 'template' => $replacement])->assertSessionHasNoErrors();
+        } finally {
+            @unlink($replacementPath);
+        }
+        $queue->pop('certificates')->fire();
+        $this->assertSame('template_changed', $pendingParticipant->certificate()->sole()->generation_status);
+        $this->assertNull($pendingParticipant->certificate()->sole()->generated_file_path);
+        $this->assertSame('superseded', $oldDocument->fresh()->status);
+        $this->assertSame('superseded', $oldDocument->actions()->sole()->status);
+        $this->assertSame('superseded', $signatureRequest->fresh()->status);
+        $this->get(route('electronic-signatures.index', ['source' => 'training_certificates']))->assertOk()->assertSee('Template diperbarui');
+        $this->get(route('electronic-signatures.show', $signatureRequest))->assertOk()->assertSee('Digantikan');
+        $this->get(route('electronic-signatures.verify', $oldDocument->verification_token))->assertStatus(410);
+        $this->assertSame('template_changed', $certificate->fresh()->generation_status);
+        $this->assertNull($certificate->fresh()->downloaded_at);
+        $this->get($verify)->assertNotFound();
+
+        $this->actingAs($learner)->get($room)->assertOk()->assertSee('Buat Ulang Sertifikat')->assertDontSee('Unduh Sertifikat');
+        $this->get(route('participant-certificates.download', $certificate))->assertNotFound();
+        $this->post($generate)->assertSessionHasNoErrors();
+        $queue->pop('certificates')->fire();
+        $regenerated = $certificate->fresh();
+        $this->assertNotSame($originalPath, $regenerated->final_file_path);
+        $this->assertSame($certificate->certificate_number, $regenerated->certificate_number);
+        $this->assertNotSame($certificate->verification_token, $regenerated->verification_token);
+        $this->get(route('participant-certificates.download', $regenerated))->assertDownload();
     }
 
     public function test_program_history_and_certificate_activity_follow_learning_completion(): void

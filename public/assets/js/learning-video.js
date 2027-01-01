@@ -111,17 +111,23 @@ embeddedVideos.forEach(async frame => {
     let started;
     let playing = false;
     let finishPending = false;
+    const questionPanel = activity.querySelector('[data-video-questions]');
+    const questions = [...(questionPanel?.querySelectorAll('[data-video-question]') ?? [])];
+    let questionIndex = 0;
+    let activeQuestion = null;
 
     function show(message) {
         status.textContent = message;
         status.hidden = !message;
     }
 
-    async function post(url, duration) {
+    async function post(url, fields = {}) {
         const body = new FormData(form);
-        if (duration !== undefined) body.set('duration', duration);
+        Object.entries(fields).forEach(([key, value]) => body.set(key, value));
         const response = await fetch(url, {method: 'POST', headers: {Accept: 'application/json'}, body});
-        if (!response.ok) throw new Error();
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.message);
+        return data;
     }
 
     function onPlay(duration) {
@@ -130,9 +136,9 @@ embeddedVideos.forEach(async frame => {
         show('');
         if (form && !started) {
             started = Promise.resolve(duration)
-                .then(seconds => post(form.dataset.start, seconds))
-                .then(() => true, () => {
-                    show('Progres belum dapat dicatat. Jeda lalu lanjutkan video untuk mencoba lagi.');
+                .then(seconds => post(form.dataset.start, {duration: seconds}))
+                .then(() => true, error => {
+                    show(error.message || 'Progres belum dapat dicatat. Jeda lalu lanjutkan video untuk mencoba lagi.');
                     started = undefined;
                     return false;
                 });
@@ -160,6 +166,7 @@ embeddedVideos.forEach(async frame => {
             window.location.reload();
         } catch {
             started = undefined;
+            questionIndex = 0;
             finishPending = false;
             button.disabled = false;
             show('Progres belum dapat disimpan. Putar ulang video untuk mencoba lagi.');
@@ -173,6 +180,28 @@ embeddedVideos.forEach(async frame => {
     try {
         await videoApis[provider];
         if (provider === 'youtube') {
+            let checkpointTimer;
+
+            function showCheckpoint(player, position, ended = false) {
+                const next = questions[questionIndex];
+                if (activeQuestion || !next) return false;
+                const checkpoint = Number(next.dataset.time);
+                if (position < checkpoint) return false;
+
+                activeQuestion = next;
+                player.pauseVideo();
+                if (ended || position > checkpoint + 1) player.seekTo(checkpoint, true);
+                button.disabled = true;
+                questionPanel.hidden = false;
+                frame.inert = true;
+                next.hidden = false;
+                next.querySelector('[data-video-answer-feedback]').hidden = true;
+                next.querySelectorAll('[data-video-answer]').forEach(answer => { delete answer.dataset.result; });
+                next.querySelector('.learning-video-question-content').scrollTop = 0;
+                next.querySelector('[data-video-question-title]').focus({preventScroll: true});
+                return true;
+            }
+
             const player = new YT.Player(frame, {
                 events: {
                     onReady: () => {
@@ -180,15 +209,102 @@ embeddedVideos.forEach(async frame => {
                         button.onclick = () => playing ? player.pauseVideo() : player.playVideo();
                     },
                     onStateChange: ({data}) => {
-                        if (data === YT.PlayerState.PLAYING) onPlay(player.getDuration());
+                        clearInterval(checkpointTimer);
+                        if (data === YT.PlayerState.PLAYING) {
+                            if (activeQuestion) {
+                                player.pauseVideo();
+                                return;
+                            }
+                            onPlay(player.getDuration());
+                            if (questions.length) {
+                                checkpointTimer = setInterval(() => {
+                                    showCheckpoint(player, player.getCurrentTime());
+                                }, 200);
+                            }
+                        }
                         if (data === YT.PlayerState.PAUSED) onPause();
-                        if (data === YT.PlayerState.ENDED) onEnd();
+                        if (data === YT.PlayerState.ENDED && !activeQuestion
+                            && !showCheckpoint(player, player.getDuration(), true)) onEnd();
                     },
                     onPlaybackRateChange: ({data}) => {
                         if (data !== 1) player.setPlaybackRate(1);
                     },
                     onError,
                 },
+            });
+            questionPanel?.addEventListener('click', async event => {
+                const question = event.target.closest('[data-video-question]');
+                if (!question || question !== activeQuestion) return;
+
+                const choices = question.querySelectorAll('[data-video-answer]');
+                const feedback = question.querySelector('[data-video-answer-feedback]');
+                const feedbackText = feedback.querySelector('[data-video-feedback-text]');
+                const retry = feedback.querySelector('[data-video-retry]');
+                const continueButton = feedback.querySelector('[data-video-continue]');
+
+                if (event.target.closest('[data-video-retry]') && feedback.dataset.result === 'wrong') {
+                    feedback.hidden = true;
+                    choices.forEach(choice => {
+                        delete choice.dataset.result;
+                        choice.disabled = false;
+                    });
+                    choices[0]?.focus();
+                    return;
+                }
+                if (event.target.closest('[data-video-continue]') && feedback.dataset.result === 'correct') {
+                    question.hidden = true;
+                    questionPanel.hidden = true;
+                    frame.inert = false;
+                    questionIndex++;
+                    activeQuestion = null;
+                    button.disabled = false;
+                    button.focus({preventScroll: true});
+                    player.playVideo();
+                    return;
+                }
+
+                const answer = event.target.closest('[data-video-answer]');
+                if (!answer || answer.disabled) return;
+
+                function showFeedback(state, message) {
+                    feedback.dataset.result = state;
+                    feedbackText.textContent = message;
+                    retry.hidden = state !== 'wrong';
+                    continueButton.hidden = state !== 'correct';
+                    feedback.hidden = false;
+                    const action = state === 'wrong' ? retry : continueButton;
+                    if (!action.hidden) action.focus({preventScroll: true});
+                }
+
+                choices.forEach(choice => { choice.disabled = true; });
+                try {
+                    if (!await started) throw new Error('Sesi video belum tercatat. Mulai ulang video.');
+                    const result = await post(form.action, {
+                        question_index: questionIndex,
+                        answer: answer.dataset.videoAnswer,
+                    });
+                    if (!result.correct) {
+                        answer.dataset.result = 'wrong';
+                        showFeedback('wrong', 'Belum tepat. Coba lagi.');
+                    } else {
+                        answer.dataset.result = 'correct';
+                        showFeedback('correct', 'Jawaban benar.');
+                    }
+                } catch (error) {
+                    showFeedback('error', error.message || 'Jawaban gagal disimpan. Coba lagi.');
+                    if (!started) {
+                        question.hidden = true;
+                        questionPanel.hidden = true;
+                        frame.inert = false;
+                        questionIndex = 0;
+                        activeQuestion = null;
+                        player.seekTo(0, true);
+                        button.disabled = false;
+                        show(error.message);
+                    }
+                    choices.forEach(choice => { choice.disabled = false; });
+                    if (activeQuestion === question) answer.focus({preventScroll: true});
+                }
             });
         } else {
             const player = new Vimeo.Player(frame);

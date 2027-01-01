@@ -6,11 +6,12 @@ use App\Models\LearningActivity;
 use App\Models\Participant;
 use App\Models\ParticipantCertificate;
 use App\Models\ElectronicSignatureDocument;
-use App\Models\ElectronicSignatureRequest as SignatureRequest;
 use App\Models\User;
 use App\Models\Training;
 use App\Models\TrainingCertificateSetting;
 use App\Services\TrainingCertificateDocxService;
+use App\Services\TrainingCertificateDelivery;
+use App\Services\ProgramCertificateGeneration;
 use App\Services\LearningCompletion;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -35,12 +36,12 @@ class TrainingCertificateController extends Controller
         }
         $certificates = ParticipantCertificate::with(['electronicSignatureDocuments.actions'])->where('training_id',$training->id)->get()->keyBy('participant_id');
         $signers = User::withRoles(['penandatangan'])->withTteNik()->orderBy('name')->get(['id','name','nik','jabatan','profile_photo','avatar']);
-        $preview = $participants->take(5)->values()->map(fn($p,$i)=>$this->formatNumber($setting?->number_format ?: '222.{X}/KPG.03.01.03/BPSDM/{TAHUN}',($setting?->start_sequence ?: 1)+$i,$setting?->issued_at?->year ?: now()->year));
+        $preview = $participants->take(5)->values()->map(fn($p,$i)=>TrainingCertificateDelivery::formatNumber($setting?->number_format ?: '222.{X}/KPG.03.01.03/BPSDM/{TAHUN}',($setting?->start_sequence ?: 1)+$i,$setting?->issued_at?->year ?: now()->year));
         $libreOfficeAvailable = $docxService->libreOfficeAvailable();
         return view('trainings.certificates.index',compact('training','setting','participants','certificates','preview','signers','libreOfficeAvailable'));
     }
 
-    public function storeSetting(Request $request, Training $training, TrainingCertificateDocxService $docxService)
+    public function storeSetting(Request $request, Training $training, TrainingCertificateDocxService $docxService, ProgramCertificateGeneration $generation)
     {
         $this->authorizeTraining($training);
         $data = $request->validate([
@@ -68,23 +69,40 @@ class TrainingCertificateController extends Controller
             $docxService->validateTemplate($upload ? $upload->getRealPath() : $disk->path($oldPath), !$requiresSignature);
         }
 
-        $newPath = $upload ? $upload->store('certificate-templates', 'local') : null;
-        abort_if($upload && !$newPath, 422, 'Template sertifikat gagal disimpan.');
+        // An identical upload keeps the current template and issued certificates.
+        $replace = $upload && (!$oldPath || !$disk->exists($oldPath)
+            || hash_file('sha256', $upload->getRealPath()) !== hash_file('sha256', $disk->path($oldPath)));
+        $newPath = $replace ? $upload->store('certificate-templates', 'local') : null;
+        abort_if($replace && !$newPath, 422, 'Template sertifikat gagal disimpan.');
+        $requiresRegeneration = $training->isPublicProgram() && filled($oldPath) && filled($newPath);
         try {
-            $setting->fill(collect($data)->except(['template', 'requires_signature', 'include_photo', 'signer_user_id'])->all() + [
-                'requires_signature' => $requiresSignature,
-                'include_photo' => $includePhoto,
-                'signer_user_id' => $signerId,
-                'created_by' => Auth::id(),
-                'template_path' => $newPath ?? $oldPath,
-            ])->save();
+            DB::transaction(function () use ($training, $setting, $data, $requiresSignature, $includePhoto, $signerId, $newPath, $oldPath, $requiresRegeneration, $generation) {
+                $room = Training::lockForUpdate()->findOrFail($training->id);
+                $current = TrainingCertificateSetting::firstOrNew(['training_id' => $room->id]);
+                if ($current->getAttributes() !== $setting->getAttributes()) {
+                    throw ValidationException::withMessages(['template' => 'Pengaturan sertifikat baru saja berubah. Muat ulang halaman lalu coba lagi.']);
+                }
+                $current->fill(collect($data)->except(['template', 'requires_signature', 'include_photo', 'signer_user_id'])->all() + [
+                    'requires_signature' => $requiresSignature,
+                    'include_photo' => $includePhoto,
+                    'signer_user_id' => $signerId,
+                    'created_by' => Auth::id(),
+                    'template_path' => $newPath ?? $oldPath,
+                ])->save();
+
+                if ($requiresRegeneration) {
+                    $generation->invalidateForTemplateChange($room);
+                }
+            }, 3);
         } catch (\Throwable $error) {
             if ($newPath) $disk->delete($newPath);
             throw $error;
         }
         if ($newPath && $oldPath) $disk->delete($oldPath);
 
-        return back()->with('success','Pengaturan dan template DOCX A4 Landscape berhasil disimpan.');
+        return back()->with('success', $requiresRegeneration
+            ? 'Template baru disimpan. Peserta perlu membuat ulang sertifikat dari ruang belajar.'
+            : 'Pengaturan dan template DOCX A4 Landscape berhasil disimpan.');
     }
 
     public function sampleTemplate(Training $training, TrainingCertificateDocxService $docxService)
@@ -120,7 +138,7 @@ class TrainingCertificateController extends Controller
         abort_unless($setting->template_path && Storage::disk('local')->exists($setting->template_path), 422, 'Template DOCX belum diunggah.');
         $participant = Participant::with(['user','pasFotoFile'])->where('training_id', $training->id)->where('registration_status', 'approved')->orderBy('name')->firstOrFail();
         $certificate = ParticipantCertificate::where('training_id', $training->id)->where('participant_id', $participant->id)->first();
-        $number = $certificate?->certificate_number ?: $this->formatNumber($setting->number_format, $setting->start_sequence, $setting->issued_at->year);
+        $number = $certificate?->certificate_number ?: TrainingCertificateDelivery::formatNumber($setting->number_format, $setting->start_sequence, $setting->issued_at->year);
         $path = tempnam(sys_get_temp_dir(), 'certificate-preview-');
         $qrUrl = $training->isPublicProgram() && !$setting->requires_signature
             ? route('program-certificates.verify', $certificate?->verification_token ?? Str::uuid()->toString()) : null;
@@ -160,70 +178,43 @@ class TrainingCertificateController extends Controller
             ->with('success', $count.' sertifikat dibuat dan masuk antrean TTE Integral.');
     }
 
-    public function requestProgramCertificate(Request $request, Training $training, LearningActivity $activity)
+    public function requestProgramCertificate(Request $request, Training $training, LearningActivity $activity, ProgramCertificateGeneration $generation)
     {
-        abort_unless($training->isPublicProgram() && $activity->type === 'certificate'
-            && (int) $activity->training_id === (int) $training->id, 404);
-        abort_unless($training->learning_published && (!$training->learning_organizer_id || $training->learningOrganizer?->portal_active), 403);
-        abort_unless($activity->isAvailableOn(today('Asia/Jakarta')->toDateString()), 403, 'Bagian ini sedang di luar masa aktif.');
-
         try {
-            [$count, $signatureRequest] = $this->issue($training, collect(), null, [], null, $request->user());
+            $generation->enqueue($training, $activity, $request->user());
         } catch (ValidationException|\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface $error) {
             throw $error;
         } catch (\Throwable $error) {
             report($error);
 
-            return back()->withErrors(['certificate' => 'Sertifikat gagal dibuat. Coba lagi atau hubungi pengelola.']);
+            return back()->withErrors(['certificate' => 'Permintaan belum bisa masuk antrean. Silakan coba lagi.']);
         }
 
-        $redirect = to_route('participant.learning.room', $training)->withFragment('aktivitas-'.$activity->id);
-        if ($count === 0) {
-            return $redirect;
-        }
+        return to_route('participant.learning.room', $training)
+            ->withFragment('aktivitas-'.$activity->id)
+            ->with('success', 'Permintaan sertifikat sudah diterima.');
+    }
 
-        return $redirect->with('success', $signatureRequest
-            ? 'Sertifikat sudah dibuat dan menunggu tanda tangan.'
-            : 'Sertifikat sudah dibuat. Silakan unduh PDF.');
+    public function programCertificateStatus(Request $request, Training $training, LearningActivity $activity, ProgramCertificateGeneration $generation)
+    {
+        $participant = $generation->participant($training, $activity, $request->user());
+        $certificate = $participant->certificate;
+
+        return response()->json([
+            'status' => $certificate?->generation_status,
+            'requires_signature' => (bool) $certificate?->generation_requires_signature,
+        ])->header('Cache-Control', 'private, no-store');
     }
 
     private function issue(Training $training, Collection $participants, ?TrainingCertificateSetting $setting,
-        array $data, ?int $issuedBy, ?User $learner = null): array
+        array $data, ?int $issuedBy): array
     {
         $temporaryFiles = [];
         $storedFiles = [];
 
         try {
-            return DB::transaction(function () use ($participants, $training, $setting, $data, $issuedBy, $learner, &$temporaryFiles, &$storedFiles) {
+            return DB::transaction(function () use ($participants, $training, $setting, $data, $issuedBy, &$temporaryFiles, &$storedFiles) {
                 $training = Training::lockForUpdate()->findOrFail($training->id);
-                if ($learner) {
-                    abort_unless($training->isPublicProgram() && $training->learning_published
-                        && (!$training->learning_organizer_id || $training->learningOrganizer?->portal_active), 403);
-                    $matches = $training->participants()->with(['user', 'pasFotoFile', 'certificate'])
-                        ->where('registration_status', 'approved')
-                        ->where(function ($query) use ($learner) {
-                            $query->where('user_id', $learner->id);
-                            if (filled($learner->nip_nik)) {
-                                $query->orWhere(fn ($legacy) => $legacy->whereNull('user_id')->where('nip_nik', $learner->nip_nik));
-                            }
-                        })->limit(2)->get();
-                    $participant = $matches->firstWhere('user_id', $learner->id) ?? ($matches->count() === 1 ? $matches->first() : null);
-                    abort_unless($participant, 403);
-                    if (!app(LearningCompletion::class)->forParticipant($participant)['learning_complete']) {
-                        throw ValidationException::withMessages(['certificate' => 'Selesaikan aktivitas pembelajaran sebelum membuat sertifikat.']);
-                    }
-                    if ($participant->certificate?->generated_file_path || $participant->certificate?->final_file_path) {
-                        return [0, null];
-                    }
-
-                    $setting = TrainingCertificateSetting::where('training_id', $training->id)->first();
-                    if (!$setting?->readyForParticipant()) {
-                        throw ValidationException::withMessages(['certificate' => 'Pengaturan sertifikat belum lengkap. Hubungi pengelola pelatihan.']);
-                    }
-                    $data = ['signer_id' => $setting->signer_user_id];
-                    $issuedBy = $setting->created_by;
-                    $participants = collect([$participant]);
-                }
                 $requiresSignature = !$training->isPublicProgram() || $setting->requires_signature;
                 $hasPendingSignatures = ParticipantCertificate::where('training_id', $training->id)
                     ->whereIn('participant_id', $participants->pluck('id'))
@@ -240,7 +231,7 @@ class TrainingCertificateController extends Controller
                     if (! $certificate->exists) {
                         do {
                             $sequence = $next++;
-                            $certificateNumber = $this->formatNumber(
+                            $certificateNumber = TrainingCertificateDelivery::formatNumber(
                                 $setting->number_format,
                                 $sequence,
                                 $setting->issued_at->year
@@ -254,7 +245,7 @@ class TrainingCertificateController extends Controller
                         ]);
                     }
 
-                    $safeNip = $this->safeNip($participant->nip_nik);
+                    $safeNip = TrainingCertificateDelivery::safeNip($participant->nip_nik);
                     $verificationToken = $requiresSignature ? null : ($certificate->verification_token ?? Str::uuid()->toString());
                     $qrUrl = $verificationToken ? route('program-certificates.verify', $verificationToken) : null;
                     $tmpPdf = tempnam(sys_get_temp_dir(), 'certificate-');
@@ -287,34 +278,7 @@ class TrainingCertificateController extends Controller
                     return [$generated->count(), null];
                 }
 
-                $signatureRequest = SignatureRequest::create([
-                    'uuid' => (string) Str::uuid(),
-                    'title' => 'Sertifikat - '.$training->nama_pelatihan,
-                    'description' => 'Penandatanganan '.$generated->count().' sertifikat peserta hasil generate Integral.',
-                    'bidang' => $training->bidang,
-                    'source_type' => 'training_certificates',
-                    'training_id' => $training->id,
-                    'status' => 'in_progress',
-                    'created_by' => $issuedBy,
-                ]);
-                $actors = collect($data['reviewer_ids'] ?? [])->filter()->values()
-                    ->map(fn ($id, $index) => $signatureRequest->actors()->create(['user_id' => $id, 'role' => 'reviewer', 'sequence' => $index + 1]));
-                $actors->push($signatureRequest->actors()->create(['user_id' => $data['signer_id'], 'role' => 'signer', 'sequence' => $actors->count() + 1]));
-
-                foreach ($generated as $certificate) {
-                    $document = $signatureRequest->documents()->create([
-                        'participant_certificate_id' => $certificate->id,
-                        'original_name' => $this->safeNip($certificate->participant->nip_nik).'.pdf',
-                        'original_path' => $certificate->generated_file_path,
-                        'current_path' => $certificate->generated_file_path,
-                        'file_size' => Storage::disk('local')->size($certificate->generated_file_path),
-                        'status' => 'waiting',
-                    ]);
-                    foreach ($actors as $index => $actor) {
-                        $document->actions()->create(['electronic_signature_actor_id' => $actor->id, 'status' => $index === 0 ? 'pending' : 'waiting']);
-                    }
-                }
-
+                $signatureRequest = TrainingCertificateDelivery::requestSignature($training, $generated, $data, $issuedBy);
                 return [$generated->count(), $signatureRequest];
             });
         } catch (\Throwable $error) {
@@ -362,16 +326,15 @@ class TrainingCertificateController extends Controller
                     && app(LearningCompletion::class)->forParticipant($participant)['learning_complete'], 403);
             }
             if (!$certificate->downloaded_at) {
-                $certificate->newQuery()->whereKey($certificate->id)->whereNull('downloaded_at')->update(['downloaded_at' => now()]);
+                $certificate->newQuery()->whereKey($certificate->id)->where('final_file_path', $certificate->final_file_path)
+                    ->whereNull('downloaded_at')->update(['downloaded_at' => now()]);
             }
         } else {
             $this->authorizeTraining($certificate->training);
         }
 
-        return Storage::disk('local')->download($certificate->final_file_path,$this->safeNip($certificate->participant->nip_nik).'.pdf');
+        return Storage::disk('local')->download($certificate->final_file_path,TrainingCertificateDelivery::safeNip($certificate->participant->nip_nik).'.pdf');
     }
 
-    private function formatNumber(string $format,int $sequence,int $year):string{$result=preg_replace_callback('/\{X(?::([1-9][0-9]?))?\}/',fn($m)=>isset($m[1])?str_pad((string)$sequence,(int)$m[1],'0',STR_PAD_LEFT):(string)$sequence,$format);return str_replace(['{TAHUN}','{BULAN}','{BULAN_ROMAWI}'],[(string)$year,str_pad((string)now()->month,2,'0',STR_PAD_LEFT),[1=>'I','II','III','IV','V','VI','VII','VIII','IX','X','XI','XII'][now()->month]],$result);}
-    private function safeNip($nip):string{return preg_replace('/[^A-Za-z0-9_-]/','',(string)$nip);}
     private function authorizeTraining(Training $training):void{$user=Auth::user();abort_unless($user->canManageTraining($training),403);}
 }

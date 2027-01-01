@@ -650,6 +650,10 @@ Route::middleware(['auth'])->group(function () {
                 Route::get('/aktivitas/{activity}/hasil/mini-project/{participant}/laporan', 'previewProjectReport')->name('submissions.project.report');
                 Route::get('/aktivitas/{activity}/hasil/{submission}', 'downloadSubmission')->whereNumber('submission')->name('submissions.download');
                 Route::put('/aktivitas/{activity}/hasil/{submission}/nilai', 'gradeAssignment')->whereNumber('submission')->name('submissions.grade');
+                Route::get('/video-interactive/{activity}/pertanyaan', 'videoQuestions')->name('video.questions');
+                Route::post('/video-interactive/{activity}/pertanyaan', 'saveVideoQuestion')->name('video.questions.store');
+                Route::put('/video-interactive/{activity}/pertanyaan/{time}', 'saveVideoQuestion')->whereNumber('time')->name('video.questions.update');
+                Route::delete('/video-interactive/{activity}/pertanyaan/{time}', 'deleteVideoQuestion')->whereNumber('time')->name('video.questions.destroy');
                 Route::get('/kuis/{activity}', 'quizSettings')->name('quiz.settings');
                 Route::put('/kuis/{activity}', 'saveQuizSettings')->name('quiz.update');
                 Route::get('/kuis/{activity}/template', 'template')->name('quiz.template');
@@ -864,6 +868,8 @@ Route::middleware(['auth'])->group(function () {
                 Route::get('/kuis/{activity}', 'quiz')->name('quiz');
                 Route::post('/kuis/{activity}', 'submitQuiz')->name('quiz.submit');
             });
+        Route::get('/training/{training}/ruang-belajar/aktivitas/{activity}/sertifikat/status', [TrainingCertificateController::class, 'programCertificateStatus'])
+            ->middleware('throttle:20,1')->name('participant.learning.certificate.status');
         Route::post('/training/{training}/ruang-belajar/aktivitas/{activity}/sertifikat', [TrainingCertificateController::class, 'requestProgramCertificate'])
             ->middleware('throttle:10,1')->name('participant.learning.certificate');
         Route::get('/training/{training}/kuis-akhir', [EvaluationLevel2Controller::class, 'quiz'])->name('participant.final-quiz.show');

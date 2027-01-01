@@ -2,7 +2,7 @@
 @section('title', 'Ruang Belajar Digital')
 @push('styles')
     <link rel="stylesheet" href="{{ asset('assets/css/wiscoverse.css') }}">
-<link rel="stylesheet" href="{{ asset('assets/css/learning-room.css') }}?v=7">
+<link rel="stylesheet" href="{{ asset('assets/css/learning-room.css') }}?v=10">
 @endpush
 @section('content')
 @php
@@ -168,17 +168,32 @@
                             </form>
                         @elseif($certificate?->generated_file_path && !$certificate->final_file_path)
                             <p class="small text-muted mb-0">Sertifikat sudah dibuat dan menunggu tanda tangan.</p>
+                        @elseif($certificate?->generation_status === 'queued')
+                            <div class="d-flex align-items-center gap-2 text-success" role="status"
+                                 data-certificate-status="{{ route('participant.learning.certificate.status', [$training, $activity]) }}">
+                                <span class="spinner-border spinner-border-sm flex-shrink-0" aria-hidden="true"></span>
+                                <span class="small">{{ $certificate->generation_requires_signature
+                                    ? 'Sertifikat sedang dibuat dan akan menunggu tanda tangan elektronik.'
+                                    : 'Sertifikat sedang dibuat. Silakan tunggu.' }}</span>
+                            </div>
                         @elseif($canRequestCertificate)
+                            @if($certificate?->generation_status === 'failed')
+                                <p class="small text-danger mb-2" role="alert">Sertifikat gagal dibuat. Silakan coba lagi.</p>
+                            @elseif($certificate?->generation_status === 'template_changed')
+                                <p class="small text-muted mb-2">Template sertifikat diperbarui. Buat ulang sertifikat untuk mendapatkan versi terbaru.</p>
+                            @endif
                             <form action="{{ route('participant.learning.certificate', [$training, $activity]) }}" method="POST" data-certificate-request>
                                 @csrf
-                                <button class="btn btn-sm btn-primary" type="submit"><i class="bx bx-medal me-1" aria-hidden="true"></i>Buat Sertifikat</button>
+                                <button class="btn btn-sm btn-primary" type="submit"><i class="bx bx-medal me-1" aria-hidden="true"></i>{{ match ($certificate?->generation_status) {
+                                    'failed' => 'Coba Buat Lagi', 'template_changed' => 'Buat Ulang Sertifikat', default => 'Buat Sertifikat',
+                                } }}</button>
                             </form>
                         @elseif($certificate?->final_file_path)
                             <p class="small text-muted mb-0">Sertifikat sudah terbit dan menunggu pengiriman oleh pengelola.</p>
                         @else
                             <p class="small text-muted mb-0">Pembelajaran selesai. Pengelola masih menyiapkan pengaturan sertifikat.</p>
                         @endif
-                    @elseif($activity->type === 'video')
+                    @elseif(in_array($activity->type, ['video', 'interactive_video'], true))
                         @if($activity->path || $activity->video_url)
                             @if($activity->path)
                             <video preload="metadata" playsinline disablepictureinpicture disableremoteplayback
@@ -191,13 +206,27 @@
                             @else
                                 @php($vimeo = parse_url($activity->video_url, PHP_URL_HOST) === 'player.vimeo.com')
                                 @php($parameters = $vimeo ? ['controls' => 0, 'dnt' => 1] : ['controls' => 0, 'disablekb' => 1, 'enablejsapi' => 1, 'origin' => request()->getSchemeAndHttpHost(), 'playsinline' => 1])
-                                <iframe class="learning-embed rounded mb-2" title="{{ $activity->title }}"
-                                        data-learning-embed="{{ $vimeo ? 'vimeo' : 'youtube' }}"
-                                        src="{{ $activity->video_url . (str_contains($activity->video_url, '?') ? '&' : '?') . http_build_query($parameters) }}"
-                                        allow="autoplay; encrypted-media; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>
+                                <div class="learning-video-stage mb-2">
+                                    <iframe class="learning-embed rounded" title="{{ $activity->title }}"
+                                            data-learning-embed="{{ $vimeo ? 'vimeo' : 'youtube' }}"
+                                            src="{{ $activity->video_url . (str_contains($activity->video_url, '?') ? '&' : '?') . http_build_query($parameters) }}"
+                                            @if($activity->type === 'interactive_video')
+                                                allow="autoplay; encrypted-media; fullscreen 'none'"
+                                            @else
+                                                allow="autoplay; encrypted-media; fullscreen" allowfullscreen
+                                            @endif
+                                            referrerpolicy="strict-origin-when-cross-origin"></iframe>
+                                    @if($activity->type === 'interactive_video' && (!$preview || $simulate))
+                                        @include('learning.video-questions')
+                                    @endif
+                                </div>
                                 <button type="button" class="btn btn-sm btn-primary mb-2" data-embed-play disabled>Putar Video</button>
                             @endif
-                            @if((!$preview || $simulate) && $activity->completionMode() === 'auto' && !$activity->isChecked($entry))
+                            @php($videoReady = $activity->type !== 'interactive_video' || !empty($activity->quiz['questions']))
+                            @if(!$videoReady)
+                                <p class="small text-muted mb-2">Pertanyaan video belum ditambahkan oleh pengelola.</p>
+                            @endif
+                            @if($videoReady && (!$preview || $simulate) && $activity->completionMode() === 'auto' && ($activity->type === 'interactive_video' || !$activity->isChecked($entry)))
                                 <form data-video-completion action="{{ route($completeRoute, [$training, $activity]) }}"
                                       data-start="{{ ($simulate ? route($completeRoute, [$training, $activity, 'mulai' => 1]) : route('participant.learning.video.start', [$training, $activity])) }}">
                                     @csrf
@@ -298,7 +327,7 @@
 @include('forum.modal')
 @endsection
 @push('js')
-<script src="{{ asset('assets/js/learning-video.js') }}?v=3" defer></script>
+<script src="{{ asset('assets/js/learning-video.js') }}?v=7" defer></script>
 <script>
 function openLearningSection(fragment) {
     if (!/^#aktivitas-[0-9]+$/.test(fragment)) return;
@@ -352,8 +381,29 @@ document.querySelectorAll('[data-certificate-request]').forEach(form => {
     form.addEventListener('submit', () => {
         const button = form.querySelector('button');
         button.disabled = true;
-        button.textContent = 'Membuat sertifikat...';
+        button.textContent = 'Mengirim permintaan...';
     });
+});
+document.querySelectorAll('[data-certificate-status]').forEach(status => {
+    async function poll() {
+        if (!document.hidden) {
+            try {
+                const response = await fetch(status.dataset.certificateStatus, {
+                    headers: {Accept: 'application/json'}, cache: 'no-store',
+                });
+                if ([401, 403, 404].includes(response.status)) return;
+                if (response.ok && (await response.json()).status !== 'queued') {
+                    history.replaceState(null, '', '#' + status.closest('article').id);
+                    window.location.reload();
+                    return;
+                }
+            } catch {
+                // Wait for the next interval after a transient connection error.
+            }
+        }
+        window.setTimeout(poll, 8000 + Math.random() * 5000);
+    }
+    window.setTimeout(poll, 4000 + Math.random() * 4000);
 });
 </script>
 <script>

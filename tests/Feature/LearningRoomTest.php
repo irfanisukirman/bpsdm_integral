@@ -14,6 +14,93 @@ class LearningRoomTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_interactive_video_requires_timed_answers_before_completion(): void
+    {
+        $admin = User::factory()->create(['role' => 'superadmin']);
+        $learner = User::factory()->withCompleteParticipantProfile()->create(['role' => 'participant']);
+        $training = Training::create([
+            'nama_pelatihan' => 'Kelas Video Interactive', 'bidang' => 'Bidang Video', 'model' => 'standar',
+            'metode' => 'daring', 'lokasi' => 'BPSDM', 'angkatan' => 'I', 'jumlah_peserta' => 10,
+            'jp' => 2, 'tgl_mulai' => '2026-12-20', 'tgl_selesai' => '2026-12-20',
+            'created_by' => $admin->id,
+        ]);
+        $participant = $training->participants()->create([
+            'name' => $learner->name, 'user_id' => $learner->id, 'nip_nik' => $learner->nip,
+            'registration_status' => 'approved',
+        ]);
+        $store = route('learning.store', $training);
+        $this->actingAs($admin)->post($store, ['type' => 'section', 'title' => 'Materi Video'])->assertSessionHasNoErrors();
+        $section = LearningActivity::where('training_id', $training->id)->sole();
+        $question = [
+            'minute' => 0, 'second' => 4, 'prompt' => 'Pertanyaan pertama?',
+            'options' => ['Satu', 'Dua', 'Tiga', 'Empat'], 'correct' => 2,
+        ];
+        $fields = [
+            'type' => 'interactive_video', 'title' => 'Video dengan Pertanyaan', 'parent_id' => $section->id,
+            'video_url' => 'https://youtu.be/M7lc1UVf-VE',
+        ];
+        $this->post($store, array_replace($fields, ['video_url' => 'https://vimeo.com/123456']))->assertSessionHasErrors('video_url');
+        $this->post($store, $fields)->assertSessionHasNoErrors();
+        $video = $section->children()->sole();
+        $this->assertEmpty($video->quiz['questions'] ?? []);
+        $settings = route('learning.video.questions', [$training, $video]);
+        $storeQuestion = route('learning.video.questions.store', [$training, $video]);
+
+        $this->get(route('learning.manage', $training))->assertOk()->assertSee('Kelola Pertanyaan')->assertSee($settings);
+        $this->get(route('learning.edit', [$training, $video]))->assertOk()->assertDontSee('Pertanyaan dalam Video');
+        $this->get($settings)->assertOk()->assertSee('Pakai Posisi Video')->assertSee('https://www.youtube.com/embed/M7lc1UVf-VE');
+        $this->put(route('learning.publish', $training), ['published' => true])->assertSessionHasErrors('published');
+        $this->post($storeQuestion, array_replace($question, ['options' => ['Satu'], 'correct' => 0]) + ['revision' => $video->revision])
+            ->assertSessionHasErrors('options');
+        $first = array_replace($question, ['options' => ['Satu', 'Dua'], 'correct' => 1]);
+        $this->post($storeQuestion, array_replace($first, ['correct' => 2]) + ['revision' => $video->revision])
+            ->assertSessionHasErrors('correct');
+        $this->post($storeQuestion, $first + ['revision' => $video->revision])->assertRedirect($settings)->assertSessionHasNoErrors();
+        $this->put(route('learning.publish', $training), ['published' => true])->assertSessionHasNoErrors();
+        $this->assertTrue((bool) $training->fresh()->learning_published);
+        $this->delete(route('learning.video.questions.destroy', [$training, $video, 4]), ['revision' => $video->fresh()->revision])
+            ->assertSessionHasErrors('question');
+        $this->post($storeQuestion, $question + ['revision' => $video->fresh()->revision])->assertSessionHasErrors('second');
+        $second = array_replace($question, ['second' => 8, 'prompt' => 'Pertanyaan kedua?', 'options' => ['A', 'B', 'C', 'D', 'E'], 'correct' => 4]);
+        $this->post($storeQuestion, $second + ['revision' => $video->fresh()->revision])->assertRedirect($settings);
+        $updateQuestion = route('learning.video.questions.update', [$training, $video, 8]);
+        $this->put($updateQuestion, array_replace($second, ['second' => 7]) + ['revision' => $video->fresh()->revision])
+            ->assertRedirect($settings)->assertSessionHasNoErrors();
+        $this->post($storeQuestion, array_replace($second, ['second' => 9]) + ['revision' => $video->fresh()->revision])
+            ->assertRedirect($settings)->assertSessionHasNoErrors();
+        $this->delete(route('learning.video.questions.destroy', [$training, $video, 9]), ['revision' => $video->fresh()->revision])
+            ->assertRedirect($settings)->assertSessionHasNoErrors();
+        $this->assertSame([4, 7], array_column($video->fresh()->quiz['questions'], 'time'));
+        $this->get($settings)->assertOk()->assertSee('Pertanyaan kedua?')->assertSee('00:07');
+
+        $preview = route('learning.preview.complete', [$training, $video]);
+        $this->postJson($preview.'?mulai=1', ['duration' => 10])->assertOk();
+        $this->travel(10)->seconds();
+        $this->postJson($preview, ['question_index' => 0, 'answer' => 1])->assertJsonPath('correct', true);
+        $this->postJson($preview, ['question_index' => 1, 'answer' => 4])->assertJsonPath('correct', true);
+        $this->postJson($preview)->assertJsonPath('completed', true);
+        $this->assertFalse($video->progress()->exists());
+
+        $this->put(route('learning.publish', $training), ['published' => true])->assertSessionHasNoErrors();
+        $this->actingAs($learner)->get($settings)->assertForbidden();
+        $this->get(route('participant.learning.room', $training))->assertOk()
+            ->assertSee('data-time="4"', false)->assertSee('Pertanyaan kedua?');
+        $start = route('participant.learning.video.start', [$training, $video]);
+        $complete = route('participant.learning.complete', [$training, $video]);
+        $this->postJson($start, ['duration' => 7])->assertUnprocessable();
+        $this->postJson($start, ['duration' => 10])->assertOk();
+        $this->postJson($complete, ['question_index' => 0, 'answer' => 2])->assertUnprocessable();
+        $this->travel(10)->seconds();
+        $this->postJson($complete)->assertUnprocessable();
+        $this->postJson($complete, ['question_index' => 1, 'answer' => 2])->assertUnprocessable();
+        $this->postJson($complete, ['question_index' => 0, 'answer' => 0])->assertJsonPath('correct', false);
+        $this->postJson($complete, ['question_index' => 0, 'answer' => 1])->assertJsonPath('correct', true);
+        $this->postJson($complete, ['question_index' => 1, 'answer' => 4])->assertJsonPath('correct', true);
+        $this->postJson($complete)->assertJsonPath('completed', true);
+        $this->assertSame([1, 4], $video->progress()->sole()->result['video_answers']);
+        $this->assertSame(100, app(\App\Services\LearningCompletion::class)->forParticipant($participant)['percent']);
+    }
+
     public function test_learning_attendance_uses_daily_schedule_or_independent_window_and_simulates_without_records(): void
     {
         $admin = User::factory()->create(['role' => 'superadmin', 'bidang' => 'Bidang Absensi']);

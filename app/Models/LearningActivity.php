@@ -10,11 +10,13 @@ class LearningActivity extends Model
     use UsesLearningDatabase;
 
     public const TYPES = [
-        'file' => 'File Materi', 'video' => 'Video Embed', 'quiz' => 'Kuis',
+        'file' => 'File Materi', 'video' => 'Video', 'interactive_video' => 'Video Interactive', 'quiz' => 'Kuis',
         'certificate' => 'Sertifikat', 'assignment' => 'Penugasan', 'mini_project' => 'Mini Project', 'label' => 'Label',
         'link' => 'Link', 'coaching' => 'Coaching', 'attendance' => 'Absensi',
     ];
-    public const TRACKED = ['file', 'video', 'quiz', 'assignment', 'mini_project', 'coaching', 'attendance'];
+    public const TRACKED = ['file', 'video', 'interactive_video', 'quiz', 'assignment', 'mini_project', 'coaching', 'attendance'];
+    public const MIN_VIDEO_QUESTIONS = 1;
+    public const MAX_VIDEO_ANSWER_OPTIONS = 26;
     public const QUIZ_PHASES = ['pretest' => 'Pretest', 'posttest' => 'Posttest'];
     public const QUIZ_GRADES = ['highest' => 'Nilai Tertinggi', 'average' => 'Rata-rata', 'latest' => 'Percobaan Terakhir'];
 

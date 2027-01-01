@@ -32,6 +32,16 @@ Contoh konfigurasi tersedia di `integral-learning.nginx.conf`. Jalankan rilis ya
 
 Pada satu mesin, proses dapat berbagi direktori penyimpanan. Pada mesin terpisah, gunakan penyimpanan berkas bersama dan penyimpanan sesi bersama. Jalankan proses produksi pada server aplikasi seperti PHP-FPM. Ikat proses upstream ke jaringan privat dan arahkan trafik peserta melalui gateway.
 
+## Worker sertifikat peserta
+
+Jalankan worker ini sebagai proses terpisah yang diawasi oleh pengelola proses. Worker memakai tabel antrean database, skema pelatihan, dan penyimpanan sertifikat yang sama dengan aplikasi. Pasang LibreOffice di mesin worker dan gunakan `APP_URL` publik untuk tautan validasi sertifikat.
+
+```sh
+php artisan queue:work certificate-generation --queue=certificates --sleep=2 --timeout=300 --tries=3
+```
+
+Saat melakukan deploy, jalankan migrasi sebelum memulai worker dan muat ulang worker agar memuat rilis baru.
+
 ## Batas isolasi
 
 Proses belajar terpisah dari proses web utama. Kedua skema database saat ini berada di satu server SQL dan Ruang Belajar masih membaca akun, sesi, data kelas, dan peserta dari Integral. Untuk ketahanan terhadap gangguan database Integral, tahap lanjutan memerlukan penyimpanan akses kelas dan sesi pada sisi belajar serta sinkronisasi data lintas layanan. Ukur kapasitas dengan uji beban gabungan sebelum pembukaan massal.

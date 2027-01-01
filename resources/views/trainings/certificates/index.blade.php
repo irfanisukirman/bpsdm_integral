@@ -154,6 +154,7 @@
                     @elseif($isReady)<span class="badge bg-label-info"><i class="bx bx-check-shield me-1"></i>Siap dikirim</span>
                     @elseif($isTte)<span class="badge bg-label-warning"><i class="bx bx-time me-1"></i>Proses TTE</span>
                     @elseif($certificate?->generated_at)<span class="badge bg-label-primary">Menunggu TTE</span>
+                    @elseif($certificate?->generation_status === 'template_changed')<span class="badge bg-label-warning">Perlu dibuat ulang</span>
                     @else<span class="badge bg-label-secondary">Belum generate</span>@endif
                 </td>
                 <td class="text-end"><div class="d-inline-flex gap-1">

@@ -11,6 +11,7 @@ use App\Models\Folder;
 use App\Models\ParticipantCertificate;
 use App\Models\Training;
 use App\Models\User;
+use App\Services\AnnualCertificateRecap;
 use App\Services\ElectronicSignature\BsreClient;
 use App\Services\ElectronicSignature\JctClient;
 use App\Services\ElectronicSignature\JctSyncService;
@@ -48,7 +49,14 @@ class ElectronicSignatureController extends Controller
             ->latest()->paginate(15)->withQueryString();
         $myPending = ElectronicSignatureAction::where('status', 'pending')
             ->whereHas('actor', fn ($actor) => $actor->where('user_id', $user->id))->count();
-        $certificateYear = (int) now()->year;
+        $currentYear = now('Asia/Jakarta')->year;
+        $certificateYear = $request->integer('certificate_year', $currentYear);
+        if ($certificateYear < 2000 || $certificateYear > $currentYear) {
+            $certificateYear = $currentYear;
+        }
+        $annualRecap = $request->source
+            ? null
+            : app(AnnualCertificateRecap::class)->forYear($certificateYear, $user, $visible);
         $certificateRows = ElectronicSignatureDocument::query()
             ->join('electronic_signature_requests as request', 'request.id', '=', 'electronic_signature_documents.electronic_signature_request_id')
             ->whereIn('request.id', (clone $visible)->select('id'))
@@ -109,7 +117,7 @@ class ElectronicSignatureController extends Controller
                 ];
             }
         }
-        return view('electronic-signatures.index', compact('requests', 'myPending', 'sourceCounts', 'documentStats', 'createRoute', 'certificateYear', 'certificateChart', 'jctOverview'));
+        return view('electronic-signatures.index', compact('requests', 'myPending', 'sourceCounts', 'documentStats', 'createRoute', 'certificateYear', 'currentYear', 'annualRecap', 'certificateChart', 'jctOverview'));
     }
 
     public function category(Request $request, string $source)
@@ -479,12 +487,14 @@ return $signatureRequest;
     {
         $document = ElectronicSignatureDocument::where('verification_token', $token)
             ->with(['request', 'participantCertificate.participant', 'actions.actor.user'])->firstOrFail();
+        abort_if($document->status === 'superseded', 410, 'Sertifikat sudah digantikan karena template diperbarui.');
         return view('electronic-signatures.verify', compact('document'));
     }
 
     public function verifyDownload(string $token)
     {
         $document = ElectronicSignatureDocument::where('verification_token', $token)->firstOrFail();
+        abort_if($document->status === 'superseded', 410, 'Sertifikat sudah digantikan karena template diperbarui.');
         abort_unless($document->current_path && Storage::disk('local')->exists($document->current_path), 404, 'File dokumen tidak tersedia.');
 
         $baseName = pathinfo($document->original_name ?: 'dokumen', PATHINFO_FILENAME);
@@ -502,6 +512,7 @@ return $signatureRequest;
         abort_unless(ElectronicSignatureAction::whereKey($action->id)->where('status', 'pending')->update(['status' => 'processing', 'error_message' => null]), 409, 'Dokumen sedang diproses atau giliran sudah berubah.');
         $start = microtime(true);
         $stampedPath = null;
+        $newPath = null;
         try {
             $pdfPath = Storage::disk('local')->path($action->document->current_path);
             if ($action->actor->role === 'signer') {
@@ -520,8 +531,13 @@ return $signatureRequest;
             Storage::disk('local')->put($newPath, $pdf);
             $hasNext = $action->document->actions()->where('status', 'waiting')->exists();
             DB::transaction(function () use ($action, $newPath) {
+                if ($action->document->participant_certificate_id && $action->document->request->training_id) {
+                    Training::lockForUpdate()->findOrFail($action->document->request->training_id);
+                }
+                $document = $action->document()->lockForUpdate()->firstOrFail();
+                abort_if($document->status === 'superseded', 409, 'Sertifikat sudah digantikan karena template diperbarui.');
                 $action->update(['status' => 'completed', 'signed_at' => now(), 'error_message' => null]);
-                $document = $action->document; $document->update(['current_path' => $newPath]);
+                $document->update(['current_path' => $newPath]);
                 $next = $document->actions()->where('status', 'waiting')->join('electronic_signature_actors', 'electronic_signature_actors.id', '=', 'electronic_signature_actions.electronic_signature_actor_id')
                     ->orderBy('electronic_signature_actors.sequence')->select('electronic_signature_actions.*')->first();
                 if ($next) $next->update(['status' => 'pending']);
@@ -560,7 +576,11 @@ return $signatureRequest;
             if ($request->expectsJson()) return response()->json(['ok' => true, 'message' => $message, 'document_id' => $action->document->id]);
             return back()->with('success', $message);
         } catch (\Throwable $exception) {
-            $action->update(['status' => 'pending', 'error_message' => Str::limit($exception->getMessage(), 1000)]);
+            ElectronicSignatureAction::whereKey($action->id)->where('status', 'processing')
+                ->update(['status' => 'pending', 'error_message' => Str::limit($exception->getMessage(), 1000)]);
+            if ($newPath && $action->document()->where('status', 'superseded')->exists()) {
+                Storage::disk('local')->delete($newPath);
+            }
             ElectronicSignatureAttempt::create(['electronic_signature_action_id' => $action->id, 'user_id' => Auth::id(), 'successful' => false, 'response_code' => (string) $exception->getCode(), 'message' => Str::limit($exception->getMessage(), 1000), 'duration_ms' => (int) ((microtime(true)-$start)*1000), 'ip_address' => $request->ip()]);
             if ($request->expectsJson()) return response()->json(['ok' => false, 'message' => $exception->getMessage(), 'document_id' => $action->document->id], 422);
             return back()->withErrors(['passphrase' => $exception->getMessage()]);

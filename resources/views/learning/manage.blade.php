@@ -179,6 +179,11 @@
                                     @if($activity->type === 'quiz')
                                         <a class="btn btn-sm btn-outline-primary" href="{{ route($training->classroomRoute('quiz.settings'), [$training, $activity]) }}">Atur Soal</a>
                                     @endif
+                                    @if($activity->type === 'interactive_video')
+                                        <a class="btn btn-sm btn-outline-primary" href="{{ route($training->classroomRoute('video.questions'), [$training, $activity]) }}">
+                                            Kelola Pertanyaan <span class="badge bg-label-primary ms-1">{{ count($activity->quiz['questions'] ?? []) }}</span>
+                                        </a>
+                                    @endif
                                     @if($activity->type === 'coaching')
                                         <a class="btn btn-sm btn-outline-primary" href="{{ route($training->classroomRoute('coaching.report'), [$training, $activity]) }}">Hasil Coaching</a>
                                     @endif
