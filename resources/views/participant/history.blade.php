@@ -18,10 +18,12 @@
     <div class="card shadow-sm overflow-hidden">
         <div class="card-header border-bottom d-flex flex-column flex-lg-row justify-content-between align-items-lg-center gap-3">
             <div><h5 class="mb-1 fw-bold">Daftar Pelatihan yang Diikuti</h5><small class="text-muted">Periksa pelatihan yang sudah dan belum selesai.</small></div>
-            <form method="GET" class="d-flex gap-2 history-search">
-                <div class="input-group"><span class="input-group-text bg-white"><i class="bx bx-search"></i></span><input type="search" name="search" value="{{ $search }}" class="form-control" placeholder="Cari pelatihan, bidang, atau tahun..."></div>
+            <form method="GET" class="d-flex align-items-start gap-2 history-search">
+                <div class="flex-grow-1">
+                    <div class="input-group @if($searchError) input-group-invalid @endif"><span class="input-group-text bg-white"><i class="bx bx-search"></i></span><input type="search" name="search" value="{{ $search }}" class="form-control @if($searchError) is-invalid @endif" @if($searchError) aria-invalid="true" @endif placeholder="Cari pelatihan, bidang, atau tahun..."></div>
+                    @if($searchError)<div class="invalid-feedback d-block">{{ $searchError }}</div>@endif
+                </div>
                 <button class="btn btn-primary">Cari</button>
-                @if($search!=='')<a href="{{route('participant.history')}}" class="btn btn-outline-secondary" title="Reset"><i class="bx bx-reset"></i></a>@endif
             </form>
         </div>
         
@@ -29,13 +31,13 @@
             <table class="table table-hover history-table mb-0">
                 <thead class="table-light">
                     <tr>
-                        <th class="history-number">No</th>
-                        <th>Nama Pelatihan</th>
-                        <th>Penyelenggara</th>
-                        <th>Waktu Pelaksanaan</th>
+                        <th class="history-number text-center">No</th>
+                        <th class="text-start">Nama Pelatihan</th>
+                        <th class="text-start">Penyelenggara</th>
+                        <th class="text-center">Waktu<br>Pelaksanaan</th>
                         <th class="text-center text-nowrap">Jumlah JP</th>
-                        <th>Status</th>
-                        <th class="text-center">Sertifikat</th>
+                        <th class="text-nowrap">Status</th>
+                        <th class="text-center text-nowrap">Sertifikat</th>
                         <th class="text-center history-action-column">Aksi</th>
                     </tr>
                 </thead>
@@ -48,14 +50,14 @@
                             : $finished;
                     @endphp
                     <tr>
-                        <td>{{ ($history->firstItem() ?? 1) + $index }}</td>
-                        <td>
+                        <td class="text-center">{{ ($history->firstItem() ?? 1) + $index }}</td>
+                        <td class="text-start">
                             <span class="fw-bold text-dark">{{ $h->training->nama_pelatihan }}</span><br>
                             <small class="text-muted text-uppercase" style="font-size: 10px;">{{ \App\Models\Training::PROGRAM_SPACES[$h->training->program_space] ?? 'Integral' }}</small>
                         </td>
-                        <td><small>{{ $h->training->bidang }}</small></td>
-                        <td>
-                            <div class="d-flex flex-column">
+                        <td class="text-start"><small>{{ $h->training->bidang }}</small></td>
+                        <td class="text-center">
+                            <div class="d-flex flex-column align-items-center">
                                 <small class="fw-semibold text-dark">{{ \Carbon\Carbon::parse($h->training->tgl_mulai)->format('d/m/Y') }}</small>
                                 <small class="text-muted" style="font-size: 10px;">s.d {{ \Carbon\Carbon::parse($h->training->tgl_selesai)->format('d/m/Y') }}</small>
                             </div>
@@ -123,7 +125,12 @@
     .history-table th,
     .history-table td {
         white-space: normal;
-        overflow-wrap: anywhere;
+        overflow-wrap: break-word;
+    }
+    .history-table thead th {
+        white-space: nowrap;
+        overflow-wrap: normal;
+        vertical-align: middle;
     }
     .history-number {
         width: 64px;
@@ -134,6 +141,10 @@
         min-width: 130px;
     }
     .history-search { width: min(100%, 520px); }
+    .history-search .input-group-invalid .input-group-text,
+    .history-search .input-group-invalid .form-control {
+        border-color: var(--bs-form-invalid-border-color, #dc3545);
+    }
     .history-action-cell {
         white-space: nowrap !important;
     }

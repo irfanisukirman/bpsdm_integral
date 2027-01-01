@@ -12,8 +12,9 @@
     .training-overview .overview-facts > div { display:flex; justify-content:space-between; gap:.75rem; align-items:start; }
     .training-overview .overview-facts dt { font-weight:400; flex-shrink:0; }
     .training-overview .overview-facts dd { font-weight:600; text-align:right; margin:0; overflow-wrap:anywhere; }
-    .training-overview .overview-section { border:1px solid var(--integral-border,#e0e8e3); border-radius:10px; overflow:hidden; }
-    .training-overview .overview-section-title { display:flex; align-items:center; gap:.65rem; padding:.85rem 1rem; cursor:pointer; list-style:none; }
+    .training-overview .overview-section { border:1px solid var(--integral-border,#e0e8e3); border-radius:10px; overflow:hidden; cursor:default; }
+    .training-overview .overview-section-title { display:flex; align-items:center; gap:.65rem; padding:.85rem 1rem; cursor:pointer; list-style:none; user-select:none; }
+    .training-overview .overview-activity { cursor:default; }
     .training-overview .overview-section-title::-webkit-details-marker { display:none; }
     .training-overview .overview-section-title:focus-visible { outline:2px solid #00864d; outline-offset:-3px; }
     .training-overview .overview-section-title:hover,

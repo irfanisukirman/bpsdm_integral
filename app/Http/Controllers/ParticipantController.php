@@ -672,6 +672,9 @@ class ParticipantController extends Controller
     {
         $user = auth()->user();
         $search = trim((string) $request->query('search'));
+        $searchError = $request->query->has('search') && $search === ''
+            ? 'Kata kunci pencarian wajib diisi.'
+            : null;
 
         $historyItems = Participant::with(['training', 'certificate'])
             ->whereHas('training', fn ($query) => $query->visibleInCatalog())
@@ -723,7 +726,7 @@ class ParticipantController extends Controller
                 : null,
         ];
 
-        return view('participant.history', compact('history', 'summary', 'search', 'completion', 'programProgress'));
+        return view('participant.history', compact('history', 'summary', 'search', 'searchError', 'completion', 'programProgress'));
     }
 
     // Upload Kelengkapan & Masuk Folder Otomatis
